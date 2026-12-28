@@ -1,0 +1,270 @@
+#include "daemon_config.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <QStandardPaths>
+
+DaemonConfig::DaemonConfig(QObject *parent)
+    : QObject(parent) {
+    QString cfgBase = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
+    if (cfgBase.isEmpty()) {
+        cfgBase = QDir::homePath() + QStringLiteral("/.config");
+    }
+    const QString dir = cfgBase + QStringLiteral("/rwall");
+    QDir().mkpath(dir);
+    m_path = dir + QStringLiteral("/daemon.json");
+
+    m_saveTimer.setSingleShot(true);
+    m_saveTimer.setInterval(80);
+    connect(&m_saveTimer, &QTimer::timeout, this, &DaemonConfig::saveNow);
+
+    m_reloadTimer.setSingleShot(true);
+    m_reloadTimer.setInterval(60);
+    connect(&m_reloadTimer, &QTimer::timeout, this, &DaemonConfig::reload);
+
+    connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this]() {
+        if (m_ignoreNextWatch) {
+            m_ignoreNextWatch = false;
+            ensureWatch();
+            return;
+        }
+        m_reloadTimer.start();
+    });
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this]() {
+        if (m_ignoreNextWatch) {
+            m_ignoreNextWatch = false;
+            ensureWatch();
+            return;
+        }
+        if (QFileInfo::exists(m_path)) {
+            m_reloadTimer.start();
+        }
+    });
+
+    loadFromDisk();
+    ensureWatch();
+}
+
+QVariantMap DaemonConfig::defaultMonitorConfig() {
+    QVariantMap m;
+    m.insert(QStringLiteral("Image"), QString());
+    m.insert(QStringLiteral("GalleryDir"), QString());
+    m.insert(QStringLiteral("PlaylistDir"), QString());
+    m.insert(QStringLiteral("PlaylistInterval"), 600);
+    m.insert(QStringLiteral("PlaylistShuffle"), false);
+    m.insert(QStringLiteral("Transition"), QStringLiteral("fade"));
+    m.insert(QStringLiteral("TransitionDuration"), 0.7);
+    m.insert(QStringLiteral("TransitionAngle"), 30.0);
+    m.insert(QStringLiteral("FillMode"), QStringLiteral("cover"));
+    m.insert(QStringLiteral("PlaybackSpeed"), 1.0);
+    m.insert(QStringLiteral("EffectsMask"), 0);
+    m.insert(QStringLiteral("EffectIntensity"), 0.75);
+    m.insert(QStringLiteral("EffectParamsJson"), QStringLiteral("{}"));
+    m.insert(QStringLiteral("OverlaySource"), QString());
+    m.insert(QStringLiteral("OverlayBlend"), QStringLiteral("screen"));
+    m.insert(QStringLiteral("OverlayOpacity"), 0.85);
+    m.insert(QStringLiteral("AudioReactive"), false);
+    m.insert(QStringLiteral("AudioSensitivity"), 1.0);
+    m.insert(QStringLiteral("FxAudioMask"), 16383);
+    m.insert(QStringLiteral("FxAudioStrength"), 0.85);
+    m.insert(QStringLiteral("WidgetAudioPulse"), false);
+    m.insert(QStringLiteral("EqOpacity"), 0.85);
+    m.insert(QStringLiteral("CircleOpacity"), 0.90);
+    m.insert(QStringLiteral("VizApplyEffects"), false);
+    m.insert(QStringLiteral("VizColorMode"), QStringLiteral("white"));
+    m.insert(QStringLiteral("VizCustomColor"), QStringLiteral("#59D9FF"));
+    m.insert(QStringLiteral("EqColorMode"), QStringLiteral("white"));
+    m.insert(QStringLiteral("EqCustomColor"), QStringLiteral("#59D9FF"));
+    m.insert(QStringLiteral("CircleX"), 0.5);
+    m.insert(QStringLiteral("CircleY"), 0.5);
+    m.insert(QStringLiteral("CircleScale"), 1.0);
+    m.insert(QStringLiteral("EqScale"), 1.0);
+    m.insert(QStringLiteral("CircleStyle"), QStringLiteral("wave"));
+    m.insert(QStringLiteral("EqStyle"), QStringLiteral("bars"));
+    m.insert(QStringLiteral("EqOffsetY"), 0.0);
+    m.insert(QStringLiteral("EqMirror"), false);
+    m.insert(QStringLiteral("CircleAmp"), 1.0);
+    m.insert(QStringLiteral("CircleRotSpeed"), 0.0);
+    m.insert(QStringLiteral("CircleThickness"), 1.0);
+    m.insert(QStringLiteral("CircleGlow"), 1.0);
+    m.insert(QStringLiteral("EqDensity"), 1.0);
+    m.insert(QStringLiteral("EqBarWidth"), 1.0);
+    m.insert(QStringLiteral("EqGlow"), 1.0);
+    m.insert(QStringLiteral("EqShowPeaks"), true);
+    m.insert(QStringLiteral("ShowMprisArt"), false);
+    m.insert(QStringLiteral("ShowMprisTrack"), false);
+    m.insert(QStringLiteral("MprisVinylSpin"), false);
+    m.insert(QStringLiteral("MprisArtColor"), false);
+    m.insert(QStringLiteral("PaletteSyncPlasma"), false);
+    m.insert(QStringLiteral("CustomShader"), QString());
+    m.insert(QStringLiteral("ClockEnabled"), false);
+    m.insert(QStringLiteral("ClockStyle"), QStringLiteral("minimal"));
+    m.insert(QStringLiteral("ClockEffect"), QStringLiteral("none"));
+    m.insert(QStringLiteral("ClockFont"), QString());
+    m.insert(QStringLiteral("ClockFontWeight"), QStringLiteral("auto"));
+    m.insert(QStringLiteral("ClockPosition"), QStringLiteral("top-right"));
+    m.insert(QStringLiteral("ClockScale"), 1.0);
+    m.insert(QStringLiteral("ClockOpacity"), 0.92);
+    m.insert(QStringLiteral("ClockShowSeconds"), false);
+    m.insert(QStringLiteral("ClockShowDate"), true);
+    m.insert(QStringLiteral("Clock24Hour"), true);
+    m.insert(QStringLiteral("ClockColorMode"), QStringLiteral("white"));
+    m.insert(QStringLiteral("ClockCustomColor"), QStringLiteral("#FFFFFF"));
+    m.insert(QStringLiteral("ClockAudioReact"), false);
+    m.insert(QStringLiteral("ClockAudioStrength"), 1.0);
+    m.insert(QStringLiteral("SysMonEnabled"), false);
+    m.insert(QStringLiteral("SysMonStyle"), QStringLiteral("glass"));
+    m.insert(QStringLiteral("SysMonPosition"), QStringLiteral("bottom-left"));
+    m.insert(QStringLiteral("SysMonScale"), 1.0);
+    m.insert(QStringLiteral("SysMonOpacity"), 0.90);
+    m.insert(QStringLiteral("SysMonColorMode"), QStringLiteral("white"));
+    m.insert(QStringLiteral("SysMonCustomColor"), QStringLiteral("#FFFFFF"));
+    m.insert(QStringLiteral("SysMonShowGpu"), true);
+    m.insert(QStringLiteral("SysMonShowTemp"), true);
+    m.insert(QStringLiteral("SysMonAudioReact"), false);
+    m.insert(QStringLiteral("SysMonAudioStrength"), 1.0);
+    m.insert(QStringLiteral("WeatherEnabled"), false);
+    m.insert(QStringLiteral("WeatherCity"), QStringLiteral("Kyiv"));
+    m.insert(QStringLiteral("WeatherStyle"), QStringLiteral("glass"));
+    m.insert(QStringLiteral("WeatherPosition"), QStringLiteral("top-left"));
+    m.insert(QStringLiteral("WeatherScale"), 1.0);
+    m.insert(QStringLiteral("WeatherOpacity"), 0.90);
+    m.insert(QStringLiteral("WeatherColorMode"), QStringLiteral("white"));
+    m.insert(QStringLiteral("WeatherCustomColor"), QStringLiteral("#FFFFFF"));
+    m.insert(QStringLiteral("WeatherAudioReact"), false);
+    m.insert(QStringLiteral("WeatherAudioStrength"), 1.0);
+    m.insert(QStringLiteral("WeatherAutoRain"), false);
+    m.insert(QStringLiteral("WeatherEffectMode"), QStringLiteral("off"));
+    m.insert(QStringLiteral("WeatherEffectIntensity"), 0.55);
+    m.insert(QStringLiteral("WeatherEffectOpacity"), 0.80);
+    m.insert(QStringLiteral("WeatherNightDim"), false);
+    m.insert(QStringLiteral("MouseParallax"), 0.0);
+    m.insert(QStringLiteral("GameModeAutoPause"), true);
+    m.insert(QStringLiteral("PauseOnFullscreen"), true);
+    m.insert(QStringLiteral("PauseOnMaximized"), false);
+    m.insert(QStringLiteral("PauseOnLockScreen"), true);
+    m.insert(QStringLiteral("PauseOnBattery"), false);
+    m.insert(QStringLiteral("HwAccel"), true);
+    return m;
+}
+
+QVariantMap DaemonConfig::configForOutput(const QString &outputName) const {
+    QVariantMap result = defaultMonitorConfig();
+
+    const QJsonObject defObj = m_root.value(QStringLiteral("default")).toObject();
+    for (auto it = defObj.constBegin(); it != defObj.constEnd(); ++it) {
+        result.insert(it.key(), it.value().toVariant());
+    }
+
+    const QJsonObject outputsObj = m_root.value(QStringLiteral("outputs")).toObject();
+    if (!outputName.isEmpty() && outputName != QLatin1String("__all__")) {
+        const QJsonObject outObj = outputsObj.value(outputName).toObject();
+        for (auto it = outObj.constBegin(); it != outObj.constEnd(); ++it) {
+            result.insert(it.key(), it.value().toVariant());
+        }
+    }
+    return result;
+}
+
+void DaemonConfig::setValue(const QString &outputName, const QString &key, const QVariant &value) {
+    if (key.isEmpty()) {
+        return;
+    }
+    const QJsonValue jval = QJsonValue::fromVariant(value);
+    if (outputName.isEmpty() || outputName == QLatin1String("__all__")) {
+        QJsonObject defObj = m_root.value(QStringLiteral("default")).toObject();
+        defObj.insert(key, jval);
+        m_root.insert(QStringLiteral("default"), defObj);
+
+        QJsonObject outputsObj = m_root.value(QStringLiteral("outputs")).toObject();
+        for (const QString &outKey : outputsObj.keys()) {
+            QJsonObject o = outputsObj.value(outKey).toObject();
+            o.insert(key, jval);
+            outputsObj.insert(outKey, o);
+        }
+        m_root.insert(QStringLiteral("outputs"), outputsObj);
+    } else {
+        QJsonObject outputsObj = m_root.value(QStringLiteral("outputs")).toObject();
+        QJsonObject outObj = outputsObj.value(outputName).toObject();
+        outObj.insert(key, jval);
+        outputsObj.insert(outputName, outObj);
+        m_root.insert(QStringLiteral("outputs"), outputsObj);
+    }
+
+    ++m_revision;
+    scheduleSave();
+    Q_EMIT outputConfigChanged(outputName);
+    Q_EMIT configChanged();
+}
+
+void DaemonConfig::setOutputConfig(const QString &outputName, const QVariantMap &map) {
+    QJsonObject obj;
+    for (auto it = map.constBegin(); it != map.constEnd(); ++it) {
+        obj.insert(it.key(), QJsonValue::fromVariant(it.value()));
+    }
+    if (outputName.isEmpty() || outputName == QLatin1String("__all__")) {
+        m_root.insert(QStringLiteral("default"), obj);
+        QJsonObject outputsObj = m_root.value(QStringLiteral("outputs")).toObject();
+        for (const QString &outKey : outputsObj.keys()) {
+            outputsObj.insert(outKey, obj);
+        }
+        m_root.insert(QStringLiteral("outputs"), outputsObj);
+    } else {
+        QJsonObject outputsObj = m_root.value(QStringLiteral("outputs")).toObject();
+        outputsObj.insert(outputName, obj);
+        m_root.insert(QStringLiteral("outputs"), outputsObj);
+    }
+
+    ++m_revision;
+    scheduleSave();
+    Q_EMIT outputConfigChanged(outputName);
+    Q_EMIT configChanged();
+}
+
+void DaemonConfig::ensureWatch() {
+    const QString dir = QFileInfo(m_path).absolutePath();
+    if (!m_watcher.directories().contains(dir) && QDir(dir).exists()) {
+        m_watcher.addPath(dir);
+    }
+    if (!m_watcher.files().contains(m_path) && QFileInfo::exists(m_path)) {
+        m_watcher.addPath(m_path);
+    }
+}
+
+void DaemonConfig::loadFromDisk() {
+    QFile f(m_path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        return;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    if (doc.isObject()) {
+        m_root = doc.object();
+    }
+}
+
+void DaemonConfig::reload() {
+    loadFromDisk();
+    ensureWatch();
+    ++m_revision;
+    Q_EMIT configChanged();
+}
+
+void DaemonConfig::scheduleSave() {
+    m_saveTimer.start();
+}
+
+void DaemonConfig::saveNow() {
+    m_saveTimer.stop();
+    QDir().mkpath(QFileInfo(m_path).absolutePath());
+    m_ignoreNextWatch = true;
+    QSaveFile f(m_path);
+    if (f.open(QIODevice::WriteOnly)) {
+        const QJsonDocument doc(m_root);
+        f.write(doc.toJson(QJsonDocument::Indented));
+        f.commit();
+    }
+    ensureWatch();
+}

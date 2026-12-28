@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "rwall-cli"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "clap",
  "rwall-ipc",
@@ -340,7 +340,7 @@ dependencies = [
 
 [[package]]
 name = "rwall-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -353,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "rwall-ipc"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "serde",
  "serde_json",

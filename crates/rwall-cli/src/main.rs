@@ -287,6 +287,18 @@ enum Commands {
         #[arg(default_value = "121216")]
         color: String,
     },
+    /// Open the standalone RWall Studio settings GUI (for Hyprland, Sway, Niri, X11, etc.)
+    Gui,
+    /// Launch the standalone multi-WM background wallpaper daemon (Hyprland, Sway, Niri, X11)
+    Daemon {
+        /// Run in a normal resizable preview window instead of background layer
+        #[arg(short = 'w', long)]
+        windowed: bool,
+
+        /// Attach only to a specific monitor/output name (e.g. DP-1, HDMI-A-1)
+        #[arg(short = 'o', long)]
+        output: Option<String>,
+    },
 }
 
 fn parse_hex_color(hex: &str) -> Result<[u8; 4], String> {
@@ -309,7 +321,7 @@ fn print_completions(shell: &str) -> Result<(), String> {
     COMPREPLY=()
     cur="${{COMP_WORDS[COMP_CWORD]}}"
     prev="${{COMP_WORDS[COMP_CWORD-1]}}"
-    cmds="img speed audio viz palette effect overlay playlist next prev profile day-night pack pause resume status clear completions"
+    cmds="img speed audio viz palette effect overlay playlist next prev profile day-night pack pause resume status clear gui daemon completions"
     if [[ ${{COMP_CWORD}} -eq 1 ]]; then
         COMPREPLY=( $(compgen -W "$cmds" -- "$cur") )
         return 0
@@ -423,6 +435,43 @@ fn send_request(req: &Request) -> Result<Response, String> {
         .read_line(&mut line)
         .map_err(|e| format!("read error: {e}"))?;
     serde_json::from_str(line.trim()).map_err(|e| format!("invalid response: {e}"))
+}
+
+fn launch_daemon_binary(args: &[&str], detach: bool) -> ExitCode {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        candidates.push(dir.join("rwall-daemon"));
+    }
+    candidates.push(PathBuf::from("rwall-daemon"));
+
+    for bin in candidates {
+        let mut cmd = std::process::Command::new(&bin);
+        cmd.args(args);
+        if detach {
+            cmd.stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            if cmd.spawn().is_ok() {
+                return ExitCode::SUCCESS;
+            }
+        } else {
+            match cmd.status() {
+                Ok(st) => {
+                    return if st.success() {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::FAILURE
+                    };
+                }
+                Err(_) => continue,
+            }
+        }
+    }
+    eprintln!("error: could not find 'rwall-daemon' binary in PATH or next to 'rwall'");
+    eprintln!("Hint: run ./scripts/build_and_install.sh to build and install rwall-daemon.");
+    ExitCode::FAILURE
 }
 
 fn main() -> ExitCode {
@@ -830,6 +879,21 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         },
+        Commands::Gui => {
+            return launch_daemon_binary(&["--settings"], true);
+        }
+        Commands::Daemon { windowed, output } => {
+            let mut args: Vec<String> = Vec::new();
+            if windowed {
+                args.push("--windowed".to_string());
+            }
+            if let Some(o) = output {
+                args.push("--output".to_string());
+                args.push(o);
+            }
+            let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+            return launch_daemon_binary(&refs, false);
+        }
     };
 
     match send_request(&req) {

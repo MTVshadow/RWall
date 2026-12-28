@@ -4,8 +4,10 @@ project(rwall_qt_plugin LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Qml ShaderTools DBus Network)
+find_package(LayerShellQt QUIET)
 qt_policy(SET QTP0001 NEW)
 
 set(RWALL_CORE_LIB "${CMAKE_CURRENT_SOURCE_DIR}/../target/release/librwall_core.a" CACHE FILEPATH "Path to librwall_core.a")
@@ -63,3 +65,29 @@ target_link_libraries(rwallqml PRIVATE
     dl
     m
 )
+
+# Standalone multi-WM Wayland (Hyprland/Sway/Niri via LayerShellQt) & X11 daemon + Settings GUI
+add_executable(rwall-daemon
+    daemon/main.cpp
+    daemon/daemon_config.h
+    daemon/daemon_config.cpp
+    daemon/wm_watcher.h
+    daemon/wm_watcher.cpp
+    daemon/daemon.qrc
+)
+
+target_link_libraries(rwall-daemon PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Quick
+    Qt6::Qml
+    Qt6::Network
+)
+
+if(LayerShellQt_FOUND)
+    message(STATUS "RWall: LayerShellQt found — enabling native Wayland wlr-layer-shell (Hyprland/Sway/Niri)")
+    target_compile_definitions(rwall-daemon PRIVATE RWALL_HAVE_LAYER_SHELL_QT=1)
+    target_link_libraries(rwall-daemon PRIVATE LayerShellQt::Interface)
+else()
+    message(STATUS "RWall: LayerShellQt not found — rwall-daemon will build in X11/windowed mode")
+endif()

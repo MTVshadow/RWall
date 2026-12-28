@@ -1,0 +1,259 @@
+#include "daemon_config.h"
+#include "wm_watcher.h"
+
+#include <QCommandLineOption>
+#include <QCommandLineParser>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QHash>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickView>
+#include <QScreen>
+#include <QStandardPaths>
+#include <QUrl>
+#include <memory>
+
+#ifdef RWALL_HAVE_LAYER_SHELL_QT
+#include <LayerShellQt/Window>
+#endif
+
+namespace {
+
+QString resolveUiDir() {
+    const QString envDir = qEnvironmentVariable("RWALL_DATA_DIR");
+    if (!envDir.isEmpty() && QFileInfo::exists(envDir + QStringLiteral("/config.qml"))) {
+        return QDir(envDir).absolutePath();
+    }
+
+    const QString exeDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates = {
+        QDir::homePath() + QStringLiteral("/.local/share/plasma/wallpapers/org.rwall.wallpaper/contents/ui"),
+        QStringLiteral("/usr/share/plasma/wallpapers/org.rwall.wallpaper/contents/ui"),
+        QDir(exeDir + QStringLiteral("/../../plasma-plugin/org.rwall.wallpaper/contents/ui")).absolutePath(),
+        QDir(exeDir + QStringLiteral("/../share/plasma/wallpapers/org.rwall.wallpaper/contents/ui")).absolutePath(),
+    };
+    for (const QString &cand : candidates) {
+        if (QFileInfo::exists(cand + QStringLiteral("/config.qml"))) {
+            return cand;
+        }
+    }
+    return candidates.first();
+}
+
+void addQmlImportPaths(QQmlEngine *engine, const QString &uiDir) {
+    const QString exeDir = QCoreApplication::applicationDirPath();
+    engine->addImportPath(uiDir);
+    engine->addImportPath(exeDir);
+    engine->addImportPath(QDir(exeDir + QStringLiteral("/..")).absolutePath());
+    engine->addImportPath(QDir::homePath() + QStringLiteral("/.local/share/plasma/wallpapers/org.rwall.wallpaper/contents/ui"));
+    engine->addImportPath(QStringLiteral("/usr/share/plasma/wallpapers/org.rwall.wallpaper/contents/ui"));
+}
+
+QStringList connectedScreenNames() {
+    QStringList names;
+    const auto screens = QGuiApplication::screens();
+    for (QScreen *s : screens) {
+        if (s && !s->name().isEmpty()) {
+            names.append(s->name());
+        }
+    }
+    return names;
+}
+
+class MultiMonitorDaemon : public QObject {
+    Q_OBJECT
+public:
+    MultiMonitorDaemon(
+        DaemonConfig *cfg,
+        WmWatcher *wm,
+        const QString &uiDir,
+        bool windowed,
+        const QString &onlyOutput,
+        QObject *parent = nullptr
+    )
+        : QObject(parent),
+          m_cfg(cfg),
+          m_wm(wm),
+          m_uiDir(uiDir),
+          m_windowed(windowed),
+          m_onlyOutput(onlyOutput) {
+        for (QScreen *s : QGuiApplication::screens()) {
+            attachScreen(s);
+        }
+        connect(qGuiApp, &QGuiApplication::screenAdded, this, &MultiMonitorDaemon::attachScreen);
+        connect(qGuiApp, &QGuiApplication::screenRemoved, this, &MultiMonitorDaemon::detachScreen);
+    }
+
+    ~MultiMonitorDaemon() override {
+        for (QQuickView *view : m_views) {
+            if (view) {
+                view->close();
+                view->deleteLater();
+            }
+        }
+        m_views.clear();
+    }
+
+private:
+    void attachScreen(QScreen *screen) {
+        if (!screen || m_views.contains(screen)) {
+            return;
+        }
+        const QString outName = screen->name().isEmpty() ? QStringLiteral("default") : screen->name();
+        if (!m_onlyOutput.isEmpty() && outName.compare(m_onlyOutput, Qt::CaseInsensitive) != 0) {
+            return;
+        }
+
+        auto *view = new QQuickView();
+        view->setResizeMode(QQuickView::SizeRootObjectToView);
+        view->setColor(QColor(QStringLiteral("#101014")));
+        view->setScreen(screen);
+
+        addQmlImportPaths(view->engine(), m_uiDir);
+        QQmlContext *ctx = view->rootContext();
+        ctx->setContextProperty(QStringLiteral("daemonConfig"), m_cfg);
+        ctx->setContextProperty(QStringLiteral("wmWatcher"), m_wm);
+        ctx->setContextProperty(QStringLiteral("rwallUiUrl"), QUrl::fromLocalFile(m_uiDir).toString());
+
+        const bool isWayland = QGuiApplication::platformName().contains(QStringLiteral("wayland"), Qt::CaseInsensitive);
+
+        if (m_windowed) {
+            view->setTitle(QStringLiteral("RWall Daemon Preview — ") + outName);
+            view->resize(1280, 720);
+        } else if (isWayland) {
+#ifdef RWALL_HAVE_LAYER_SHELL_QT
+            if (auto *ls = LayerShellQt::Window::get(view)) {
+                ls->setLayer(LayerShellQt::Window::LayerBackground);
+                ls->setAnchors(LayerShellQt::Window::Anchors(
+                    LayerShellQt::Window::AnchorTop
+                    | LayerShellQt::Window::AnchorBottom
+                    | LayerShellQt::Window::AnchorLeft
+                    | LayerShellQt::Window::AnchorRight
+                ));
+                ls->setExclusiveZone(-1);
+                ls->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+                ls->setScope(QStringLiteral("rwall-wallpaper"));
+                ls->setScreen(screen);
+                ls->setActivateOnShow(false);
+                ls->setCloseOnDismissed(false);
+            }
+#endif
+            view->setFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
+            view->setGeometry(screen->geometry());
+        } else {
+            // X11 / non-layer-shell fallback: borderless bottom desktop surface
+            view->setFlags(
+                Qt::FramelessWindowHint
+                | Qt::WindowStaysOnBottomHint
+                | Qt::BypassWindowManagerHint
+                | Qt::WindowDoesNotAcceptFocus
+            );
+            view->setGeometry(screen->geometry());
+        }
+
+        view->setInitialProperties({{QStringLiteral("outputName"), outName}});
+        view->setSource(QUrl(QStringLiteral("qrc:/rwall-daemon/DaemonSurface.qml")));
+
+        if (!m_windowed) {
+            connect(screen, &QScreen::geometryChanged, view, [view](const QRect &geom) {
+                view->setGeometry(geom);
+            });
+        }
+
+        view->show();
+        m_views.insert(screen, view);
+    }
+
+    void detachScreen(QScreen *screen) {
+        auto it = m_views.find(screen);
+        if (it == m_views.end()) {
+            return;
+        }
+        QQuickView *view = it.value();
+        m_views.erase(it);
+        if (view) {
+            view->close();
+            view->deleteLater();
+        }
+    }
+
+    DaemonConfig *m_cfg = nullptr;
+    WmWatcher *m_wm = nullptr;
+    QString m_uiDir;
+    bool m_windowed = false;
+    QString m_onlyOutput;
+    QHash<QScreen *, QQuickView *> m_views;
+};
+
+}  // namespace
+
+int main(int argc, char *argv[]) {
+    QGuiApplication app(argc, argv);
+    QCoreApplication::setApplicationName(QStringLiteral("rwall-daemon"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("0.6.0"));
+    QCoreApplication::setOrganizationName(QStringLiteral("RWall"));
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(
+        QStringLiteral("RWall standalone Wayland (Hyprland/Sway/Niri) & X11 GPU wallpaper daemon + Settings GUI")
+    );
+    parser.addHelpOption();
+    parser.addVersionOption();
+
+    QCommandLineOption settingsOpt(
+        {QStringLiteral("s"), QStringLiteral("settings")},
+        QStringLiteral("Open the standalone RWall Studio settings window (rwall-gui)")
+    );
+    QCommandLineOption windowedOpt(
+        {QStringLiteral("w"), QStringLiteral("windowed")},
+        QStringLiteral("Run in a normal resizable preview window instead of Wayland background layer")
+    );
+    QCommandLineOption outputOpt(
+        {QStringLiteral("o"), QStringLiteral("output")},
+        QStringLiteral("Attach only to a specific monitor/output name (e.g. DP-1, HDMI-A-1)"),
+        QStringLiteral("name")
+    );
+    parser.addOption(settingsOpt);
+    parser.addOption(windowedOpt);
+    parser.addOption(outputOpt);
+    parser.process(app);
+
+    const QString exeName = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
+    const bool openSettings = parser.isSet(settingsOpt)
+        || exeName.contains(QStringLiteral("gui"), Qt::CaseInsensitive)
+        || exeName.contains(QStringLiteral("settings"), Qt::CaseInsensitive);
+
+    const QString uiDir = resolveUiDir();
+    DaemonConfig daemonConfig;
+    WmWatcher wmWatcher;
+
+    if (openSettings) {
+        QQmlApplicationEngine engine;
+        addQmlImportPaths(&engine, uiDir);
+        QQmlContext *ctx = engine.rootContext();
+        ctx->setContextProperty(QStringLiteral("daemonConfig"), &daemonConfig);
+        ctx->setContextProperty(QStringLiteral("wmWatcher"), &wmWatcher);
+        ctx->setContextProperty(QStringLiteral("rwallUiUrl"), QUrl::fromLocalFile(uiDir).toString());
+        ctx->setContextProperty(QStringLiteral("rwallScreens"), connectedScreenNames());
+
+        engine.load(QUrl(QStringLiteral("qrc:/rwall-daemon/SettingsWindow.qml")));
+        if (engine.rootObjects().isEmpty()) {
+            return 1;
+        }
+        return app.exec();
+    }
+
+    MultiMonitorDaemon daemon(
+        &daemonConfig,
+        &wmWatcher,
+        uiDir,
+        parser.isSet(windowedOpt),
+        parser.value(outputOpt)
+    );
+    return app.exec();
+}
+
+#include "main.moc"

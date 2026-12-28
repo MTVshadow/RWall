@@ -1,6 +1,6 @@
-# RWall — Fast Rust GPU Wallpaper Engine for KDE Plasma 6
+# RWall — Fast Rust GPU Wallpaper Engine (KDE Plasma 6, Hyprland, Sway, Niri & X11)
 
-**RWall** — швидкий, легкий GPU-рушій живих шпалер на **Rust + Qt6 RHI/GLSL** із нативною інтеграцією в **KDE Plasma 6** (повна підтримка іконок на робочому столі, віджетів, ПКМ-меню, незалежного налаштування кожного монітора, KWin Overview та екрана блокування).
+**RWall** — швидкий, легкий GPU-рушій живих шпалер на **Rust + Qt6 RHI/GLSL** для **KDE Plasma 6** (нативний плагін шпалер) та **будь-яких Wayland/X11 віконних менеджерів** (**Hyprland, Sway, Niri, River, Wayfire, X11**) через автономний `rwall-daemon` (`wlr-layer-shell`) + повноцінне вікно налаштувань `rwall-gui`.
 
 Створений як значно легша й швидша заміна важким рушіям на кшталт Wallpaper Engine: мінімальне споживання RAM/VRAM, нативне апаратне декодування VA-API, `0% CPU / 0% GPU` у тиші, на паузі або під час ігор.
 
@@ -50,7 +50,11 @@
 
 - **Arch Linux:**
   ```bash
-  sudo pacman -S --needed rust cargo cmake ninja qt6-base qt6-declarative qt6-shadertools libplasma kirigami ffmpeg
+  sudo pacman -S --needed rust cargo cmake ninja qt6-base qt6-declarative qt6-shadertools kirigami ffmpeg
+  # Для KDE Plasma 6:
+  sudo pacman -S --needed libplasma
+  # Для Hyprland / Sway / Niri (Wayland wlr-layer-shell):
+  sudo pacman -S --needed layer-shell-qt qt6-wayland
   # Опційно для аудіо-реакції та ігрового режиму:
   sudo pacman -S --needed pipewire-pulse gamemode
   ```
@@ -70,15 +74,30 @@
 ### 1. Локально для користувача (без `sudo`)
 ```bash
 ./scripts/build_and_install.sh
-kquitapp6 plasmashell; kstart plasmashell
 ```
-Після цього: **ПКМ по робочому столі → Налаштувати стільницю та шпалери → Тип шпалер → RWall (Rust GPU)**.
+- **KDE Plasma 6:** перезапусти `kquitapp6 plasmashell; kstart plasmashell`, далі **ПКМ по робочому столі → Налаштувати стільницю та шпалери → Тип шпалер → RWall (Rust GPU)**.
+- **Hyprland:** додай у `~/.config/hypr/hyprland.conf`:
+  ```ini
+  exec-once = rwall-daemon
+  ```
+  *(Вбудована інтеграція з Hyprland IPC автоматично паузить рендер при повноекранних вікнах і вміє синхронізувати колір рамок `general:col.active_border` із шпалерою або обкладинкою треку!)*
+- **Sway / Niri / Wayfire / X11:**
+  ```bash
+  # Автозапуск через systemd user service:
+  systemctl --user enable --now rwall-daemon
+  # Або вручну / у конфігу WM:
+  rwall-daemon
+  ```
+- **Відкрити GUI налаштувань (`RWall Studio`) на будь-якому WM:**
+  ```bash
+  rwall gui          # або rwall-gui / rwall-daemon --settings
+  ```
+  Усі зміни в `rwall gui` зберігаються по моніторах у `~/.config/rwall/daemon.json` і миттєво застосовуються на живому фоні без перезапуску демона!
 
 ### 2. Системний пакет Arch Linux (`PKGBUILD`)
-Встановлює `rwall` у `/usr/bin/rwall`, автодоповнення для `bash`/`zsh`/`fish` та плагін у `/usr/share/plasma/wallpapers/org.rwall.wallpaper/`:
+Встановлює `rwall`, `rwall-daemon`, `rwall-gui`, `rwall-daemon.service`, автодоповнення для `bash`/`zsh`/`fish` та плагін Plasma 6:
 ```bash
 makepkg -si
-kquitapp6 plasmashell; kstart plasmashell
 ```
 
 ---
@@ -137,9 +156,10 @@ rwall clear 121216
 rwall status
 ```
 
-## Швидке прев'ю у вікні (без зміни шпалер Plasma)
+## Швидке прев'ю у вікні (працює в будь-якому DE/WM)
 ```bash
-QML_IMPORT_PATH=./qt-plugin/build qml6 ./preview.qml
+rwall-daemon --windowed
+rwall gui
 ```
 
 ## Ліцензія

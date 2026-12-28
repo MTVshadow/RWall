@@ -1,0 +1,62 @@
+#pragma once
+
+#include <QColor>
+#include <QLocalSocket>
+#include <QObject>
+#include <QProcess>
+#include <QSet>
+#include <QString>
+#include <QTimer>
+
+/// Multi-compositor Wayland WM integration (Hyprland, Sway, Niri):
+/// - Listens to compositor IPC event streams for fullscreen windows and pauses RWall per monitor.
+/// - Optionally syncs Hyprland active window border color (`general:col.active_border`)
+///   from RWall's live wallpaper / MPRIS album art palette!
+class WmWatcher : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString compositor READ compositor CONSTANT)
+    Q_PROPERTY(bool pauseOnFullscreen READ pauseOnFullscreen WRITE setPauseOnFullscreen NOTIFY pauseOnFullscreenChanged)
+
+public:
+    explicit WmWatcher(QObject *parent = nullptr);
+    ~WmWatcher() override;
+
+    QString compositor() const { return m_compositor; }
+
+    bool pauseOnFullscreen() const { return m_pauseOnFullscreen; }
+    void setPauseOnFullscreen(bool enabled);
+
+    /// Syncs the compositor's active border accent color (currently Hyprland).
+    Q_INVOKABLE void syncCompositorAccent(const QColor &primary, const QColor &secondary);
+
+Q_SIGNALS:
+    void pauseOnFullscreenChanged();
+    void fullscreenPauseChanged(const QString &reason, bool paused);
+
+private:
+    void detectAndStart();
+    void startHyprland();
+    void pollHyprlandMonitors();
+    void startSway();
+    void pollSwayFullscreen();
+    void startNiri();
+    void applyFullscreenOutputs(const QSet<QString> &newFullscreen);
+    void clearAllFullscreenPauses();
+
+    QString m_compositor = QStringLiteral("generic");
+    bool m_pauseOnFullscreen = true;
+    QSet<QString> m_fullscreenOutputs;
+
+    // Hyprland socket2 IPC
+    QLocalSocket *m_hyprSocket = nullptr;
+    QByteArray m_hyprBuffer;
+    QTimer m_hyprReconnectTimer;
+    QTimer m_hyprPollDebounce;
+
+    // Sway / Niri event stream subprocess
+    QProcess *m_eventProc = nullptr;
+    QByteArray m_procBuffer;
+
+    QColor m_lastAccent1;
+    QColor m_lastAccent2;
+};

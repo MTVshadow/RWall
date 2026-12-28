@@ -1,0 +1,251 @@
+import QtQuick
+import org.rwall 1.0
+
+Item {
+    id: root
+
+    property string outputName: "default"
+    property var cfg: ({})
+
+    function reloadCfg() {
+        root.cfg = daemonConfig.configForOutput(root.outputName)
+    }
+
+    function cfgBool(key, defVal) {
+        const v = root.cfg[key]
+        return v !== undefined && v !== null ? !!v : defVal
+    }
+
+    function cfgNum(key, defVal) {
+        const v = root.cfg[key]
+        return v !== undefined && v !== null ? Number(v) : defVal
+    }
+
+    function cfgStr(key, defVal) {
+        const v = root.cfg[key]
+        return v !== undefined && v !== null ? String(v) : defVal
+    }
+
+    Component.onCompleted: reloadCfg()
+
+    Connections {
+        target: daemonConfig
+        function onConfigChanged() {
+            root.reloadCfg()
+        }
+    }
+
+    readonly property string configuredWeatherMode: {
+        const m = root.cfgStr("WeatherEffectMode", "off")
+        if (m === "off" && root.cfgBool("WeatherAutoRain", false)) return "auto"
+        return m
+    }
+
+    readonly property string activeWeatherEffect: {
+        if (root.configuredWeatherMode === "off") return "none"
+        if (root.configuredWeatherMode === "auto") {
+            return weatherWatcher.valid ? weatherWatcher.autoWeatherEffect : "none"
+        }
+        return root.configuredWeatherMode
+    }
+
+    readonly property bool audioActiveForWidgets: root.cfgBool("AudioReactive", false)
+    readonly property double clockKickValue: (audioActiveForWidgets && root.cfgBool("ClockAudioReact", false))
+        ? Math.min(1.6, engineView.audioKick * root.cfgNum("ClockAudioStrength", 1.0))
+        : 0.0
+    readonly property double sysMonKickValue: (audioActiveForWidgets && root.cfgBool("SysMonAudioReact", false))
+        ? Math.min(1.6, engineView.audioKick * root.cfgNum("SysMonAudioStrength", 1.0))
+        : 0.0
+    readonly property double weatherKickValue: (audioActiveForWidgets && root.cfgBool("WeatherAudioReact", false))
+        ? Math.min(1.6, engineView.audioKick * root.cfgNum("WeatherAudioStrength", 1.0))
+        : 0.0
+
+    RWallWeather {
+        id: weatherWatcher
+        active: root.cfgBool("WeatherEnabled", false)
+                || root.configuredWeatherMode === "auto"
+                || root.cfgBool("WeatherAutoRain", false)
+                || root.cfgBool("WeatherNightDim", false)
+        city: root.cfgStr("WeatherCity", "Kyiv")
+    }
+
+    RWallItem {
+        id: engineView
+        anchors.fill: parent
+        isPreview: false
+        outputName: root.outputName
+        gameModeEnabled: root.cfgBool("GameModeAutoPause", true)
+        pauseOnLockScreen: root.cfgBool("PauseOnLockScreen", true)
+        pauseOnBattery: root.cfgBool("PauseOnBattery", false)
+        transition: root.cfgStr("Transition", "fade")
+        transitionDuration: root.cfgNum("TransitionDuration", 0.7)
+        transitionAngle: root.cfgNum("TransitionAngle", 30.0)
+        fillMode: root.cfgStr("FillMode", "cover")
+        playbackSpeed: root.cfgNum("PlaybackSpeed", 1.0)
+        effectsMask: Math.round(root.cfgNum("EffectsMask", 0))
+        effectIntensity: root.cfgNum("EffectIntensity", 0.75)
+        effectParamsJson: root.cfgStr("EffectParamsJson", "{}")
+        overlaySource: root.cfgStr("OverlaySource", "")
+        overlayBlend: root.cfgStr("OverlayBlend", "screen")
+        overlayOpacity: root.cfgNum("OverlayOpacity", 0.85)
+        audioReactive: root.cfgBool("AudioReactive", false)
+        audioSensitivity: root.cfgNum("AudioSensitivity", 1.0)
+        fxAudioMask: Math.round(root.cfgNum("FxAudioMask", 16383))
+        fxAudioStrength: root.cfgNum("FxAudioStrength", 0.85)
+        eqOpacity: root.cfgNum("EqOpacity", 0.85)
+        circleOpacity: root.cfgNum("CircleOpacity", 0.90)
+        vizApplyEffects: root.cfgBool("VizApplyEffects", false)
+        vizColorMode: root.cfgStr("VizColorMode", "white")
+        vizCustomColor: root.cfgStr("VizCustomColor", "#59D9FF")
+        circleX: root.cfgNum("CircleX", 0.5)
+        circleY: root.cfgNum("CircleY", 0.5)
+        circleScale: root.cfgNum("CircleScale", 1.0)
+        eqScale: root.cfgNum("EqScale", 1.0)
+        circleStyle: root.cfgStr("CircleStyle", "wave")
+        eqStyle: root.cfgStr("EqStyle", "bars")
+        eqOffsetY: root.cfgNum("EqOffsetY", 0.0)
+        eqMirror: root.cfgBool("EqMirror", false)
+        eqColorMode: root.cfgStr("EqColorMode", "white")
+        eqCustomColor: root.cfgStr("EqCustomColor", "#59D9FF")
+        circleAmp: root.cfgNum("CircleAmp", 1.0)
+        circleRotSpeed: root.cfgNum("CircleRotSpeed", 0.0)
+        circleThickness: root.cfgNum("CircleThickness", 1.0)
+        circleGlow: root.cfgNum("CircleGlow", 1.0)
+        eqDensity: root.cfgNum("EqDensity", 1.0)
+        eqBarWidth: root.cfgNum("EqBarWidth", 1.0)
+        eqGlow: root.cfgNum("EqGlow", 1.0)
+        eqShowPeaks: root.cfgBool("EqShowPeaks", true)
+        mprisArtColor: root.cfgBool("MprisArtColor", false)
+        paletteSyncPlasma: false
+        customShader: root.cfgStr("CustomShader", "")
+        hwAccel: root.cfgBool("HwAccel", true)
+        weatherEffect: root.activeWeatherEffect
+        weatherIntensity: root.cfgNum("WeatherEffectIntensity", 0.55)
+        weatherOpacity: root.cfgNum("WeatherEffectOpacity", 0.80)
+        weatherWind: weatherWatcher.valid ? weatherWatcher.windKmh : 14.0
+        weatherIsDay: weatherWatcher.valid
+            ? weatherWatcher.isDay
+            : ((new Date()).getHours() >= 6 && (new Date()).getHours() < 20)
+        weatherEffectsMask: (root.cfgBool("WeatherAutoRain", false)
+            && (root.activeWeatherEffect === "rain" || root.activeWeatherEffect === "storm")) ? 1024 : 0
+        nightDim: (root.cfgBool("WeatherNightDim", false)
+            && weatherWatcher.valid
+            && !weatherWatcher.isDay) ? 0.30 : 0.0
+        mouseParallax: root.cfgNum("MouseParallax", 0.0)
+        playlistDir: root.cfgStr("PlaylistDir", "")
+        playlistInterval: Math.round(root.cfgNum("PlaylistInterval", 600))
+        playlistShuffle: root.cfgBool("PlaylistShuffle", false)
+        source: root.cfgStr("Image", "")
+
+        onAccentColorChanged: {
+            if (root.cfgBool("PaletteSyncPlasma", false)) {
+                wmWatcher.syncCompositorAccent(engineView.accentColor, engineView.accentColor2)
+            }
+        }
+    }
+
+    // Keep compositor fullscreen pause policy synced with user setting
+    Binding {
+        target: wmWatcher
+        property: "pauseOnFullscreen"
+        value: root.cfgBool("PauseOnFullscreen", true)
+    }
+
+    Connections {
+        target: wmWatcher
+        function onFullscreenPauseChanged(reason, paused) {
+            engineView.setPaused(paused, reason)
+        }
+    }
+
+    // Reused shared overlays from the Plasma plugin UI directory (zero code duplication!)
+    Loader {
+        anchors.fill: parent
+        active: root.cfgBool("ShowMprisArt", false) || root.cfgBool("ShowMprisTrack", false) || root.cfgBool("MprisArtColor", false)
+        source: rwallUiUrl + "/MprisCircleOverlay.qml"
+        onLoaded: {
+            item.engineView = engineView
+            item.showArt = Qt.binding(() => root.cfgBool("ShowMprisArt", false))
+            item.showTrackText = Qt.binding(() => root.cfgBool("ShowMprisTrack", false))
+            item.vinylSpin = Qt.binding(() => root.cfgBool("MprisVinylSpin", false))
+            item.extractArtPalette = Qt.binding(() => root.cfgBool("MprisArtColor", false))
+            item.playing = Qt.binding(() => engineView.mprisPlaying)
+            item.paused = Qt.binding(() => engineView.paused)
+            item.title = Qt.binding(() => engineView.mprisTitle)
+            item.artist = Qt.binding(() => engineView.mprisArtist)
+            item.artUrl = Qt.binding(() => engineView.mprisArtUrl)
+            item.circleX = Qt.binding(() => engineView.circleX)
+            item.circleY = Qt.binding(() => engineView.circleY)
+            item.circleScale = Qt.binding(() => engineView.circleScale)
+            item.circleOpacity = Qt.binding(() => engineView.circleOpacity)
+            item.audioBass = Qt.binding(() => engineView.audioBass)
+            item.crtActive = Qt.binding(() => (engineView.effectsMask & 16) !== 0)
+            item.crtIntensity = Qt.binding(() => engineView.effectIntensity)
+            item.vizApplyEffects = Qt.binding(() => engineView.vizApplyEffects)
+            item.accentColor = Qt.binding(() => engineView.accentColor)
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.cfgBool("ClockEnabled", false)
+        source: rwallUiUrl + "/ClockOverlay.qml"
+        onLoaded: {
+            item.active = Qt.binding(() => root.cfgBool("ClockEnabled", false))
+            item.clockStyle = Qt.binding(() => root.cfgStr("ClockStyle", "minimal"))
+            item.clockEffect = Qt.binding(() => root.cfgStr("ClockEffect", "none"))
+            item.fontFamily = Qt.binding(() => root.cfgStr("ClockFont", ""))
+            item.fontWeight = Qt.binding(() => root.cfgStr("ClockFontWeight", "auto"))
+            item.clockPosition = Qt.binding(() => root.cfgStr("ClockPosition", "top-right"))
+            item.clockScale = Qt.binding(() => root.cfgNum("ClockScale", 1.0))
+            item.clockOpacity = Qt.binding(() => root.cfgNum("ClockOpacity", 0.92))
+            item.showSeconds = Qt.binding(() => root.cfgBool("ClockShowSeconds", false))
+            item.showDate = Qt.binding(() => root.cfgBool("ClockShowDate", true))
+            item.use24Hour = Qt.binding(() => root.cfgBool("Clock24Hour", true))
+            item.colorMode = Qt.binding(() => root.cfgStr("ClockColorMode", "white"))
+            item.customColor = Qt.binding(() => root.cfgStr("ClockCustomColor", "#FFFFFF"))
+            item.accentColor = Qt.binding(() => engineView.accentColor)
+            item.audioKick = Qt.binding(() => root.clockKickValue)
+            item.paused = Qt.binding(() => engineView.paused)
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.cfgBool("SysMonEnabled", false)
+        source: rwallUiUrl + "/SystemMonitorOverlay.qml"
+        onLoaded: {
+            item.active = Qt.binding(() => root.cfgBool("SysMonEnabled", false))
+            item.widgetStyle = Qt.binding(() => root.cfgStr("SysMonStyle", "glass"))
+            item.widgetPosition = Qt.binding(() => root.cfgStr("SysMonPosition", "bottom-left"))
+            item.widgetScale = Qt.binding(() => root.cfgNum("SysMonScale", 1.0))
+            item.widgetOpacity = Qt.binding(() => root.cfgNum("SysMonOpacity", 0.90))
+            item.colorMode = Qt.binding(() => root.cfgStr("SysMonColorMode", "white"))
+            item.customColor = Qt.binding(() => root.cfgStr("SysMonCustomColor", "#FFFFFF"))
+            item.accentColor = Qt.binding(() => engineView.accentColor)
+            item.showGpu = Qt.binding(() => root.cfgBool("SysMonShowGpu", true))
+            item.showTemp = Qt.binding(() => root.cfgBool("SysMonShowTemp", true))
+            item.audioKick = Qt.binding(() => root.sysMonKickValue)
+            item.paused = Qt.binding(() => engineView.paused)
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.cfgBool("WeatherEnabled", false)
+        source: rwallUiUrl + "/WeatherOverlay.qml"
+        onLoaded: {
+            item.active = Qt.binding(() => root.cfgBool("WeatherEnabled", false))
+            item.weather = weatherWatcher
+            item.widgetStyle = Qt.binding(() => root.cfgStr("WeatherStyle", "glass"))
+            item.widgetPosition = Qt.binding(() => root.cfgStr("WeatherPosition", "top-left"))
+            item.widgetScale = Qt.binding(() => root.cfgNum("WeatherScale", 1.0))
+            item.widgetOpacity = Qt.binding(() => root.cfgNum("WeatherOpacity", 0.90))
+            item.colorMode = Qt.binding(() => root.cfgStr("WeatherColorMode", "white"))
+            item.customColor = Qt.binding(() => root.cfgStr("WeatherCustomColor", "#FFFFFF"))
+            item.accentColor = Qt.binding(() => engineView.accentColor)
+            item.audioKick = Qt.binding(() => root.weatherKickValue)
+            item.paused = Qt.binding(() => engineView.paused)
+        }
+    }
+}

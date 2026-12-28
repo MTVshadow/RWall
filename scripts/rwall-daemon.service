@@ -1,0 +1,14 @@
+[Unit]
+Description=RWall GPU Wallpaper Daemon (Wayland LayerShell / Hyprland / Sway / Niri / X11)
+Documentation=https://github.com/MTVshadow/RWall
+PartOf=graphical-session.target
+After=graphical-session.target pipewire.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/rwall-daemon
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,15 +1,14 @@
 # Maintainer: MTVshadow
 pkgname=rwall
-pkgver=0.5.0
+pkgver=0.6.0
 pkgrel=1
-pkgdesc="Fast Rust GPU wallpaper engine and native KDE Plasma 6 wallpaper plugin (Images, GIF/WebP/APNG, VA-API Video, 16 GPU effects + 5 Weather effects, 24 Audio Visualizers, Clock/Weather/System Monitor widgets, Gallery, Profiles, .rwall packs, Game Mode)"
+pkgdesc="Fast Rust GPU wallpaper engine for KDE Plasma 6, Hyprland, Sway, Niri & X11 (Images, GIF/WebP/APNG, VA-API Video, 14 music-reactive GPU effects + 5 Weather effects, 25 Audio Visualizers, Clock/Weather/SysMon widgets, Gallery, Profiles, .rwall packs, Game Mode)"
 arch=('x86_64')
 url="https://github.com/MTVshadow/RWall"
 license=('MIT')
 depends=(
     'qt6-base'
     'qt6-declarative'
-    'libplasma'
     'kirigami'
     'ffmpeg'
 )
@@ -19,8 +18,11 @@ makedepends=(
     'cmake'
     'ninja'
     'qt6-shadertools'
+    'layer-shell-qt'
 )
 optdepends=(
+    'libplasma: native KDE Plasma 6 desktop wallpaper plugin'
+    'layer-shell-qt: native Wayland wlr-layer-shell background for Hyprland, Sway, Niri, River'
     'gamemode: automatic Game Mode pause via D-Bus'
     'pipewire-pulse: system audio reactivity via parec'
     'qt6-shadertools: on-the-fly compilation of custom user GLSL .frag shaders'
@@ -41,6 +43,14 @@ package() {
     local root_dir="$startdir"
     local rwall_bin="$root_dir/target/release/rwall"
     install -Dm755 "$rwall_bin" "$pkgdir/usr/bin/rwall"
+    install -Dm755 "$srcdir/qt-build/rwall-daemon" "$pkgdir/usr/bin/rwall-daemon"
+    ln -sf "rwall-daemon" "$pkgdir/usr/bin/rwall-gui"
+
+    # Systemd user unit for standalone Wayland/X11 WM sessions
+    install -dm755 "$pkgdir/usr/lib/systemd/user"
+    sed 's|%h/.local/bin/rwall-daemon|/usr/bin/rwall-daemon|g' \
+        "$root_dir/scripts/rwall-daemon.service" \
+        > "$pkgdir/usr/lib/systemd/user/rwall-daemon.service"
 
     # Shell completions
     install -dm755 "$pkgdir/usr/share/bash-completion/completions"
