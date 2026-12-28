@@ -37,13 +37,16 @@ private:
     void detectAndStart();
     void startHyprland();
     void pollHyprlandMonitors();
-    void startSway();
-    void pollSwayFullscreen();
+    void startSwayOrI3(const QString &msgBinary);
+    void pollSwayOrI3Fullscreen();
+    void startBspwm();
+    void pollBspwmFullscreen();
     void startNiri();
     void applyFullscreenOutputs(const QSet<QString> &newFullscreen);
     void clearAllFullscreenPauses();
 
     QString m_compositor = QStringLiteral("generic");
+    QString m_ipcMsgBin;
     bool m_pauseOnFullscreen = true;
     QSet<QString> m_fullscreenOutputs;
 

@@ -83,7 +83,7 @@ Item {
         fillMode: root.cfgStr("FillMode", "cover")
         flipHorizontal: root.cfgBool("FlipHorizontal", false)
         flipVertical: root.cfgBool("FlipVertical", false)
-        rotation: Math.round(root.cfgNum("Rotation", 0))
+        mediaRotation: Math.round(root.cfgNum("Rotation", 0))
         playbackSpeed: root.cfgNum("PlaybackSpeed", 1.0)
         effectsMask: Math.round(root.cfgNum("EffectsMask", 0))
         effectIntensity: root.cfgNum("EffectIntensity", 0.75)

@@ -20,7 +20,94 @@
 #include <LayerShellQt/Window>
 #endif
 
+#ifdef RWALL_HAVE_XCB
+#include <xcb/xcb.h>
+#include <cstring>
+#endif
+
 namespace {
+
+#ifdef RWALL_HAVE_XCB
+xcb_atom_t internXcbAtom(xcb_connection_t *conn, const char *name) {
+    xcb_intern_atom_cookie_t cookie = xcb_intern_atom(conn, 0, static_cast<uint16_t>(std::strlen(name)), name);
+    xcb_intern_atom_reply_t *reply = xcb_intern_atom_reply(conn, cookie, nullptr);
+    if (!reply) {
+        return XCB_ATOM_NONE;
+    }
+    const xcb_atom_t atom = reply->atom;
+    free(reply);
+    return atom;
+}
+
+void configureX11DesktopWindow(QQuickView *view) {
+    auto *x11App = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+    if (!x11App) {
+        return;
+    }
+    xcb_connection_t *conn = x11App->connection();
+    if (!conn) {
+        return;
+    }
+
+    // Create native X11 window BEFORE mapping so i3 / bspwm / Awesome / Openbox see
+    // _NET_WM_WINDOW_TYPE_DESKTOP on MapRequest and never tile or focus it.
+    view->create();
+    const auto win = static_cast<xcb_window_t>(view->winId());
+    if (win == XCB_WINDOW_NONE) {
+        return;
+    }
+
+    const xcb_atom_t wmType = internXcbAtom(conn, "_NET_WM_WINDOW_TYPE");
+    const xcb_atom_t wmTypeDesktop = internXcbAtom(conn, "_NET_WM_WINDOW_TYPE_DESKTOP");
+    if (wmType != XCB_ATOM_NONE && wmTypeDesktop != XCB_ATOM_NONE) {
+        xcb_change_property(conn, XCB_PROP_MODE_REPLACE, win, wmType, XCB_ATOM_ATOM, 32, 1, &wmTypeDesktop);
+    }
+
+    const xcb_atom_t wmState = internXcbAtom(conn, "_NET_WM_STATE");
+    const xcb_atom_t states[4] = {
+        internXcbAtom(conn, "_NET_WM_STATE_BELOW"),
+        internXcbAtom(conn, "_NET_WM_STATE_STICKY"),
+        internXcbAtom(conn, "_NET_WM_STATE_SKIP_TASKBAR"),
+        internXcbAtom(conn, "_NET_WM_STATE_SKIP_PAGER"),
+    };
+    if (wmState != XCB_ATOM_NONE) {
+        xcb_atom_t validStates[4];
+        uint32_t count = 0;
+        for (xcb_atom_t a : states) {
+            if (a != XCB_ATOM_NONE) {
+                validStates[count++] = a;
+            }
+        }
+        if (count > 0) {
+            xcb_change_property(conn, XCB_PROP_MODE_REPLACE, win, wmState, XCB_ATOM_ATOM, 32, count, validStates);
+        }
+    }
+
+    // Pin to all virtual desktops / workspaces (0xFFFFFFFF)
+    const xcb_atom_t wmDesktop = internXcbAtom(conn, "_NET_WM_DESKTOP");
+    if (wmDesktop != XCB_ATOM_NONE) {
+        const uint32_t allDesktops = 0xFFFFFFFFu;
+        xcb_change_property(conn, XCB_PROP_MODE_REPLACE, win, wmDesktop, XCB_ATOM_CARDINAL, 32, 1, &allDesktops);
+    }
+
+    xcb_flush(conn);
+}
+
+void lowerX11Window(QQuickView *view) {
+    auto *x11App = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+    if (!x11App) {
+        return;
+    }
+    xcb_connection_t *conn = x11App->connection();
+    const auto win = static_cast<xcb_window_t>(view->winId());
+    if (!conn || win == XCB_WINDOW_NONE) {
+        return;
+    }
+    const uint32_t stackMode = XCB_STACK_MODE_BELOW;
+    xcb_configure_window(conn, win, XCB_CONFIG_WINDOW_STACK_MODE, &stackMode);
+    xcb_flush(conn);
+}
+#endif
 
 QString resolveUiDir() {
     const QString envDir = qEnvironmentVariable("RWALL_DATA_DIR");
@@ -144,14 +231,16 @@ private:
             view->setFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
             view->setGeometry(screen->geometry());
         } else {
-            // X11 / non-layer-shell fallback: borderless bottom desktop surface
+            // X11 native EWMH desktop surface (works cleanly in i3, bspwm, AwesomeWM, Openbox, XFCE, dwm)
             view->setFlags(
                 Qt::FramelessWindowHint
                 | Qt::WindowStaysOnBottomHint
-                | Qt::BypassWindowManagerHint
                 | Qt::WindowDoesNotAcceptFocus
             );
             view->setGeometry(screen->geometry());
+#ifdef RWALL_HAVE_XCB
+            configureX11DesktopWindow(view);
+#endif
         }
 
         view->setInitialProperties({{QStringLiteral("outputName"), outName}});
@@ -164,6 +253,11 @@ private:
         }
 
         view->show();
+#ifdef RWALL_HAVE_XCB
+        if (!m_windowed && !isWayland) {
+            lowerX11Window(view);
+        }
+#endif
         m_views.insert(screen, view);
     }
 

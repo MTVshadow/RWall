@@ -81,7 +81,14 @@
   exec-once = rwall-daemon
   ```
   *(Вбудована інтеграція з Hyprland IPC автоматично паузить рендер при повноекранних вікнах і вміє синхронізувати колір рамок `general:col.active_border` із шпалерою або обкладинкою треку!)*
-- **Sway / Niri / Wayfire / X11:**
+- **i3 / bspwm / AwesomeWM / Openbox (X11 — нативний `_NET_WM_WINDOW_TYPE_DESKTOP` + автопауза під fullscreen):**
+  ```ini
+  # i3 (~/.config/i3/config):
+  exec --no-startup-id rwall-daemon
+  # bspwm (~/.config/bspwm/bspwmrc):
+  rwall-daemon &
+  ```
+- **Sway / Niri / Wayfire / systemd:**
   ```bash
   # Автозапуск через systemd user service:
   systemctl --user enable --now rwall-daemon

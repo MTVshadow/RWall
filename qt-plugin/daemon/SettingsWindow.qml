@@ -17,7 +17,9 @@ QQC2.ApplicationWindow {
         if (c === "hyprland") return "Hyprland"
         if (c === "sway") return "Sway"
         if (c === "niri") return "Niri"
-        return "Wayland / Desktop"
+        if (c === "i3") return "i3 (X11)"
+        if (c === "bspwm") return "bspwm (X11)"
+        return "Wayland / X11"
     }
 
     property string selectedOutput: rwallScreens.length > 0 ? rwallScreens[0] : "__all__"

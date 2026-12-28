@@ -858,13 +858,13 @@ void RWallItem::setFlipVertical(bool flip) {
     update();
 }
 
-void RWallItem::setRotation(int degrees) {
+void RWallItem::setMediaRotation(int degrees) {
     const int normalized = (((degrees % 360) + 360) % 360 / 90) * 90;
-    if (m_rotation == normalized) {
+    if (m_mediaRotation == normalized) {
         return;
     }
-    m_rotation = normalized;
-    Q_EMIT rotationChanged();
+    m_mediaRotation = normalized;
+    Q_EMIT mediaRotationChanged();
     update();
 }
 
@@ -1946,7 +1946,7 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
     mat->mouseY = static_cast<float>(m_mouseSmooth.y());
     mat->mouseVel = m_mouseVel;
     mat->mouseParallax = static_cast<float>(m_mouseParallax);
-    const uint32_t rotSteps = static_cast<uint32_t>((m_rotation / 90) & 3);
+    const uint32_t rotSteps = static_cast<uint32_t>((m_mediaRotation / 90) & 3);
     mat->transformFlags = (m_flipHorizontal ? 1u : 0u)
         | (m_flipVertical ? 2u : 0u)
         | (rotSteps << 2);
