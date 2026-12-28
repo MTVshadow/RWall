@@ -18,8 +18,8 @@
 - **Незалежна мультимоніторність:** кожен монітор має власні налаштування шпалер, ефектів, аудіо-візуалізаторів та віджетів.
 
 ### GPU-ефекти, Погода та Накладання
-- **14 комбінованих пост-ефектів із глибоким 4-параметровим налаштуванням кожного:**
-  `bw`, `glitch`, `film`, `stereo` (3D анагліф), `crt` (опуклий кінескоп без чорних рамок), `bloom`, `pixel`, `sepia`, `neon`, `vaporwave`, `rain`, `matrix`, `thermal`, `ripple` — комбінуються в будь-яких поєднаннях + власні користувацькі `.frag`/`.qsb` шейдери (`~/.config/rwall/shaders/`).
+- **14 комбінованих пост-ефектів із глибоким 4-параметровим налаштуванням + індивідуальною реакцією кожного ефекту на музику (Кік / Бас / Високі):**
+  `bw`, `glitch`, `film`, `stereo` (3D анагліф), `crt` (опуклий кінескоп без чорних рамок), `bloom`, `pixel`, `sepia`, `neon` (з підсвіткою країв екрана під бас для LED/Ambilight), `vaporwave`, `rain`, `matrix`, `thermal`, `ripple` (ударна хвиля від кіка) — комбінуються в будь-яких поєднаннях + власні користувацькі `.frag`/`.qsb` шейдери (`~/.config/rwall/shaders/`).
 - **5 процедурних GPU-ефектів погоди:** `snow` (делікатний багатошаровий сніг), `fog`, `rain`, `storm` (злива з блискавками), `sun` (сонячні промені) + автоматична синхронізація з реальною погодою та нічне затемнення (`nightDim`).
 - **Ефект-накладання з файлу:** накладання анімованих `GIF` / `WebP` / `MP4` / `WebM` / прозорих `PNG` поверх основної шпалери (`screen`, `add`, `alpha`, `multiply`, `overlay`).
 
@@ -107,8 +107,9 @@ rwall effect none
 rwall overlay ~/Effects/snow.mp4 --blend screen --opacity 0.85
 rwall overlay --clear
 
-# PipeWire аудіо-реакція та кастомізація візуалізаторів
-rwall audio on --sensitivity 1.2 --eq-opacity 0.85 --circle-opacity 0.9 --apply-effects true
+# PipeWire аудіо-реакція (візуалізатори + реакція всіх 14 GPU-ефектів на кік/бас)
+rwall audio on --sensitivity 1.2 --fx-react 1.0 --fx-react-mask neon+bloom+glitch
+rwall audio on --eq-opacity 0.85 --circle-opacity 0.9 --apply-effects true
 rwall viz --color auto --circle-style dual_bars --circle-x 0.5 --circle-y 0.5 --circle-scale 1.1
 rwall viz --eq-style reflection --eq-color rainbow --eq-scale 1.2 --eq-offset 46 --eq-mirror true
 rwall viz --color "#FF44CC"

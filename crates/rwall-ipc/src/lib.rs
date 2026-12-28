@@ -325,6 +325,10 @@ pub enum Request {
         circle_opacity: Option<f32>,
         #[serde(default)]
         apply_effects: Option<bool>,
+        #[serde(default)]
+        fx_audio_mask: Option<u32>,
+        #[serde(default)]
+        fx_audio_strength: Option<f32>,
     },
     SetVizStyle {
         #[serde(default)]

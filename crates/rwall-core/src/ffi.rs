@@ -29,6 +29,8 @@ pub struct RWallRenderState {
     pub audio_peaks: [f32; 16],
     pub audio_presence: f32,
     pub audio_enabled: u8,
+    pub fx_audio_mask: u32,
+    pub fx_audio_strength: f32,
     pub eq_opacity: f32,
     pub circle_opacity: f32,
     pub viz_apply_effects: u8,
@@ -255,6 +257,14 @@ pub extern "C" fn rwall_set_audio(view_id: u64, enabled: u8, sensitivity: f32) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rwall_set_fx_audio(view_id: u64, mask: u32, strength: f32) {
+    let _ = catch_unwind(|| {
+        let target_view = if view_id == 0 { None } else { Some(view_id) };
+        Engine::global().set_fx_audio(target_view, mask, strength, false);
+    });
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rwall_set_audio_viz(
     view_id: u64,
     eq_opacity: f32,
@@ -401,6 +411,8 @@ pub extern "C" fn rwall_acquire_frame(view_id: u64, out_state: *mut RWallRenderS
                 audio_peaks: snap.audio_peaks,
                 audio_presence: snap.audio_presence,
                 audio_enabled: u8::from(snap.audio_enabled),
+                fx_audio_mask: snap.fx_audio_mask,
+                fx_audio_strength: snap.fx_audio_strength,
                 eq_opacity: snap.eq_opacity,
                 circle_opacity: snap.circle_opacity,
                 viz_apply_effects: u8::from(snap.viz_apply_effects),

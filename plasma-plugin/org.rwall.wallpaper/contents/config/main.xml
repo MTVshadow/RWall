@@ -56,6 +56,15 @@
         <entry name="AudioSensitivity" type="Double">
             <default>1.0</default>
         </entry>
+        <entry name="FxAudioMask" type="Int">
+            <default>16383</default>
+        </entry>
+        <entry name="FxAudioStrength" type="Double">
+            <default>0.85</default>
+        </entry>
+        <entry name="WidgetAudioPulse" type="Bool">
+            <default>true</default>
+        </entry>
         <entry name="EqOpacity" type="Double">
             <default>0.85</default>
         </entry>

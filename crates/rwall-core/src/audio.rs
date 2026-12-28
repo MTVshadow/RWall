@@ -29,6 +29,8 @@ pub struct AudioState {
     eq_mirror: AtomicBool,
     eq_color_mode: AtomicU32,
     eq_custom_color_bits: [AtomicU32; 3],
+    fx_audio_mask: AtomicU32,
+    fx_audio_strength_bits: AtomicU32,
     bands_bits: [AtomicU32; 16],
     peaks_bits: [AtomicU32; 16],
     presence_bits: AtomicU32,
@@ -66,6 +68,8 @@ impl AudioState {
                 AtomicU32::new(0.85_f32.to_bits()),
                 AtomicU32::new(1.0_f32.to_bits()),
             ],
+            fx_audio_mask: AtomicU32::new(0x3FFF),
+            fx_audio_strength_bits: AtomicU32::new(0.85_f32.to_bits()),
             bands_bits: std::array::from_fn(|_| AtomicU32::new(0.0_f32.to_bits())),
             peaks_bits: std::array::from_fn(|_| AtomicU32::new(0.0_f32.to_bits())),
             presence_bits: AtomicU32::new(0.0_f32.to_bits()),
@@ -93,6 +97,20 @@ impl AudioState {
 
     pub fn viz_apply_effects(&self) -> bool {
         self.viz_apply_effects.load(Ordering::Relaxed)
+    }
+
+    pub fn fx_audio_mask(&self) -> u32 {
+        self.fx_audio_mask.load(Ordering::Relaxed)
+    }
+
+    pub fn fx_audio_strength(&self) -> f32 {
+        f32::from_bits(self.fx_audio_strength_bits.load(Ordering::Relaxed))
+    }
+
+    pub fn set_fx_audio_config(&self, mask: u32, strength: f32) {
+        self.fx_audio_mask.store(mask & 0x3FFF, Ordering::Relaxed);
+        self.fx_audio_strength_bits
+            .store(strength.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
     }
 
     pub fn set_viz_config(&self, eq_opacity: f32, circle_opacity: f32, apply_effects: bool) {

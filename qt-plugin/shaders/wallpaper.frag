@@ -32,6 +32,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 fxP[14];  // Per-effect 4-parameter blocks for the 14 visual GPU effects
     vec4 vizTune0; // x = circleAmp, y = circleRotSpeed, z = circleThickness, w = circleGlow
     vec4 vizTune1; // x = eqDensity, y = eqBarWidth, z = eqGlow, w = eqShowPeaks
+    vec4 fxAudio;  // x = fxAudioMask (bits 0..13), y = fxAudioStrength (0..2), z = kickPulse, w = highPulse
 } ubuf;
 
 layout(binding = 1) uniform sampler2D texCurr0;
@@ -226,6 +227,26 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
     float audioBass = (ubuf.audio0.x * 0.30 + ubuf.audio0.y * 0.35 + ubuf.audio0.z * 0.25 + ubuf.audio0.w * 0.10) * audioPresence;
     float audioMid  = (ubuf.audio1.x + ubuf.audio1.y + ubuf.audio1.z + ubuf.audio1.w + ubuf.audio2.x + ubuf.audio2.y) * 0.1667 * audioPresence;
     float audioHigh = (ubuf.audio2.z + ubuf.audio2.w + ubuf.audio3.x + ubuf.audio3.y + ubuf.audio3.z + ubuf.audio3.w) * 0.1667 * audioPresence;
+    float fxAudioMask = ubuf.fxAudio.x;
+    float fxAudioStr  = clamp(ubuf.fxAudio.y, 0.0, 2.0) * audioPresence;
+    float kickPulse   = clamp(ubuf.fxAudio.z, 0.0, 1.5);
+    float highPulse   = clamp(ubuf.fxAudio.w, 0.0, 1.5);
+
+    // Per-effect audio reaction multiplier (0.0 when effect's audio-react toggle is off or in silence)
+    float rBw        = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 1.0))    ? fxAudioStr : 0.0;
+    float rGlitch    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 2.0))    ? fxAudioStr : 0.0;
+    float rFilm      = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 4.0))    ? fxAudioStr : 0.0;
+    float rStereo    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 8.0))    ? fxAudioStr : 0.0;
+    float rCrt       = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 16.0))   ? fxAudioStr : 0.0;
+    float rBloom     = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 32.0))   ? fxAudioStr : 0.0;
+    float rPixel     = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 64.0))   ? fxAudioStr : 0.0;
+    float rSepia     = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 128.0))  ? fxAudioStr : 0.0;
+    float rNeon      = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 256.0))  ? fxAudioStr : 0.0;
+    float rVapor     = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 512.0))  ? fxAudioStr : 0.0;
+    float rRain      = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 1024.0)) ? fxAudioStr : 0.0;
+    float rMatrix    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 2048.0)) ? fxAudioStr : 0.0;
+    float rThermal   = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 4096.0)) ? fxAudioStr : 0.0;
+    float rRipple    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 8192.0)) ? fxAudioStr : 0.0;
 
     // Bottom Equalizer (16-band real FFT + Peak Hold, 12 selectable styles, taskbar offset, mirror & soft corners)
     if (fxVisualizer && eqOpacity > 0.002) {
@@ -889,6 +910,26 @@ void main() {
     float audioBass = (ubuf.audio0.x * 0.30 + ubuf.audio0.y * 0.35 + ubuf.audio0.z * 0.25 + ubuf.audio0.w * 0.10) * audioPresence;
     float audioMid  = (ubuf.audio1.x + ubuf.audio1.y + ubuf.audio1.z + ubuf.audio1.w + ubuf.audio2.x + ubuf.audio2.y) * 0.1667 * audioPresence;
     float audioHigh = (ubuf.audio2.z + ubuf.audio2.w + ubuf.audio3.x + ubuf.audio3.y + ubuf.audio3.z + ubuf.audio3.w) * 0.1667 * audioPresence;
+    float fxAudioMask = ubuf.fxAudio.x;
+    float fxAudioStr  = clamp(ubuf.fxAudio.y, 0.0, 2.0) * audioPresence;
+    float kickPulse   = clamp(ubuf.fxAudio.z, 0.0, 1.5);
+    float highPulse   = clamp(ubuf.fxAudio.w, 0.0, 1.5);
+
+    // Per-effect audio reaction multiplier (0.0 when effect's audio-react toggle is off or in silence)
+    float rBw        = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 1.0))    ? fxAudioStr : 0.0;
+    float rGlitch    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 2.0))    ? fxAudioStr : 0.0;
+    float rFilm      = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 4.0))    ? fxAudioStr : 0.0;
+    float rStereo    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 8.0))    ? fxAudioStr : 0.0;
+    float rCrt       = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 16.0))   ? fxAudioStr : 0.0;
+    float rBloom     = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 32.0))   ? fxAudioStr : 0.0;
+    float rPixel     = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 64.0))   ? fxAudioStr : 0.0;
+    float rSepia     = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 128.0))  ? fxAudioStr : 0.0;
+    float rNeon      = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 256.0))  ? fxAudioStr : 0.0;
+    float rVapor     = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 512.0))  ? fxAudioStr : 0.0;
+    float rRain      = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 1024.0)) ? fxAudioStr : 0.0;
+    float rMatrix    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 2048.0)) ? fxAudioStr : 0.0;
+    float rThermal   = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 4096.0)) ? fxAudioStr : 0.0;
+    float rRipple    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 8192.0)) ? fxAudioStr : 0.0;
 
     vec2 mousePos = ubuf.mouse.xy;
     float mouseVel = ubuf.mouse.z;
@@ -943,8 +984,9 @@ void main() {
 
     vec2 uv = vTexCoord;
 
-    // 0a. Interactive Mouse Parallax + expressive Audio Bass Zoom Pulse
-    float zoomPad = 1.0 + parallax * 0.055 + audioBass * 0.055;
+    // 0a. Interactive Mouse Parallax + expressive Audio Bass/Kick Zoom Pulse
+    float bassZoomScale = (fxAudioStr > 0.001) ? clamp(fxAudioStr, 0.25, 1.6) : 0.65;
+    float zoomPad = 1.0 + parallax * 0.055 + (audioBass * 0.040 + kickPulse * 0.022) * bassZoomScale;
     if (zoomPad > 1.0005) {
         uv = (uv - 0.5) / zoomPad + 0.5;
         uv += (0.5 - mousePos) * (0.042 * parallax);
@@ -956,7 +998,7 @@ void main() {
     if (fxCrt) {
         vec2 c = vTexCoord * 2.0 - 1.0;
         crtNorm = c;
-        float crtCurve = clamp(ubuf.fxP[4].y, 0.0, 2.0);
+        float crtCurve = clamp(ubuf.fxP[4].y, 0.0, 2.0) * (1.0 + kickPulse * 0.28 * rCrt);
         float bulge = 0.18 * iCrt * crtCurve;
         float dome = (1.0 - c.x * c.x) * (1.0 - c.y * c.y);
         vec2 warped = c * (1.0 - bulge * dome);
@@ -967,7 +1009,7 @@ void main() {
         }
     }
 
-    // 1. Water ripple distortion + Interactive Cursor Ripple
+    // 1. Water ripple distortion + Interactive Cursor Ripple + Kick Shockwave Ripple
     float rippleCaustic = 0.0;
     if (fxRipple) {
         float ripSpeed = clamp(ubuf.fxP[13].y, 0.2, 2.5);
@@ -976,8 +1018,21 @@ void main() {
         float rt = timeSec * ripSpeed;
         float w1 = sin(uv.x * (16.0 * ripFreq) + rt * 2.3 + cos(uv.y * (12.0 * ripFreq) - rt * 1.7));
         float w2 = cos(uv.y * (19.0 * ripFreq) - rt * 2.1 + sin(uv.x * (14.0 * ripFreq) + rt * 1.4));
-        uv += vec2(w1, w2) * (0.0085 * iRipple);
-        rippleCaustic = pow(max(0.0, (w1 * w2) * 0.5 + 0.5), 4.0) * ripCaus;
+        float ripBoost = 1.0 + (kickPulse * 0.95 + audioBass * 0.45) * rRipple;
+        uv += vec2(w1, w2) * (0.0085 * iRipple * ripBoost);
+        rippleCaustic = pow(max(0.0, (w1 * w2) * 0.5 + 0.5), 4.0) * ripCaus * ripBoost;
+
+        // Concentric shockwave ring expanding from center on kick beats
+        if (rRipple > 0.001 && ubuf.pal3.w > 0.001) {
+            float sp = ubuf.pal3.w;
+            vec2 cDelta = (vTexCoord - vec2(0.5)) * vec2(aspect, 1.0);
+            float cDist = length(cDelta);
+            float waveR = sp * 0.85 * max(aspect, 1.0);
+            float band = exp(-abs(cDist - waveR) * 18.0) * sin((cDist - waveR) * 42.0) * (1.0 - sp);
+            vec2 cDir = cDist > 0.0001 ? (cDelta / cDist) : vec2(0.0);
+            uv += cDir * band * (0.022 * iRipple * rRipple);
+            rippleCaustic += abs(band) * 1.15 * ripCaus * rRipple;
+        }
 
         // Concentric wave ring following cursor movement
         if (mouseVel > 0.005) {
@@ -990,37 +1045,41 @@ void main() {
         }
     }
 
-    // 2. Rain droplets on glass refraction
+    // 2. Rain droplets on glass refraction (pulses on bass/hi-hats when audio-reactive)
     float rainHighlight = 0.0;
     if (fxRain) {
         float rainSpeed   = clamp(ubuf.fxP[10].y, 0.2, 2.5);
         float rainDensity = clamp(ubuf.fxP[10].z, 0.4, 2.2);
-        float rainRefract = clamp(ubuf.fxP[10].w, 0.2, 2.5);
+        float rainRefract = clamp(ubuf.fxP[10].w, 0.2, 2.5) * (1.0 + (kickPulse * 0.75 + highPulse * 0.35) * rRain);
         vec2 dropOff = rainLayer(uv, aspect, timeSec * 0.85 * rainSpeed, 9.0 * rainDensity) * 0.08
                      + rainLayer(uv + vec2(0.37, 0.19), aspect, timeSec * 1.15 * rainSpeed, 16.0 * rainDensity) * 0.05;
         uv -= dropOff * iRain * rainRefract;
-        rainHighlight = clamp(length(dropOff) * 5.0 * rainRefract, 0.0, 0.45);
+        rainHighlight = clamp(length(dropOff) * 5.0 * rainRefract + highPulse * 0.22 * rRain * step(0.002, length(dropOff)), 0.0, 0.65);
     }
 
-    // 3. Film gate-weave & VHS tracking warp
+    // 3. Film gate-weave & VHS tracking warp (kick triggers projector shake!)
     float filmTick = floor(timeSec * 24.0);
     if (fxFilm) {
         float filmVig = clamp(ubuf.fxP[2].w, 0.0, 2.0);
-        float weaveX = (hash11(filmTick * 1.37) - 0.5) * 0.0022 * iFilm * filmVig;
-        float weaveY = (hash11(filmTick * 2.91 + 17.0) - 0.5) * 0.0028 * iFilm * filmVig;
+        float filmKickBoost = 1.0 + kickPulse * 2.4 * rFilm;
+        float weaveX = (hash11(filmTick * 1.37) - 0.5) * 0.0022 * iFilm * filmVig * filmKickBoost;
+        float weaveY = (hash11(filmTick * 2.91 + 17.0) - 0.5) * 0.0028 * iFilm * filmVig * filmKickBoost;
         uv += vec2(weaveX, weaveY);
 
-        float trackTrigger = step(0.84, hash11(floor(timeSec * 2.2) * 19.3));
+        float trackTrigger = max(
+            step(0.84, hash11(floor(timeSec * 2.2) * 19.3)),
+            step(0.55, kickPulse * rFilm)
+        );
         float bandY = fract(timeSec * 0.42 + hash11(floor(timeSec * 2.2)) * 0.7);
         float distBand = abs(uv.y - bandY);
         if (trackTrigger > 0.5 && distBand < 0.045) {
             float bandMask = 1.0 - distBand / 0.045;
-            float jitter = (hash11(floor(uv.y * 160.0) + filmTick) - 0.5) * 0.025 * iFilm * filmVig;
+            float jitter = (hash11(floor(uv.y * 160.0) + filmTick) - 0.5) * 0.025 * iFilm * filmVig * (1.0 + kickPulse * 0.9 * rFilm);
             uv.x += jitter * bandMask;
         }
     }
 
-    // 4. Digital glitch slice tears (audio bass peaks amplify glitch bursts!)
+    // 4. Digital glitch slice tears (kick/bass beats trigger punchy glitch bursts!)
     float glitchBurst = 0.0;
     float glitchBlock = 0.0;
     float glitchRgbMul = clamp(ubuf.fxP[1].z, 0.0, 2.5);
@@ -1029,25 +1088,25 @@ void main() {
         float gSlice = clamp(ubuf.fxP[1].w, 0.4, 2.5);
         float stepT = floor(timeSec * (14.0 * gFreq));
         float burstRand = hash11(stepT * 7.13);
-        glitchBurst = max(
-            smoothstep(0.62, 0.92, burstRand),
-            smoothstep(0.35, 0.85, audioBass)
-        ) * iGlitch;
+        float audioGlitch = clamp((kickPulse * 1.15 + audioBass * 0.55 + highPulse * 0.35) * rGlitch, 0.0, 1.8);
+        // When audio-react is active and music plays, let beats dominate while keeping subtle ambient jitter
+        float ambientBurst = smoothstep(0.62, 0.92, burstRand) * (rGlitch > 0.001 ? 0.35 : 1.0);
+        glitchBurst = clamp(max(ambientBurst, audioGlitch), 0.0, 1.8) * iGlitch;
 
         float sliceId = floor(uv.y * mix(16.0, 42.0, hash11(stepT * 3.1)) / gSlice);
         float sliceRand = hash11(sliceId * 13.7 + stepT * 5.9);
-        if (sliceRand > (0.86 - 0.28 * glitchBurst)) {
-            float shift = (hash11(sliceId * 29.3 + stepT) - 0.5) * (0.018 + 0.075 * glitchBurst) * iGlitch;
+        if (sliceRand > (0.86 - 0.30 * min(glitchBurst, 1.4))) {
+            float shift = (hash11(sliceId * 29.3 + stepT) - 0.5) * (0.018 + 0.080 * glitchBurst) * iGlitch;
             uv.x += shift;
             glitchBlock = 1.0;
         }
     }
 
-    // 5. Pixel art grid snap
+    // 5. Pixel art grid snap (kick triggers dynamic bitcrush jump!)
     vec2 pixelFrac = vec2(0.5);
     if (fxPixel) {
-        float pixSizeMul = clamp(ubuf.fxP[6].y, 0.25, 2.5);
-        float cellsY = max(18.0, mix(220.0, 56.0, iPixel) / pixSizeMul);
+        float pixSizeMul = clamp(ubuf.fxP[6].y, 0.25, 2.5) * (1.0 + kickPulse * 0.95 * rPixel);
+        float cellsY = max(14.0, mix(220.0, 56.0, iPixel) / pixSizeMul);
         vec2 pGrid = vec2(cellsY * aspect, cellsY);
         pixelFrac = fract(uv * pGrid);
         uv = (floor(uv * pGrid) + 0.5) / pGrid;
@@ -1064,7 +1123,7 @@ void main() {
         vec3 centerCol = sampleScene(uv).rgb;
         float depth = mix(0.35, 1.0, toLuma(centerCol));
         float mouseShift = (mousePos.x - 0.5) * 0.008 * stMouse;
-        float sep = ((0.0035 + 0.0115 * iStereo) * stDepth + audioBass * 0.006) * depth + mouseShift;
+        float sep = ((0.0035 + 0.0115 * iStereo) * stDepth + (kickPulse * 0.014 + audioBass * 0.007) * rStereo) * depth + mouseShift;
         if (fxGlitch) {
             sep += (0.004 + 0.014 * glitchBurst) * iGlitch * glitchRgbMul * (0.5 + glitchBlock);
         }
@@ -1097,7 +1156,7 @@ void main() {
         float b = sampleScene(clamp(uv - totalShift, vec2(0.0), vec2(1.0))).b;
         rgb = vec3(r, g, b);
     } else if (fxCrt) {
-        float crtChroma = clamp(ubuf.fxP[4].w, 0.0, 2.0);
+        float crtChroma = clamp(ubuf.fxP[4].w, 0.0, 2.0) * (1.0 + kickPulse * 0.85 * rCrt);
         float edgeDist = length(crtNorm);
         vec2 convOff = crtNorm * (0.0024 * iCrt * crtChroma * edgeDist) + vec2(0.0007 * iCrt * crtChroma, 0.0);
         float r = sampleScene(clamp(uv + convOff, vec2(0.0), vec2(1.0))).r;
@@ -1105,11 +1164,11 @@ void main() {
         float b = sampleScene(clamp(uv - convOff, vec2(0.0), vec2(1.0))).b;
         rgb = vec3(r, g, b);
 
-        // Warm horizontal electron-beam phosphor halation on bright areas
-        vec2 hOff = vec2(2.2 / dstSize.x, 0.0) * (1.0 + iCrt);
+        // Warm horizontal electron-beam phosphor halation on bright areas (flares on kick!)
+        vec2 hOff = vec2(2.2 / dstSize.x, 0.0) * (1.0 + iCrt + kickPulse * 0.75 * rCrt);
         vec3 hL = sampleScene(clamp(uv - hOff, vec2(0.0), vec2(1.0))).rgb;
         vec3 hR = sampleScene(clamp(uv + hOff, vec2(0.0), vec2(1.0))).rgb;
-        vec3 phosphorGlow = max((hL + hR) * 0.5 - vec3(0.32), vec3(0.0)) * 0.55;
+        vec3 phosphorGlow = max((hL + hR) * 0.5 - vec3(0.32), vec3(0.0)) * (0.55 + kickPulse * 0.85 * rCrt);
         rgb += phosphorGlow * iCrt;
     } else {
         rgb = sampleScene(uv).rgb;
@@ -1134,12 +1193,13 @@ void main() {
         }
     }
 
-    // 7. Bloom glow (pulses with audio bass when audio reactivity is active!)
+    // 7. Bloom glow (flares dynamically with kick/bass — awesome for Ambilight/LED strips!)
     if (fxBloom) {
-        float blThresh = clamp(ubuf.fxP[5].y, 0.05, 0.95);
+        float blAudio  = (kickPulse * 1.15 + audioBass * 0.65) * rBloom;
+        float blThresh = clamp(ubuf.fxP[5].y - blAudio * 0.22, 0.04, 0.95);
         float blRadius = clamp(ubuf.fxP[5].z, 0.3, 2.5);
         float blSat    = clamp(ubuf.fxP[5].w, 0.5, 2.0);
-        vec2 off = vec2(3.5 / dstSize.x, 3.5 / dstSize.y) * blRadius * (1.0 + iBloom * 1.5 + audioBass * 0.8);
+        vec2 off = vec2(3.5 / dstSize.x, 3.5 / dstSize.y) * blRadius * (1.0 + iBloom * 1.5 + blAudio * 1.35);
         vec3 b0 = sampleScene(clamp(uv + vec2( off.x,  off.y), vec2(0.0), vec2(1.0))).rgb;
         vec3 b1 = sampleScene(clamp(uv + vec2(-off.x,  off.y), vec2(0.0), vec2(1.0))).rgb;
         vec3 b2 = sampleScene(clamp(uv + vec2( off.x, -off.y), vec2(0.0), vec2(1.0))).rgb;
@@ -1148,15 +1208,17 @@ void main() {
         vec3 bright = max(avg - vec3(blThresh), vec3(0.0)) * 2.1;
         float bLuma = toLuma(bright);
         bright = mix(vec3(bLuma), bright, blSat);
-        rgb += bright * (0.9 * iBloom + audioBass * 0.55);
+        rgb += bright * (0.9 * iBloom + blAudio * 0.95);
     }
 
-    // 8. Neon edge-detection outlines
+    // 8. Neon edge-detection outlines + kick-reactive perimeter ambient glow (for LED/Ambilight!)
     if (fxNeon) {
-        float neSens  = clamp(ubuf.fxP[8].y, 0.3, 2.5);
+        float neKick  = (kickPulse * 1.35 + audioBass * 0.60) * rNeon;
+        float neHigh  = highPulse * 0.55 * rNeon;
+        float neSens  = clamp(ubuf.fxP[8].y, 0.3, 2.5) * (1.0 + neKick * 0.45);
         float neHue   = fract(ubuf.fxP[8].z);
         float neBgDim = clamp(ubuf.fxP[8].w, 0.0, 1.0);
-        vec2 px = vec2(1.5 / dstSize.x, 1.5 / dstSize.y);
+        vec2 px = vec2(1.5 / dstSize.x, 1.5 / dstSize.y) * (1.0 + neKick * 0.55);
         float lL = toLuma(sampleScene(clamp(uv - vec2(px.x, 0.0), vec2(0.0), vec2(1.0))).rgb);
         float lR = toLuma(sampleScene(clamp(uv + vec2(px.x, 0.0), vec2(0.0), vec2(1.0))).rgb);
         float lU = toLuma(sampleScene(clamp(uv - vec2(0.0, px.y), vec2(0.0), vec2(1.0))).rgb);
@@ -1166,7 +1228,14 @@ void main() {
         vec3 colB = hueToRgb(fract(0.88 + neHue));
         vec3 neonCol = mix(colA, colB, clamp(uv.x * 0.7 + uv.y * 0.3, 0.0, 1.0));
         vec3 darkBg = rgb * mix(1.0, 1.0 - neBgDim * 0.85, iNeon);
-        rgb = darkBg + neonCol * edge * (1.25 * iNeon + (audioMid + audioHigh) * 0.45);
+        rgb = darkBg + neonCol * edge * (1.25 * iNeon + (neKick * 1.15 + neHigh) * max(0.35, iNeon));
+
+        // Subtle perimeter neon aura on kick beats (amplifies screen-edge LED strips beautifully!)
+        if (neKick > 0.02) {
+            vec2 edgeDist = min(vTexCoord, 1.0 - vTexCoord);
+            float borderProx = 1.0 - smoothstep(0.0, 0.14, min(edgeDist.x, edgeDist.y));
+            rgb += neonCol * (borderProx * neKick * 0.28 * max(0.35, iNeon));
+        }
     }
 
     // 9. Retro color quantization & optional pixel grid
@@ -1181,10 +1250,10 @@ void main() {
         }
     }
 
-    // 10. Color grading (B&W, Sepia, Vaporwave, Thermal)
+    // 10. Color grading (B&W, Sepia, Vaporwave, Thermal) with per-effect audio reactivity
     if (fxBw && !fxStereo) {
-        float bwContrast = clamp(ubuf.fxP[0].y, 0.5, 2.0);
-        float bwBright   = clamp(ubuf.fxP[0].z, 0.5, 1.5);
+        float bwContrast = clamp(ubuf.fxP[0].y, 0.5, 2.0) + kickPulse * 0.35 * rBw;
+        float bwBright   = clamp(ubuf.fxP[0].z, 0.5, 1.5) * (1.0 + kickPulse * 0.14 * rBw);
         float bwTint     = clamp(ubuf.fxP[0].w, -1.0, 1.0);
         float luma = toLuma(rgb);
         luma = clamp((luma - 0.5) * bwContrast + 0.5, 0.0, 1.0) * bwBright;
@@ -1192,13 +1261,15 @@ void main() {
         vec3 tintVec = bwTint >= 0.0
             ? mix(vec3(1.0), vec3(1.08, 1.01, 0.90), bwTint)
             : mix(vec3(1.0), vec3(0.88, 0.96, 1.10), -bwTint);
-        rgb = mix(rgb, clamp(mono * tintVec, 0.0, 1.0), iBw);
+        // Kick momentarily bleeds a flash of color back through the monochrome grade
+        float bwMix = clamp(iBw * (1.0 - kickPulse * 0.42 * rBw), 0.0, 1.0);
+        rgb = mix(rgb, clamp(mono * tintVec, 0.0, 1.0), bwMix);
     }
 
     if (fxSepia) {
-        float sepWarmth = clamp(ubuf.fxP[7].y, 0.5, 1.6);
+        float sepWarmth = clamp(ubuf.fxP[7].y, 0.5, 1.6) + (kickPulse * 0.25 + audioMid * 0.15) * rSepia;
         float sepContr  = clamp(ubuf.fxP[7].z, 0.6, 1.6);
-        float sepVig    = clamp(ubuf.fxP[7].w, 0.0, 1.5);
+        float sepVig    = clamp(ubuf.fxP[7].w, 0.0, 1.5) * (1.0 - clamp(kickPulse * 0.28 * rSepia, 0.0, 0.45));
         vec3 sep = vec3(
             dot(rgb, vec3(0.393, 0.769, 0.189)) * (0.85 + 0.15 * sepWarmth),
             dot(rgb, vec3(0.349, 0.686, 0.168)),
@@ -1206,15 +1277,17 @@ void main() {
         );
         sep = clamp((sep - 0.5) * sepContr + 0.5, 0.0, 1.0);
         sep = mix(vec3(0.06, 0.04, 0.02), sep, 0.94);
+        sep *= 1.0 + (kickPulse * 0.20 + audioMid * 0.12) * rSepia;
         vec2 sUv = (vTexCoord - 0.5) * 2.0;
         sep *= clamp(1.0 - dot(sUv, sUv) * (0.24 * sepVig), 0.35, 1.0);
-        rgb = mix(rgb, sep, iSepia);
+        rgb = mix(rgb, clamp(sep, 0.0, 1.0), iSepia);
     }
 
     if (fxVaporwave) {
-        float vPink = clamp(ubuf.fxP[9].y, 0.2, 2.0);
-        float vCyan = clamp(ubuf.fxP[9].z, 0.2, 2.0);
-        float vHue  = fract(ubuf.fxP[9].w);
+        float vBeat = (kickPulse * 0.75 + audioMid * 0.40) * rVapor;
+        float vPink = clamp(ubuf.fxP[9].y, 0.2, 2.0) * (1.0 + vBeat * 0.55);
+        float vCyan = clamp(ubuf.fxP[9].z, 0.2, 2.0) * (1.0 + (audioBass * 0.50 + highPulse * 0.35) * rVapor);
+        float vHue  = fract(ubuf.fxP[9].w + kickPulse * 0.06 * rVapor);
         float luma = toLuma(rgb);
         vec3 shadowCol = mix(vec3(0.14, 0.06, 0.42), hueToRgb(fract(0.72 + vHue)) * 0.45, vHue > 0.01 ? 0.8 : 0.0);
         vec3 midCol    = mix(vec3(0.06, 0.72, 0.90), hueToRgb(fract(0.52 + vHue)), vHue > 0.01 ? 0.8 : 0.0) * vCyan;
@@ -1222,13 +1295,13 @@ void main() {
         vec3 synth = luma < 0.5
             ? mix(shadowCol, midCol, luma * 2.0)
             : mix(midCol, highCol, (luma - 0.5) * 2.0);
-        vec3 boosted = mix(rgb * vec3(1.0 + 0.12 * vPink, 0.88, 1.0 + 0.18 * vCyan), clamp(synth, 0.0, 1.0), 0.55);
-        rgb = mix(rgb, boosted, iVaporwave);
+        vec3 boosted = mix(rgb * vec3(1.0 + 0.12 * vPink, 0.88, 1.0 + 0.18 * vCyan), clamp(synth, 0.0, 1.0), clamp(0.55 + vBeat * 0.22, 0.0, 0.88));
+        rgb = mix(rgb, boosted * (1.0 + kickPulse * 0.18 * rVapor), iVaporwave);
     }
 
     if (fxThermal) {
-        float thContr  = clamp(ubuf.fxP[12].y, 0.5, 2.0);
-        float thBias   = clamp(ubuf.fxP[12].z, -0.4, 0.4);
+        float thContr  = clamp(ubuf.fxP[12].y, 0.5, 2.0) + kickPulse * 0.30 * rThermal;
+        float thBias   = clamp(ubuf.fxP[12].z, -0.4, 0.4) + (kickPulse * 0.22 + audioBass * 0.12) * rThermal;
         float thInvert = clamp(ubuf.fxP[12].w, 0.0, 1.0);
         float heat = clamp((toLuma(rgb) * 1.08 - 0.5) * thContr + 0.5 + thBias, 0.0, 1.0);
         heat = mix(heat, 1.0 - heat, thInvert);
@@ -1271,7 +1344,8 @@ void main() {
         vec3 baseMatrixCol = mix(vec3(0.02, 0.85, 0.28), hueToRgb(mxHue), abs(mxHue - 0.33) < 0.02 ? 0.0 : 0.92);
         vec3 rainCol = mix(baseMatrixCol, mix(baseMatrixCol, vec3(1.0), 0.75), isHead);
         vec3 matrixTinted = mix(rgb, rgb * mix(vec3(0.45), baseMatrixCol * 0.95, 0.65), 0.45 * iMatrix);
-        rgb = matrixTinted + rainCol * glyph * (trail * 0.95 + isHead * 0.7) * iMatrix;
+        float mxBeat = 1.0 + (kickPulse * 1.25 + highPulse * 0.75) * rMatrix;
+        rgb = matrixTinted + rainCol * glyph * (trail * 0.95 + isHead * 0.7) * iMatrix * mxBeat;
     }
 
     // 13. Digital glitch scanlines & burst sparks
@@ -1305,7 +1379,7 @@ void main() {
         float slotBreak = 1.0 - 0.08 * step(3.5, mod(pxY + floor(pxX / 3.0) * 2.0, 4.0));
         rgb *= mix(vec3(1.0), grille * slotBreak, clamp(0.52 * iCrt * crtScan, 0.0, 0.85));
 
-        rgb *= 1.0 + 0.12 * iCrt * min(crtScan, 1.3);
+        rgb *= 1.0 + 0.12 * iCrt * min(crtScan, 1.3) + kickPulse * 0.14 * iCrt * rCrt;
 
         vec2 c = crtNorm;
         float r2 = dot(c, c);
@@ -1319,11 +1393,11 @@ void main() {
 
     // 15. Film grain, flicker, scratches, dust & vignette
     if (fxFilm) {
-        float flGrain   = clamp(ubuf.fxP[2].y, 0.0, 2.0);
-        float flScratch = clamp(ubuf.fxP[2].z, 0.0, 2.0);
+        float flGrain   = clamp(ubuf.fxP[2].y, 0.0, 2.0) * (1.0 + highPulse * 0.75 * rFilm);
+        float flScratch = clamp(ubuf.fxP[2].z, 0.0, 2.0) * (1.0 + highPulse * 0.90 * rFilm);
         float flVig     = clamp(ubuf.fxP[2].w, 0.0, 2.0);
 
-        float flicker = (hash11(filmTick * 4.73) - 0.5) * 0.08 * iFilm * flVig;
+        float flicker = (hash11(filmTick * 4.73) - 0.5) * 0.08 * iFilm * flVig + kickPulse * 0.16 * iFilm * rFilm;
         rgb *= (1.0 + flicker);
 
         if (!fxBw && !fxSepia && !fxThermal) {

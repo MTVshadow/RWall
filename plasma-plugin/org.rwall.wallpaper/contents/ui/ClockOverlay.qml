@@ -18,6 +18,7 @@ Item {
     property color accentColor: "#73D9FF"
     property string fontFamily: ""
     property string fontWeight: "auto"       // auto | light | normal | demibold | bold
+    property double audioKick: 0.0
     property bool paused: false
 
     visible: active && width > 120 && height > 120
@@ -141,7 +142,8 @@ Item {
         width: clockCard.width + clockRoot.glowPad * 2
         height: clockCard.height + clockRoot.glowPad * 2
         opacity: clockRoot.clockOpacity * clockRoot.pulseFactor
-        layer.enabled: clockRoot.useGpuGlow && (clockRoot.clockOpacity < 0.99)
+        scale: 1.0 + Math.min(0.06, clockRoot.audioKick * 0.025)
+        layer.enabled: (clockRoot.useGpuGlow || clockRoot.audioKick > 0.08) && (clockRoot.clockOpacity < 0.99)
 
         x: {
             let baseX = (clockRoot.width - clockCard.width) * 0.5
@@ -156,31 +158,34 @@ Item {
             return baseY - clockRoot.glowPad
         }
 
-        // True GPU Gaussian Neon Glow behind the clock (outer bloom)
+        // True GPU Gaussian Neon Glow behind the clock (outer bloom — pulses with audio kick!)
         MultiEffect {
             visible: clockRoot.useGpuGlow
             source: clockRoot.useGpuGlow ? clockContainer : null
             anchors.fill: clockContainer
             blurEnabled: true
-            blur: (clockRoot.isNeon || clockRoot.clockEffect === "glow") ? 1.0 : 0.75
+            blur: (clockRoot.isNeon || clockRoot.clockEffect === "glow") ? 1.0 : Math.min(1.0, 0.75 + clockRoot.audioKick * 0.25)
             blurMax: (clockRoot.isNeon || clockRoot.clockEffect === "glow") ? 42 : 28
-            brightness: 0.30
+            brightness: Math.min(0.85, 0.30 + clockRoot.audioKick * 0.42)
             colorization: (clockRoot.isNeon || clockRoot.isRetroLed) ? 0.85 : 0.58
             colorizationColor: clockRoot.neonHaloColor
-            opacity: (clockRoot.isNeon || clockRoot.clockEffect === "glow") ? 0.96 : 0.70
+            opacity: Math.min(1.0, ((clockRoot.isNeon || clockRoot.clockEffect === "glow") ? 0.88 : 0.65) + clockRoot.audioKick * 0.28)
         }
 
         // Tighter inner neon tube halo for crisp glow
         MultiEffect {
-            visible: clockRoot.isNeon || clockRoot.clockEffect === "glow"
-            source: (clockRoot.isNeon || clockRoot.clockEffect === "glow") ? clockContainer : null
+            visible: clockRoot.isNeon || clockRoot.clockEffect === "glow" || clockRoot.audioKick > 0.08
+            source: (clockRoot.isNeon || clockRoot.clockEffect === "glow" || clockRoot.audioKick > 0.08) ? clockContainer : null
             anchors.fill: clockContainer
             blurEnabled: true
-            blur: 0.45
-            blurMax: 16
-            colorization: 0.65
+            blur: Math.min(1.0, 0.45 + clockRoot.audioKick * 0.35)
+            blurMax: 18
+            brightness: Math.min(0.8, 0.15 + clockRoot.audioKick * 0.50)
+            colorization: 0.70
             colorizationColor: clockRoot.neonHaloColor
-            opacity: 0.85
+            opacity: (clockRoot.isNeon || clockRoot.clockEffect === "glow")
+                ? Math.min(1.0, 0.78 + clockRoot.audioKick * 0.35)
+                : Math.min(0.85, clockRoot.audioKick * 0.65)
         }
 
         Item {

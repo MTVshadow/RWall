@@ -36,6 +36,8 @@ class RWallItem : public QQuickItem {
     Q_PROPERTY(double playbackSpeed READ playbackSpeed WRITE setPlaybackSpeed NOTIFY playbackSpeedChanged)
     Q_PROPERTY(bool audioReactive READ audioReactive WRITE setAudioReactive NOTIFY audioReactiveChanged)
     Q_PROPERTY(double audioSensitivity READ audioSensitivity WRITE setAudioSensitivity NOTIFY audioSensitivityChanged)
+    Q_PROPERTY(int fxAudioMask READ fxAudioMask WRITE setFxAudioMask NOTIFY fxAudioMaskChanged)
+    Q_PROPERTY(double fxAudioStrength READ fxAudioStrength WRITE setFxAudioStrength NOTIFY fxAudioStrengthChanged)
     Q_PROPERTY(double eqOpacity READ eqOpacity WRITE setEqOpacity NOTIFY eqOpacityChanged)
     Q_PROPERTY(double circleOpacity READ circleOpacity WRITE setCircleOpacity NOTIFY circleOpacityChanged)
     Q_PROPERTY(bool vizApplyEffects READ vizApplyEffects WRITE setVizApplyEffects NOTIFY vizApplyEffectsChanged)
@@ -74,6 +76,7 @@ class RWallItem : public QQuickItem {
     Q_PROPERTY(QColor accentColor READ accentColor NOTIFY accentColorChanged)
     Q_PROPERTY(QColor accentColor2 READ accentColor2 NOTIFY accentColorChanged)
     Q_PROPERTY(double audioBass READ audioBass NOTIFY audioBassChanged)
+    Q_PROPERTY(double audioKick READ audioKick NOTIFY audioKickChanged)
     Q_PROPERTY(bool mprisPlaying READ mprisPlaying NOTIFY mprisChanged)
     Q_PROPERTY(QString mprisTitle READ mprisTitle NOTIFY mprisChanged)
     Q_PROPERTY(QString mprisArtist READ mprisArtist NOTIFY mprisChanged)
@@ -153,6 +156,12 @@ public:
 
     double audioSensitivity() const { return m_audioSensitivity; }
     void setAudioSensitivity(double sens);
+
+    int fxAudioMask() const { return m_fxAudioMask; }
+    void setFxAudioMask(int mask);
+
+    double fxAudioStrength() const { return m_fxAudioStrength; }
+    void setFxAudioStrength(double strength);
 
     double eqOpacity() const { return m_eqOpacity; }
     void setEqOpacity(double opacity);
@@ -262,6 +271,7 @@ public:
     QColor accentColor() const;
     QColor accentColor2() const;
     double audioBass() const { return m_audioBass; }
+    double audioKick() const { return m_audioKick; }
 
     Q_INVOKABLE void setMprisPalette(const QColor &primary, const QColor &secondary);
     Q_INVOKABLE void clearMprisPalette();
@@ -310,6 +320,8 @@ Q_SIGNALS:
     void playbackSpeedChanged();
     void audioReactiveChanged();
     void audioSensitivityChanged();
+    void fxAudioMaskChanged();
+    void fxAudioStrengthChanged();
     void eqOpacityChanged();
     void circleOpacityChanged();
     void vizApplyEffectsChanged();
@@ -347,6 +359,7 @@ Q_SIGNALS:
     void hwAccelChanged();
     void accentColorChanged();
     void audioBassChanged();
+    void audioKickChanged();
     void mprisChanged();
 
 protected:
@@ -411,6 +424,9 @@ private:
     bool m_audioReactive = false;
     double m_audioSensitivity = 1.0;
     bool m_audioConfigured = false;
+    int m_fxAudioMask = 0x3FFF;
+    double m_fxAudioStrength = 0.85;
+    bool m_fxAudioConfigured = false;
     double m_eqOpacity = 0.85;
     double m_circleOpacity = 0.90;
     bool m_vizApplyEffects = false;
@@ -444,6 +460,7 @@ private:
     QColor m_mprisAccent1;
     QColor m_mprisAccent2;
     double m_audioBass = 0.0;
+    double m_audioKick = 0.0;
     bool m_vizStyleConfigured = false;
     QString m_customShader;
     QString m_resolvedCustomQsb;

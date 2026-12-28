@@ -33,6 +33,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 fxP[14];  // Per-effect 4-parameter blocks for the 14 visual GPU effects
     vec4 vizTune0; // x = circleAmp, y = circleRotSpeed, z = circleThickness, w = circleGlow
     vec4 vizTune1; // x = eqDensity, y = eqBarWidth, z = eqGlow, w = eqShowPeaks
+    vec4 fxAudio;  // x = fxAudioMask (bits 0..13), y = fxAudioStrength (0..2), z = kickPulse, w = highPulse
 } ubuf;
 
 void main() {

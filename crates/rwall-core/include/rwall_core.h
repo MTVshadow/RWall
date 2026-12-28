@@ -24,6 +24,8 @@ typedef struct RWallRenderState {
     float audio_peaks[16];           /* 16-band gravity peak-hold levels */
     float audio_presence;            /* 0.0 .. 1.0 smooth music presence fade */
     uint8_t audio_enabled;
+    uint32_t fx_audio_mask;          /* bits 0..13: which visual effects react to music */
+    float fx_audio_strength;         /* 0.0 .. 2.0 effect audio reactivity strength */
     float eq_opacity;                /* 0.0 .. 1.0 */
     float circle_opacity;            /* 0.0 .. 1.0 */
     uint8_t viz_apply_effects;       /* 0 = overlay after FX, 1 = processed by GPU FX */
@@ -120,6 +122,8 @@ int32_t rwall_set_playlist(
 int32_t rwall_playlist_step(int32_t delta);
 
 void rwall_set_audio(uint64_t view_id, uint8_t enabled, float sensitivity);
+
+void rwall_set_fx_audio(uint64_t view_id, uint32_t mask, float strength);
 
 void rwall_set_audio_viz(uint64_t view_id, float eq_opacity, float circle_opacity, uint8_t apply_effects);
 

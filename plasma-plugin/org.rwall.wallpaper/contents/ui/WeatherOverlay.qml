@@ -13,6 +13,7 @@ Item {
     property string colorMode: "white"        // white | auto | custom
     property color customColor: "#FFFFFF"
     property color accentColor: "#73D9FF"
+    property double audioKick: 0.0
     property bool paused: false
 
     visible: active && weather !== null && weather.valid && width > 180 && height > 140
@@ -54,7 +55,8 @@ Item {
         width: card.width + weatherRoot.glowPad * 2
         height: card.height + weatherRoot.glowPad * 2
         opacity: weatherRoot.widgetOpacity
-        layer.enabled: weatherRoot.hasGlow && weatherRoot.widgetOpacity < 0.99
+        scale: 1.0 + Math.min(0.05, weatherRoot.audioKick * 0.020)
+        layer.enabled: (weatherRoot.hasGlow || weatherRoot.audioKick > 0.08) && weatherRoot.widgetOpacity < 0.99
         x: {
             let baseX = (weatherRoot.width - card.width) * 0.5
             if (weatherRoot.widgetPosition.indexOf("left") !== -1) baseX = weatherRoot.marginX
@@ -68,32 +70,35 @@ Item {
             return baseY - weatherRoot.glowPad
         }
 
-        // True GPU Gaussian Neon Glow behind the card (padded so bloom never clips!)
+        // True GPU Gaussian Neon Glow behind the card (pulses with audio kick!)
         MultiEffect {
             visible: weatherRoot.hasGlow
             source: weatherRoot.hasGlow ? cardContainer : null
             anchors.fill: cardContainer
             blurEnabled: true
-            blur: weatherRoot.isNeon ? 1.0 : 0.72
+            blur: weatherRoot.isNeon ? 1.0 : Math.min(1.0, 0.72 + weatherRoot.audioKick * 0.25)
             blurMax: weatherRoot.isNeon ? 42 : 28
-            brightness: weatherRoot.isNeon ? 0.35 : 0.15
+            brightness: Math.min(0.85, (weatherRoot.isNeon ? 0.32 : 0.15) + weatherRoot.audioKick * 0.45)
             saturation: 0.45
             colorization: weatherRoot.isNeon ? 0.82 : 0.48
             colorizationColor: weatherRoot.neonHaloColor
-            opacity: (weatherRoot.isNeon ? 0.95 : 0.58) * weatherRoot.glowBreath
+            opacity: Math.min(1.0, (weatherRoot.isNeon ? 0.85 : 0.55) * weatherRoot.glowBreath + weatherRoot.audioKick * 0.35)
         }
 
-        // Second tighter core glow for unmistakable real neon tubes
+        // Second tighter core glow for unmistakable real neon tubes (flares on kick)
         MultiEffect {
-            visible: weatherRoot.isNeon
-            source: weatherRoot.isNeon ? cardContainer : null
+            visible: weatherRoot.isNeon || weatherRoot.audioKick > 0.08
+            source: (weatherRoot.isNeon || weatherRoot.audioKick > 0.08) ? cardContainer : null
             anchors.fill: cardContainer
             blurEnabled: true
-            blur: 0.48
-            blurMax: 16
-            colorization: 0.65
+            blur: Math.min(1.0, 0.48 + weatherRoot.audioKick * 0.35)
+            blurMax: 18
+            brightness: Math.min(0.85, 0.12 + weatherRoot.audioKick * 0.55)
+            colorization: 0.68
             colorizationColor: weatherRoot.neonHaloColor
-            opacity: 0.85 * weatherRoot.glowBreath
+            opacity: weatherRoot.isNeon
+                ? Math.min(1.0, 0.78 * weatherRoot.glowBreath + weatherRoot.audioKick * 0.40)
+                : Math.min(0.80, weatherRoot.audioKick * 0.60)
         }
 
         Item {

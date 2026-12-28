@@ -147,6 +147,8 @@ struct ViewState {
     eq_custom_color: [f32; 3],
     audio_reactive: bool,
     audio_sensitivity: f32,
+    fx_audio_mask: u32,
+    fx_audio_strength: f32,
     palette_sync_plasma: bool,
     pause_on_gamemode: bool,
     pause_on_lockscreen: bool,
@@ -214,6 +216,8 @@ pub struct FrameSnapshot {
     pub audio_peaks: [f32; 16],
     pub audio_presence: f32,
     pub audio_enabled: bool,
+    pub fx_audio_mask: u32,
+    pub fx_audio_strength: f32,
     pub eq_opacity: f32,
     pub circle_opacity: f32,
     pub viz_apply_effects: bool,
@@ -326,6 +330,7 @@ impl Engine {
                     loaded.circle_opacity,
                     loaded.viz_apply_effects,
                 );
+                audio.set_fx_audio_config(loaded.fx_audio_mask, loaded.fx_audio_strength);
                 audio.set_viz_style(
                     loaded.viz_color_mode.as_u32(),
                     loaded.viz_custom_color,
@@ -469,6 +474,8 @@ impl Engine {
                     eq_custom_color: self.audio.eq_custom_color(),
                     audio_reactive: def_audio_reactive,
                     audio_sensitivity: def_audio_sens,
+                    fx_audio_mask: self.audio.fx_audio_mask(),
+                    fx_audio_strength: self.audio.fx_audio_strength(),
                     palette_sync_plasma: def_palette_sync,
                     pause_on_gamemode: true,
                     pause_on_lockscreen: true,
@@ -827,6 +834,47 @@ impl Engine {
         };
         self.sync_audio_capture_state();
         if let Some(cb) = cb {
+            cb.invoke();
+        }
+    }
+
+    pub fn set_fx_audio(
+        &self,
+        target_view_id: Option<u64>,
+        mask: u32,
+        strength: f32,
+        persist: bool,
+    ) {
+        let clean_mask = mask & 0x3FFF;
+        let clean_str = strength.clamp(0.0, 2.0);
+        if target_view_id.is_none() {
+            self.audio.set_fx_audio_config(clean_mask, clean_str);
+        }
+        let (callbacks, state_to_save) = {
+            let mut inner = self.state.lock().unwrap();
+            let mut cbs = Vec::new();
+            for (&vid, view) in inner.views.iter_mut() {
+                if target_view_id.is_none_or(|t| t == vid) {
+                    view.fx_audio_mask = clean_mask;
+                    view.fx_audio_strength = clean_str;
+                    if let Some(cb) = &view.callback {
+                        cbs.push(cb.clone());
+                    }
+                }
+            }
+            let snap = if persist {
+                inner.persistent.fx_audio_mask = clean_mask;
+                inner.persistent.fx_audio_strength = clean_str;
+                Some(inner.persistent.clone())
+            } else {
+                None
+            };
+            (cbs, snap)
+        };
+        if let Some(snap) = state_to_save {
+            snap.save();
+        }
+        for cb in callbacks {
             cb.invoke();
         }
     }
@@ -1758,6 +1806,8 @@ impl Engine {
             audio_peaks,
             audio_presence,
             audio_enabled,
+            fx_audio_mask: view.fx_audio_mask,
+            fx_audio_strength: view.fx_audio_strength,
             eq_opacity: view.eq_opacity,
             circle_opacity: view.circle_opacity,
             viz_apply_effects: view.viz_apply_effects,
@@ -1895,6 +1945,8 @@ impl Engine {
                 eq_opacity,
                 circle_opacity,
                 apply_effects,
+                fx_audio_mask,
+                fx_audio_strength,
             } => {
                 let new_enabled = enabled.unwrap_or_else(|| self.audio.is_enabled());
                 let new_sens = sensitivity
@@ -1907,16 +1959,26 @@ impl Engine {
                     .unwrap_or_else(|| self.audio.circle_opacity())
                     .clamp(0.0, 1.0);
                 let new_apply_fx = apply_effects.unwrap_or_else(|| self.audio.viz_apply_effects());
+                let new_fx_mask = fx_audio_mask
+                    .unwrap_or_else(|| self.audio.fx_audio_mask())
+                    & 0x3FFF;
+                let new_fx_str = fx_audio_strength
+                    .unwrap_or_else(|| self.audio.fx_audio_strength())
+                    .clamp(0.0, 2.0);
 
                 self.set_audio_reactive(None, new_enabled, new_sens, true);
                 self.set_audio_viz(None, new_eq_op, new_circ_op, new_apply_fx, true);
+                if fx_audio_mask.is_some() || fx_audio_strength.is_some() {
+                    self.set_fx_audio(None, new_fx_mask, new_fx_str, true);
+                }
 
                 Response::Ok {
                     message: format!(
-                        "audio: {} (sens={new_sens:.2}, eq={:.0}%, circle={:.0}%, apply_fx={new_apply_fx})",
+                        "audio: {} (sens={new_sens:.2}, eq={:.0}%, circle={:.0}%, apply_fx={new_apply_fx}, fx_react={:.0}%)",
                         if new_enabled { "on" } else { "off" },
                         new_eq_op * 100.0,
-                        new_circ_op * 100.0
+                        new_circ_op * 100.0,
+                        new_fx_str * 100.0
                     ),
                 }
             }

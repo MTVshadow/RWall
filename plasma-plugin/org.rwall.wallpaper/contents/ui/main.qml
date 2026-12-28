@@ -27,6 +27,14 @@ WallpaperItem {
         return root.configuredWeatherMode
     }
 
+    readonly property bool widgetAudioPulseEnabled: !root.isLockScreen
+        && (root.configuration.AudioReactive === true)
+        && (root.configuration.WidgetAudioPulse !== undefined ? root.configuration.WidgetAudioPulse : true)
+        && (engineView.fxAudioStrength > 0.01)
+    readonly property double widgetKickValue: widgetAudioPulseEnabled
+        ? Math.min(1.5, engineView.audioKick * engineView.fxAudioStrength)
+        : 0.0
+
     RWallWeather {
         id: weatherWatcher
         active: !root.isLockScreen
@@ -100,6 +108,12 @@ WallpaperItem {
         audioSensitivity: root.configuration.AudioSensitivity !== undefined
             ? root.configuration.AudioSensitivity
             : 1.0
+        fxAudioMask: root.configuration.FxAudioMask !== undefined
+            ? root.configuration.FxAudioMask
+            : 16383
+        fxAudioStrength: root.configuration.FxAudioStrength !== undefined
+            ? root.configuration.FxAudioStrength
+            : 0.85
         eqOpacity: root.configuration.EqOpacity !== undefined
             ? root.configuration.EqOpacity
             : 0.85
@@ -207,6 +221,7 @@ WallpaperItem {
         colorMode: root.configuration.ClockColorMode || "white"
         customColor: root.configuration.ClockCustomColor || "#FFFFFF"
         accentColor: engineView.accentColor
+        audioKick: root.widgetKickValue
         paused: engineView.paused
     }
 
@@ -223,6 +238,7 @@ WallpaperItem {
         accentColor: engineView.accentColor
         showGpu: root.configuration.SysMonShowGpu !== undefined ? root.configuration.SysMonShowGpu : true
         showTemp: root.configuration.SysMonShowTemp !== undefined ? root.configuration.SysMonShowTemp : true
+        audioKick: root.widgetKickValue
         paused: engineView.paused
     }
 
@@ -238,6 +254,7 @@ WallpaperItem {
         colorMode: root.configuration.WeatherColorMode || "white"
         customColor: root.configuration.WeatherCustomColor || "#FFFFFF"
         accentColor: engineView.accentColor
+        audioKick: root.widgetKickValue
         paused: engineView.paused
     }
 }

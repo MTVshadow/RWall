@@ -62,8 +62,9 @@ struct alignas(16) WallpaperUbo {
     float fxP[14][4];   // Per-effect 4-param blocks for the 14 visual GPU effects
     float vizTune0[4];  // circleAmp, circleRotSpeed, circleThickness, circleGlow
     float vizTune1[4];  // eqDensity, eqBarWidth, eqGlow, eqShowPeaks
+    float fxAudio[4];   // fxAudioMask, fxAudioStrength, kickPulse, highPulse
 };
-static_assert(sizeof(WallpaperUbo) == 704, "WallpaperUbo must match std140 layout");
+static_assert(sizeof(WallpaperUbo) == 720, "WallpaperUbo must match std140 layout");
 
 QSGMaterialType *materialTypeForShader(const QString &qsbPath) {
     static QSGMaterialType builtinType;
@@ -177,6 +178,7 @@ public:
     float fxP[14][4] = {};
     float vizTune0[4] = {1.0f, 0.0f, 1.0f, 1.0f};
     float vizTune1[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    float fxAudio[4] = {16383.0f, 0.85f, 0.0f, 0.0f};
     QString customFragQsb;
     bool hasOverlay = false;
     bool hasPrev = false;
@@ -310,6 +312,7 @@ public:
         std::memcpy(ubo.fxP, mat->fxP, sizeof(ubo.fxP));
         std::memcpy(ubo.vizTune0, mat->vizTune0, sizeof(ubo.vizTune0));
         std::memcpy(ubo.vizTune1, mat->vizTune1, sizeof(ubo.vizTune1));
+        std::memcpy(ubo.fxAudio, mat->fxAudio, sizeof(ubo.fxAudio));
 
         std::memcpy(buf->data(), &ubo, sizeof(ubo));
         return true;
@@ -538,6 +541,12 @@ public:
     bool fxWasPaused = false;
 
     float bassAvg = 0.0f;
+    float kickAvg = 0.0f;
+    float kickEnv = 0.0f;
+    float highAvg = 0.0f;
+    float highEnv = 0.0f;
+    QElapsedTimer audioDtTimer;
+    bool audioDtStarted = false;
     bool shockActive = false;
     QElapsedTimer shockTimer;
     QElapsedTimer shockCooldown;
@@ -613,6 +622,9 @@ void RWallItem::componentComplete() {
     }
     if (m_audioConfigured && m_viewId != 0) {
         rwall_set_audio(m_viewId, m_audioReactive ? 1 : 0, static_cast<float>(m_audioSensitivity));
+    }
+    if (m_fxAudioConfigured && m_viewId != 0) {
+        rwall_set_fx_audio(m_viewId, static_cast<uint32_t>(m_fxAudioMask), static_cast<float>(m_fxAudioStrength));
     }
     if (m_vizConfigured && m_viewId != 0) {
         rwall_set_audio_viz(
@@ -1177,6 +1189,36 @@ void RWallItem::setAudioSensitivity(double sens) {
     if (isComponentComplete() && m_viewId != 0 && m_audioReactive) {
         rwall_set_audio(m_viewId, 1, static_cast<float>(m_audioSensitivity));
     }
+}
+
+void RWallItem::setFxAudioMask(int mask) {
+    const int clean = mask & 0x3FFF;
+    if (m_fxAudioMask == clean && !isComponentComplete()) {
+        m_fxAudioConfigured = true;
+        return;
+    }
+    m_fxAudioMask = clean;
+    m_fxAudioConfigured = true;
+    Q_EMIT fxAudioMaskChanged();
+    if (isComponentComplete() && m_viewId != 0) {
+        rwall_set_fx_audio(m_viewId, static_cast<uint32_t>(m_fxAudioMask), static_cast<float>(m_fxAudioStrength));
+    }
+    update();
+}
+
+void RWallItem::setFxAudioStrength(double strength) {
+    const double clamped = std::clamp(strength, 0.0, 2.0);
+    if (qFuzzyCompare(m_fxAudioStrength, clamped) && !isComponentComplete()) {
+        m_fxAudioConfigured = true;
+        return;
+    }
+    m_fxAudioStrength = clamped;
+    m_fxAudioConfigured = true;
+    Q_EMIT fxAudioStrengthChanged();
+    if (isComponentComplete() && m_viewId != 0) {
+        rwall_set_fx_audio(m_viewId, static_cast<uint32_t>(m_fxAudioMask), static_cast<float>(m_fxAudioStrength));
+    }
+    update();
 }
 
 void RWallItem::setEqOpacity(double opacity) {
@@ -1970,13 +2012,50 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
             mat->eqCustomColor[i] = state.eq_custom_color[i];
         }
 
-        // Live bass energy + beat transient shockwave detector (for Style 2 & album cover kick pulse)
+        // Live bass energy + snappy kick/hihat transient detector (for Circle shockwave, GPU FX & widgets)
         const float liveBass = (mat->audioBands[0] * 0.30f + mat->audioBands[1] * 0.35f + mat->audioBands[2] * 0.25f + mat->audioBands[3] * 0.10f) * mat->audioPresence;
+        const float liveKick = (mat->audioBands[0] * 0.35f + mat->audioBands[1] * 0.45f + mat->audioBands[2] * 0.20f) * mat->audioPresence;
+        const float liveHigh = (mat->audioBands[11] + mat->audioBands[12] + mat->audioBands[13] + mat->audioBands[14] + mat->audioBands[15]) * 0.20f * mat->audioPresence;
+
+        float dtSec = 0.033f;
+        if (node->audioDtStarted) {
+            dtSec = std::clamp(static_cast<float>(node->audioDtTimer.restart()) / 1000.0f, 0.004f, 0.12f);
+        } else {
+            node->audioDtTimer.start();
+            node->audioDtStarted = true;
+        }
+
+        const bool wantRippleShock = (state.effect_mask & (1u << 13)) != 0u
+            && (state.fx_audio_mask & (1u << 13)) != 0u
+            && state.fx_audio_strength > 0.01f;
+        const bool wantShock = (state.circle_style == 2) || wantRippleShock;
+
         if (audioActive && mat->audioPresence > 0.02f) {
             const float delta = liveBass - node->bassAvg;
             node->bassAvg = node->bassAvg * 0.87f + liveBass * 0.13f;
-            const bool cooldownReady = !node->shockCooldownStarted || node->shockCooldown.elapsed() >= 240;
-            if (state.circle_style == 2 && liveBass > 0.28f && delta > 0.085f && cooldownReady) {
+
+            const float kDelta = std::max(0.0f, liveKick - node->kickAvg * 1.05f);
+            node->kickAvg = node->kickAvg * 0.86f + liveKick * 0.14f;
+            node->kickEnv *= std::exp(-dtSec * 6.8f);
+            if (kDelta > 0.035f) {
+                const float hit = std::clamp(kDelta * 3.8f + liveKick * 0.50f, 0.0f, 1.45f);
+                if (hit > node->kickEnv) {
+                    node->kickEnv = hit;
+                }
+            }
+
+            const float hDelta = std::max(0.0f, liveHigh - node->highAvg * 1.07f);
+            node->highAvg = node->highAvg * 0.86f + liveHigh * 0.14f;
+            node->highEnv *= std::exp(-dtSec * 8.5f);
+            if (hDelta > 0.035f) {
+                const float hit = std::clamp(hDelta * 3.4f + liveHigh * 0.45f, 0.0f, 1.35f);
+                if (hit > node->highEnv) {
+                    node->highEnv = hit;
+                }
+            }
+
+            const bool cooldownReady = !node->shockCooldownStarted || node->shockCooldown.elapsed() >= 220;
+            if (wantShock && liveBass > 0.25f && delta > 0.075f && cooldownReady) {
                 node->shockActive = true;
                 node->shockTimer.restart();
                 node->shockCooldown.restart();
@@ -1984,8 +2063,20 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
             }
         } else {
             node->bassAvg = 0.0f;
+            node->kickAvg = 0.0f;
+            node->kickEnv = 0.0f;
+            node->highAvg = 0.0f;
+            node->highEnv = 0.0f;
             node->shockActive = false;
         }
+
+        const float kickPulse = std::clamp(node->kickEnv + liveKick * 0.35f, 0.0f, 1.5f);
+        const float highPulse = std::clamp(node->highEnv + liveHigh * 0.30f, 0.0f, 1.5f);
+        mat->fxAudio[0] = static_cast<float>(state.fx_audio_mask & 0x3FFFu);
+        mat->fxAudio[1] = std::clamp(state.fx_audio_strength, 0.0f, 2.0f);
+        mat->fxAudio[2] = kickPulse;
+        mat->fxAudio[3] = highPulse;
+
         if (node->shockActive) {
             const float sp = static_cast<float>(node->shockTimer.elapsed()) / 620.0f;
             if (sp >= 1.0f) {
@@ -1998,16 +2089,27 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
             mat->shockPhase = 0.0f;
         }
 
-        if (std::abs(static_cast<double>(liveBass) - m_audioBass) > 0.015 || (liveBass < 0.002f && m_audioBass > 0.0)) {
+        const bool bassChanged = std::abs(static_cast<double>(liveBass) - m_audioBass) > 0.015
+            || (liveBass < 0.002f && m_audioBass > 0.0);
+        const bool kickChanged = std::abs(static_cast<double>(kickPulse) - m_audioKick) > 0.015
+            || (kickPulse < 0.002f && m_audioKick > 0.0);
+        if (bassChanged || kickChanged) {
             const double nextBass = liveBass < 0.002f ? 0.0 : static_cast<double>(liveBass);
+            const double nextKick = kickPulse < 0.002f ? 0.0 : static_cast<double>(kickPulse);
             auto token = m_token;
             if (QCoreApplication *app = QCoreApplication::instance()) {
                 QMetaObject::invokeMethod(
                     app,
-                    [token, nextBass]() {
+                    [token, nextBass, nextKick, bassChanged, kickChanged]() {
                         if (token->alive.load(std::memory_order_acquire) && token->item) {
-                            token->item->m_audioBass = nextBass;
-                            Q_EMIT token->item->audioBassChanged();
+                            if (bassChanged) {
+                                token->item->m_audioBass = nextBass;
+                                Q_EMIT token->item->audioBassChanged();
+                            }
+                            if (kickChanged) {
+                                token->item->m_audioKick = nextKick;
+                                Q_EMIT token->item->audioKickChanged();
+                            }
                         }
                     },
                     Qt::QueuedConnection
@@ -2051,7 +2153,11 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
         constexpr uint32_t kAudioAnimFxMask = (1u << 14) | (1u << 15);
         const bool hasAlwaysAnim = (state.effect_mask & kAlwaysAnimFxMask) != 0u && state.effect_intensity > 0.001f;
         const bool hasWeatherAnim = mat->weatherMode > 0.5f && mat->weatherIntensity > 0.005f && mat->weatherOpacity > 0.005f;
-        const bool hasAudioAnim = (state.effect_mask & kAudioAnimFxMask) != 0u && mat->audioPresence > 0.002f;
+        const bool hasFxAudioAnim = ((state.effect_mask & state.fx_audio_mask & 0x3FFFu) != 0u)
+            && state.fx_audio_strength > 0.005f
+            && mat->audioPresence > 0.002f;
+        const bool hasAudioAnim = (((state.effect_mask & kAudioAnimFxMask) != 0u) && mat->audioPresence > 0.002f)
+            || hasFxAudioAnim;
         const bool hasAnimatedFx = hasAlwaysAnim || hasWeatherAnim || hasAudioAnim;
         bool needVsyncFrame = false;
         bool needThrottledFxFrame = false;

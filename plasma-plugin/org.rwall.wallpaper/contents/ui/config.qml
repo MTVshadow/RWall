@@ -38,6 +38,9 @@ ColumnLayout {
     property double cfg_OverlayOpacity: 0.85
     property bool cfg_AudioReactive: false
     property double cfg_AudioSensitivity: 1.0
+    property int cfg_FxAudioMask: 16383
+    property double cfg_FxAudioStrength: 0.85
+    property bool cfg_WidgetAudioPulse: true
     property double cfg_EqOpacity: 0.85
     property double cfg_CircleOpacity: 0.90
     property bool cfg_VizApplyEffects: false
@@ -347,6 +350,14 @@ ColumnLayout {
         root.cfg_EffectsMask = root.cfg_EffectsMask ^ bit
     }
 
+    function hasFxAudio(bit) {
+        return (root.cfg_FxAudioMask & bit) !== 0
+    }
+
+    function toggleFxAudio(bit) {
+        root.cfg_FxAudioMask = (root.cfg_FxAudioMask ^ bit) & 16383
+    }
+
     function applyVisualPreset(visualMask) {
         const audioBits = root.cfg_EffectsMask & 49152
         root.cfg_EffectsMask = visualMask | audioBits
@@ -414,6 +425,9 @@ ColumnLayout {
             CustomShader: root.cfg_CustomShader,
             AudioReactive: root.cfg_AudioReactive,
             AudioSensitivity: root.cfg_AudioSensitivity,
+            FxAudioMask: root.cfg_FxAudioMask,
+            FxAudioStrength: root.cfg_FxAudioStrength,
+            WidgetAudioPulse: root.cfg_WidgetAudioPulse,
             EqOpacity: root.cfg_EqOpacity,
             CircleOpacity: root.cfg_CircleOpacity,
             VizApplyEffects: root.cfg_VizApplyEffects,
@@ -1225,6 +1239,19 @@ ColumnLayout {
 
                                 QQC2.ToolButton {
                                     visible: fxCard.active
+                                    checkable: true
+                                    checked: root.hasFxAudio(fxCard.spec.bit)
+                                    text: "🎵"
+                                    opacity: checked ? 1.0 : 0.45
+                                    QQC2.ToolTip.visible: hovered
+                                    QQC2.ToolTip.text: checked
+                                        ? "Реакція цього ефекту на музику (кік/бас) увімкнена — натисніть, щоб вимкнути"
+                                        : "Реакція цього ефекту на музику вимкнена — натисніть, щоб увімкнути"
+                                    onToggled: root.toggleFxAudio(fxCard.spec.bit)
+                                }
+
+                                QQC2.ToolButton {
+                                    visible: fxCard.active
                                     text: "↺"
                                     QQC2.ToolTip.visible: hovered
                                     QQC2.ToolTip.text: "Скинути параметри ефекту до стандартних"
@@ -1311,6 +1338,73 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignRight
                 text: Math.round(root.cfg_EffectIntensity * 100) + "%"
             }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "🎵 Реакція ефектів і віджетів на музику (Кік / Бас)"
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Аудіо-реакція:"
+            text: "Слухати музику через PipeWire (0% CPU/GPU у тиші)"
+            checked: root.cfg_AudioReactive
+            onToggled: root.cfg_AudioReactive = checked
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Сила реакції ефектів:"
+            Layout.fillWidth: true
+            enabled: root.cfg_AudioReactive
+
+            QQC2.Slider {
+                Layout.fillWidth: true
+                from: 0.0; to: 2.0; stepSize: 0.05
+                value: root.cfg_FxAudioStrength
+                onMoved: root.cfg_FxAudioStrength = value
+            }
+
+            QQC2.Label {
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(root.cfg_FxAudioStrength * 100) + "%"
+            }
+        }
+
+        Flow {
+            Kirigami.FormData.label: "Які ефекти реагують:"
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+            enabled: root.cfg_AudioReactive
+
+            QQC2.Button {
+                text: "Усі 14"
+                checked: root.cfg_FxAudioMask === 16383
+                onClicked: root.cfg_FxAudioMask = 16383
+            }
+            QQC2.Button {
+                text: "Світло (Неон + Сяйво)"
+                checked: root.cfg_FxAudioMask === 288
+                onClicked: root.cfg_FxAudioMask = 288
+            }
+            QQC2.Button {
+                text: "Клуб (Неон + Сяйво + Глітч + 3D)"
+                checked: root.cfg_FxAudioMask === 298
+                onClicked: root.cfg_FxAudioMask = 298
+            }
+            QQC2.Button {
+                text: "Жодного"
+                checked: root.cfg_FxAudioMask === 0
+                onClicked: root.cfg_FxAudioMask = 0
+            }
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Неон віджетів:"
+            enabled: root.cfg_AudioReactive
+            text: "Підсвічувати Годинник, Погоду та Системний монітор в такт кіку"
+            checked: root.cfg_WidgetAudioPulse
+            onToggled: root.cfg_WidgetAudioPulse = checked
         }
 
         Kirigami.Separator {

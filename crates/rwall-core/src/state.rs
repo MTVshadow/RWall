@@ -44,6 +44,14 @@ fn default_custom_color() -> [f32; 3] {
     [0.35, 0.85, 1.0]
 }
 
+fn default_fx_audio_mask() -> u32 {
+    0x3FFF // all 14 visual effects enabled for audio reactivity by default
+}
+
+fn default_fx_audio_strength() -> f32 {
+    0.85
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedPlaylist {
     pub dir: String,
@@ -127,6 +135,10 @@ pub struct PersistentState {
     pub eq_custom_color: [f32; 3],
     #[serde(default)]
     pub palette_sync_plasma: bool,
+    #[serde(default = "default_fx_audio_mask")]
+    pub fx_audio_mask: u32,
+    #[serde(default = "default_fx_audio_strength")]
+    pub fx_audio_strength: f32,
 }
 
 impl Default for PersistentState {
@@ -153,6 +165,8 @@ impl Default for PersistentState {
             eq_color_mode: VizColorMode::White,
             eq_custom_color: default_custom_color(),
             palette_sync_plasma: false,
+            fx_audio_mask: default_fx_audio_mask(),
+            fx_audio_strength: default_fx_audio_strength(),
         }
     }
 }

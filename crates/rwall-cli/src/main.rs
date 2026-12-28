@@ -74,6 +74,14 @@ enum Commands {
         /// Pass equalizer & circle through active GPU effects (true/false)
         #[arg(long)]
         apply_effects: Option<bool>,
+
+        /// GPU effects audio reaction strength (0.0 .. 2.0)
+        #[arg(long)]
+        fx_react: Option<f32>,
+
+        /// Which GPU effects react to music: all, none, or '+' separated names (e.g. neon+bloom+glitch)
+        #[arg(long)]
+        fx_react_mask: Option<String>,
     },
     /// Customize audio visualizer colors and circle placement/scale
     Viz {
@@ -463,6 +471,8 @@ fn main() -> ExitCode {
             eq_opacity,
             circle_opacity,
             apply_effects,
+            fx_react,
+            fx_react_mask,
         } => {
             let enabled = match state.as_deref().map(|s| s.to_ascii_lowercase()).as_deref() {
                 None => None,
@@ -473,12 +483,25 @@ fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
+            let parsed_fx_mask = match fx_react_mask.as_deref() {
+                None => None,
+                Some(s) if s.eq_ignore_ascii_case("all") => Some(0x3FFFu32),
+                Some(s) => match effects::parse_spec(s) {
+                    Ok(m) => Some(m & 0x3FFF),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+            };
             Request::SetAudio {
                 enabled,
                 sensitivity: sensitivity.map(|s| s.clamp(0.1, 4.0)),
                 eq_opacity: eq_opacity.map(|o| o.clamp(0.0, 1.0)),
                 circle_opacity: circle_opacity.map(|o| o.clamp(0.0, 1.0)),
                 apply_effects,
+                fx_audio_mask: parsed_fx_mask,
+                fx_audio_strength: fx_react.map(|v| v.clamp(0.0, 2.0)),
             }
         }
         Commands::Viz {
