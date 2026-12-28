@@ -75,6 +75,8 @@ ColumnLayout {
     property bool cfg_Clock24Hour: true
     property string cfg_ClockColorMode: "white"
     property string cfg_ClockCustomColor: "#FFFFFF"
+    property bool cfg_ClockAudioReact: false
+    property double cfg_ClockAudioStrength: 1.0
     property bool cfg_SysMonEnabled: false
     property string cfg_SysMonStyle: "glass"
     property string cfg_SysMonPosition: "bottom-left"
@@ -84,6 +86,8 @@ ColumnLayout {
     property string cfg_SysMonCustomColor: "#FFFFFF"
     property bool cfg_SysMonShowGpu: true
     property bool cfg_SysMonShowTemp: true
+    property bool cfg_SysMonAudioReact: false
+    property double cfg_SysMonAudioStrength: 1.0
     property bool cfg_WeatherEnabled: false
     property string cfg_WeatherCity: "Kyiv"
     property string cfg_WeatherStyle: "glass"
@@ -92,6 +96,8 @@ ColumnLayout {
     property double cfg_WeatherOpacity: 0.90
     property string cfg_WeatherColorMode: "white"
     property string cfg_WeatherCustomColor: "#FFFFFF"
+    property bool cfg_WeatherAudioReact: false
+    property double cfg_WeatherAudioStrength: 1.0
     property bool cfg_WeatherAutoRain: false
     property string cfg_WeatherEffectMode: "off"
     property double cfg_WeatherEffectIntensity: 0.55
@@ -428,7 +434,12 @@ ColumnLayout {
             AudioSensitivity: root.cfg_AudioSensitivity,
             FxAudioMask: root.cfg_FxAudioMask,
             FxAudioStrength: root.cfg_FxAudioStrength,
-            WidgetAudioPulse: root.cfg_WidgetAudioPulse,
+            ClockAudioReact: root.cfg_ClockAudioReact,
+            ClockAudioStrength: root.cfg_ClockAudioStrength,
+            SysMonAudioReact: root.cfg_SysMonAudioReact,
+            SysMonAudioStrength: root.cfg_SysMonAudioStrength,
+            WeatherAudioReact: root.cfg_WeatherAudioReact,
+            WeatherAudioStrength: root.cfg_WeatherAudioStrength,
             EqOpacity: root.cfg_EqOpacity,
             CircleOpacity: root.cfg_CircleOpacity,
             VizApplyEffects: root.cfg_VizApplyEffects,
@@ -1343,7 +1354,7 @@ ColumnLayout {
 
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
-            Kirigami.FormData.label: "🎵 Реакція ефектів і віджетів на музику (Кік / Бас)"
+            Kirigami.FormData.label: "🎵 Реакція GPU-ефектів на музику (Кік / Бас)"
         }
 
         QQC2.CheckBox {
@@ -1398,14 +1409,6 @@ ColumnLayout {
                 checked: root.cfg_FxAudioMask === 0
                 onClicked: root.cfg_FxAudioMask = 0
             }
-        }
-
-        QQC2.CheckBox {
-            Kirigami.FormData.label: "Неон віджетів:"
-            enabled: root.cfg_AudioReactive
-            text: "Підсвічувати Годинник, Погоду та Системний монітор в такт кіку"
-            checked: root.cfg_WidgetAudioPulse
-            onToggled: root.cfg_WidgetAudioPulse = checked
         }
 
         Kirigami.Separator {
@@ -1885,6 +1888,26 @@ ColumnLayout {
             QQC2.CheckBox { text: "Дата";    checked: root.cfg_ClockShowDate;    onToggled: root.cfg_ClockShowDate = checked }
         }
 
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "🎵 Реакція на музику:"
+            enabled: root.cfg_ClockEnabled
+            text: "Пульсація та неонове світіння годинника в такт кіку (незалежно від ефектів)"
+            checked: root.cfg_ClockAudioReact
+            onToggled: {
+                root.cfg_ClockAudioReact = checked
+                if (checked && !root.cfg_AudioReactive) root.cfg_AudioReactive = true
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Сила реакції годинника:"
+            Layout.fillWidth: true
+            visible: root.cfg_ClockEnabled && root.cfg_ClockAudioReact
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_ClockAudioStrength; onMoved: root.cfg_ClockAudioStrength = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_ClockAudioStrength * 100) + "%" }
+        }
+
         // ─── Системний монітор ────────────────────────────────────────────────
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
@@ -1960,6 +1983,26 @@ ColumnLayout {
             QQC2.CheckBox { text: "Температура °C"; checked: root.cfg_SysMonShowTemp; onToggled: root.cfg_SysMonShowTemp = checked }
         }
 
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "🎵 Реакція на музику:"
+            enabled: root.cfg_SysMonEnabled
+            text: "Пульсація та неонове світіння монітора в такт кіку (незалежно від ефектів)"
+            checked: root.cfg_SysMonAudioReact
+            onToggled: {
+                root.cfg_SysMonAudioReact = checked
+                if (checked && !root.cfg_AudioReactive) root.cfg_AudioReactive = true
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Сила реакції монітора:"
+            Layout.fillWidth: true
+            visible: root.cfg_SysMonEnabled && root.cfg_SysMonAudioReact
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_SysMonAudioStrength; onMoved: root.cfg_SysMonAudioStrength = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_SysMonAudioStrength * 100) + "%" }
+        }
+
         // ─── Жива погода (Open-Meteo) ─────────────────────────────────────────
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
@@ -2032,6 +2075,26 @@ ColumnLayout {
             Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_WeatherCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
             QQC2.TextField { Layout.fillWidth: true; text: root.cfg_WeatherCustomColor; onEditingFinished: root.cfg_WeatherCustomColor = text }
             QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("weather", root.cfg_WeatherCustomColor) }
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "🎵 Реакція на музику:"
+            enabled: root.cfg_WeatherEnabled
+            text: "Пульсація та неонове світіння погоди в такт кіку (незалежно від ефектів)"
+            checked: root.cfg_WeatherAudioReact
+            onToggled: {
+                root.cfg_WeatherAudioReact = checked
+                if (checked && !root.cfg_AudioReactive) root.cfg_AudioReactive = true
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Сила реакції погоди:"
+            Layout.fillWidth: true
+            visible: root.cfg_WeatherEnabled && root.cfg_WeatherAudioReact
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_WeatherAudioStrength; onMoved: root.cfg_WeatherAudioStrength = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_WeatherAudioStrength * 100) + "%" }
         }
 
         QQC2.ComboBox {
