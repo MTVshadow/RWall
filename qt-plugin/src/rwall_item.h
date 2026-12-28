@@ -19,6 +19,9 @@ class RWallItem : public QQuickItem {
     Q_PROPERTY(double transitionDuration READ transitionDuration WRITE setTransitionDuration NOTIFY transitionDurationChanged)
     Q_PROPERTY(double transitionAngle READ transitionAngle WRITE setTransitionAngle NOTIFY transitionAngleChanged)
     Q_PROPERTY(QString fillMode READ fillMode WRITE setFillMode NOTIFY fillModeChanged)
+    Q_PROPERTY(bool flipHorizontal READ flipHorizontal WRITE setFlipHorizontal NOTIFY flipHorizontalChanged)
+    Q_PROPERTY(bool flipVertical READ flipVertical WRITE setFlipVertical NOTIFY flipVerticalChanged)
+    Q_PROPERTY(int rotation READ rotation WRITE setRotation NOTIFY rotationChanged)
     Q_PROPERTY(int effectsMask READ effectsMask WRITE setEffectsMask NOTIFY effectsMaskChanged)
     Q_PROPERTY(double effectIntensity READ effectIntensity WRITE setEffectIntensity NOTIFY effectIntensityChanged)
     Q_PROPERTY(QString effectParamsJson READ effectParamsJson WRITE setEffectParamsJson NOTIFY effectParamsJsonChanged)
@@ -105,6 +108,15 @@ public:
 
     QString fillMode() const { return m_fillMode; }
     void setFillMode(const QString &mode);
+
+    bool flipHorizontal() const { return m_flipHorizontal; }
+    void setFlipHorizontal(bool flip);
+
+    bool flipVertical() const { return m_flipVertical; }
+    void setFlipVertical(bool flip);
+
+    int rotation() const { return m_rotation; }
+    void setRotation(int degrees);
 
     int effectsMask() const { return m_effectsMask; }
     void setEffectsMask(int mask);
@@ -303,6 +315,9 @@ Q_SIGNALS:
     void transitionDurationChanged();
     void transitionAngleChanged();
     void fillModeChanged();
+    void flipHorizontalChanged();
+    void flipVerticalChanged();
+    void rotationChanged();
     void effectsMaskChanged();
     void effectIntensityChanged();
     void effectParamsJsonChanged();
@@ -402,6 +417,9 @@ private:
     double m_transitionDuration = 0.7;
     double m_transitionAngle = 30.0;
     QString m_fillMode = QStringLiteral("cover");
+    bool m_flipHorizontal = false;
+    bool m_flipVertical = false;
+    int m_rotation = 0;
     int m_effectsMask = 0;
     double m_effectIntensity = 0.75;
     QString m_effectParamsJson;

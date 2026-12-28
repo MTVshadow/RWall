@@ -136,11 +136,27 @@ vec4 sampleMedia(
     vec2 srcSize,
     float fitMode,
     float fmt,
-    float colorFlags
+    float colorFlags,
+    float transformFlags
 ) {
-    vec2 fuv = computeFitUv(uv, dstSize, srcSize, fitMode);
+    float flipX = mod(transformFlags, 2.0);
+    float flipY = mod(floor(transformFlags / 2.0), 2.0);
+    float rot90 = mod(floor(transformFlags / 4.0), 4.0);
+    vec2 effSrcSize = ((rot90 > 0.5 && rot90 < 1.5) || (rot90 > 2.5))
+        ? vec2(srcSize.y, srcSize.x)
+        : srcSize;
+    vec2 fuv = computeFitUv(uv, dstSize, effSrcSize, fitMode);
     if (fuv.x < 0.0 || fuv.x > 1.0 || fuv.y < 0.0 || fuv.y > 1.0) {
         return vec4(0.05, 0.05, 0.07, 1.0);
+    }
+    if (flipX > 0.5) fuv.x = 1.0 - fuv.x;
+    if (flipY > 0.5) fuv.y = 1.0 - fuv.y;
+    if (rot90 > 0.5 && rot90 < 1.5) {
+        fuv = vec2(fuv.y, 1.0 - fuv.x);
+    } else if (rot90 > 1.5 && rot90 < 2.5) {
+        fuv = vec2(1.0 - fuv.x, 1.0 - fuv.y);
+    } else if (rot90 > 2.5) {
+        fuv = vec2(1.0 - fuv.y, fuv.x);
     }
     if (fmt > 0.5) {
         float y = texture(tex0, fuv).r;
@@ -835,10 +851,11 @@ vec4 sampleScene(vec2 uv) {
     float prevFmt = ubuf.flags.z;
     float packedColor = ubuf.flags.w;
     float currColorFlags = mod(packedColor, 16.0);
-    float prevColorFlags = floor(packedColor / 16.0);
+    float prevColorFlags = mod(floor(packedColor / 16.0), 16.0);
+    float transformFlags = floor(packedColor / 256.0);
 
     vec4 currColor = sampleMedia(
-        texCurr0, texCurrU, texCurrV, uv, dstSize, currSize, currFit, currFmt, currColorFlags
+        texCurr0, texCurrU, texCurrV, uv, dstSize, currSize, currFit, currFmt, currColorFlags, transformFlags
     );
 
     vec4 result;
@@ -846,7 +863,7 @@ vec4 sampleScene(vec2 uv) {
         result = currColor;
     } else {
         vec4 prevColor = sampleMedia(
-            texPrev0, texPrevU, texPrevV, uv, dstSize, prevSize, prevFit, prevFmt, prevColorFlags
+            texPrev0, texPrevU, texPrevV, uv, dstSize, prevSize, prevFit, prevFmt, prevColorFlags, transformFlags
         );
         float t = easeInOutCubic(progress);
         float mask = t;
@@ -883,10 +900,10 @@ vec4 sampleScene(vec2 uv) {
             vec2 grid = vec2(cells * (max(dstSize.x, 1.0) / max(dstSize.y, 1.0)), cells);
             vec2 pixUv = (floor(uv * grid) + 0.5) / grid;
             currColor = sampleMedia(
-                texCurr0, texCurrU, texCurrV, pixUv, dstSize, currSize, currFit, currFmt, currColorFlags
+                texCurr0, texCurrU, texCurrV, pixUv, dstSize, currSize, currFit, currFmt, currColorFlags, transformFlags
             );
             prevColor = sampleMedia(
-                texPrev0, texPrevU, texPrevV, pixUv, dstSize, prevSize, prevFit, prevFmt, prevColorFlags
+                texPrev0, texPrevU, texPrevV, pixUv, dstSize, prevSize, prevFit, prevFmt, prevColorFlags, transformFlags
             );
             mask = t;
         }
@@ -1261,7 +1278,8 @@ void main() {
             ubuf.ovSizes.xy,
             ubuf.ovSizes.z,
             ubuf.ovParams.y,
-            ubuf.ovSizes.w
+            ubuf.ovSizes.w,
+            0.0
         );
         vec2 ovFuv = computeFitUv(uv, dstSize, ubuf.ovSizes.xy, ubuf.ovSizes.z);
         if (ovFuv.x >= 0.0 && ovFuv.x <= 1.0 && ovFuv.y >= 0.0 && ovFuv.y <= 1.0) {

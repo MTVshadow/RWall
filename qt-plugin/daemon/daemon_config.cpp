@@ -59,6 +59,9 @@ QVariantMap DaemonConfig::defaultMonitorConfig() {
     m.insert(QStringLiteral("TransitionDuration"), 0.7);
     m.insert(QStringLiteral("TransitionAngle"), 30.0);
     m.insert(QStringLiteral("FillMode"), QStringLiteral("cover"));
+    m.insert(QStringLiteral("FlipHorizontal"), false);
+    m.insert(QStringLiteral("FlipVertical"), false);
+    m.insert(QStringLiteral("Rotation"), 0);
     m.insert(QStringLiteral("PlaybackSpeed"), 1.0);
     m.insert(QStringLiteral("EffectsMask"), 0);
     m.insert(QStringLiteral("EffectIntensity"), 0.75);

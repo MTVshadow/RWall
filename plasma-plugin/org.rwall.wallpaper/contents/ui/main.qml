@@ -90,6 +90,11 @@ WallpaperItem {
             ? root.configuration.TransitionAngle
             : 30.0
         fillMode: root.configuration.FillMode || "cover"
+        flipHorizontal: root.configuration.FlipHorizontal === true
+        flipVertical: root.configuration.FlipVertical === true
+        rotation: root.configuration.Rotation !== undefined
+            ? root.configuration.Rotation
+            : 0
         playbackSpeed: root.configuration.PlaybackSpeed !== undefined
             ? root.configuration.PlaybackSpeed
             : 1.0

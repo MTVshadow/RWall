@@ -134,6 +134,7 @@ public:
     float prevFmt = 0.0f;
     uint32_t currColorFlags = 0;
     uint32_t prevColorFlags = 0;
+    uint32_t transformFlags = 0;
     float effectMask = 0.0f;
     float effectIntensity = 0.75f;
     float timeSec = 0.0f;
@@ -236,7 +237,11 @@ public:
         ubo.flags[0] = mat->hasPrev ? 1.0f : 0.0f;
         ubo.flags[1] = mat->currFmt;
         ubo.flags[2] = mat->prevFmt;
-        ubo.flags[3] = static_cast<float>((mat->currColorFlags & 0xFu) + ((mat->prevColorFlags & 0xFu) * 16u));
+        ubo.flags[3] = static_cast<float>(
+            (mat->currColorFlags & 0xFu)
+            + ((mat->prevColorFlags & 0xFu) * 16u)
+            + ((mat->transformFlags & 0xFu) * 256u)
+        );
 
         ubo.fx[0] = mat->effectMask;
         ubo.fx[1] = mat->effectIntensity;
@@ -833,6 +838,34 @@ void RWallItem::setFillMode(const QString &mode) {
     if (isComponentComplete() && !m_source.isEmpty()) {
         applyConfiguredSource();
     }
+}
+
+void RWallItem::setFlipHorizontal(bool flip) {
+    if (m_flipHorizontal == flip) {
+        return;
+    }
+    m_flipHorizontal = flip;
+    Q_EMIT flipHorizontalChanged();
+    update();
+}
+
+void RWallItem::setFlipVertical(bool flip) {
+    if (m_flipVertical == flip) {
+        return;
+    }
+    m_flipVertical = flip;
+    Q_EMIT flipVerticalChanged();
+    update();
+}
+
+void RWallItem::setRotation(int degrees) {
+    const int normalized = (((degrees % 360) + 360) % 360 / 90) * 90;
+    if (m_rotation == normalized) {
+        return;
+    }
+    m_rotation = normalized;
+    Q_EMIT rotationChanged();
+    update();
 }
 
 void RWallItem::setEffectsMask(int mask) {
@@ -1913,6 +1946,10 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
     mat->mouseY = static_cast<float>(m_mouseSmooth.y());
     mat->mouseVel = m_mouseVel;
     mat->mouseParallax = static_cast<float>(m_mouseParallax);
+    const uint32_t rotSteps = static_cast<uint32_t>((m_rotation / 90) & 3);
+    mat->transformFlags = (m_flipHorizontal ? 1u : 0u)
+        | (m_flipVertical ? 2u : 0u)
+        | (rotSteps << 2);
     mat->nightDim = static_cast<float>(m_nightDim);
     mat->weatherMode = static_cast<float>(parseWeatherEffect(m_weatherEffect));
     mat->weatherIntensity = static_cast<float>(m_weatherIntensity);

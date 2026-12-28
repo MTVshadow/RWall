@@ -29,6 +29,15 @@
         <entry name="FillMode" type="String">
             <default>cover</default>
         </entry>
+        <entry name="FlipHorizontal" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="FlipVertical" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="Rotation" type="Int">
+            <default>0</default>
+        </entry>
         <entry name="PlaybackSpeed" type="Double">
             <default>1.0</default>
         </entry>

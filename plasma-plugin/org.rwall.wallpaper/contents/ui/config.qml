@@ -20,6 +20,9 @@ ColumnLayout {
     property double cfg_TransitionDuration: 0.7
     property double cfg_TransitionAngle: 30.0
     property string cfg_FillMode: "cover"
+    property bool cfg_FlipHorizontal: false
+    property bool cfg_FlipVertical: false
+    property int cfg_Rotation: 0
     property double cfg_PlaybackSpeed: 1.0
     property int cfg_EffectsMask: 0
     property double cfg_EffectIntensity: 0.75
@@ -412,6 +415,9 @@ ColumnLayout {
         return {
             Image: root.cfg_Image,
             FillMode: root.cfg_FillMode,
+            FlipHorizontal: root.cfg_FlipHorizontal,
+            FlipVertical: root.cfg_FlipVertical,
+            Rotation: root.cfg_Rotation,
             Transition: root.cfg_Transition,
             TransitionDuration: root.cfg_TransitionDuration,
             PlaybackSpeed: root.cfg_PlaybackSpeed,
@@ -1037,6 +1043,41 @@ ColumnLayout {
             textRole: "label"
             currentIndex: root.optionIndex(root.fillModes, root.cfg_FillMode)
             onActivated: root.cfg_FillMode = root.fillModes[currentIndex].value
+        }
+
+        Flow {
+            Kirigami.FormData.label: "Орієнтація:"
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC2.Button {
+                text: "⇄ Дзеркало (гор.)"
+                checkable: true
+                checked: root.cfg_FlipHorizontal
+                onToggled: root.cfg_FlipHorizontal = checked
+            }
+
+            QQC2.Button {
+                text: "⇅ Перевернути (верт.)"
+                checkable: true
+                checked: root.cfg_FlipVertical
+                onToggled: root.cfg_FlipVertical = checked
+            }
+
+            QQC2.Button {
+                text: "↻ Повернути (" + root.cfg_Rotation + "°)"
+                onClicked: root.cfg_Rotation = (root.cfg_Rotation + 90) % 360
+            }
+
+            QQC2.Button {
+                text: "↺ Скинути"
+                visible: root.cfg_FlipHorizontal || root.cfg_FlipVertical || root.cfg_Rotation !== 0
+                onClicked: {
+                    root.cfg_FlipHorizontal = false
+                    root.cfg_FlipVertical = false
+                    root.cfg_Rotation = 0
+                }
+            }
         }
 
         QQC2.ComboBox {
