@@ -109,7 +109,7 @@ enum Commands {
         #[arg(long)]
         circle_style: Option<String>,
 
-        /// Bottom equalizer style: bars, led, wave, classic, reflection, dots, mountain, blocks, cyber_grid, oscilloscope, flame, needles
+        /// Bottom equalizer style: bars, led, wave, classic, reflection, dots, mountain, blocks, cyber_grid, oscilloscope, flame, needles, horizon
         #[arg(long)]
         eq_style: Option<String>,
 
@@ -549,8 +549,9 @@ fn main() -> ExitCode {
                 Some("oscilloscope" | "scope" | "9") => Some(9u32),
                 Some("flame" | "fire" | "plasma" | "10") => Some(10u32),
                 Some("needles" | "laser" | "128" | "11") => Some(11u32),
+                Some("horizon" | "center_line" | "midline" | "line" | "12") => Some(12u32),
                 Some(other) => {
-                    eprintln!("error: unknown equalizer style '{other}' (expected: bars, led, wave, classic, reflection, dots, mountain, blocks, cyber_grid, oscilloscope, flame, needles)");
+                    eprintln!("error: unknown equalizer style '{other}' (expected: bars, led, wave, classic, reflection, dots, mountain, blocks, cyber_grid, oscilloscope, flame, needles, horizon)");
                     return ExitCode::FAILURE;
                 }
             };

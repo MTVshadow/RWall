@@ -212,7 +212,7 @@ impl AudioState {
             .store(eq_scale.clamp(0.3, 3.0).to_bits(), Ordering::Relaxed);
         self.circle_style
             .store(circle_style.min(11), Ordering::Relaxed);
-        self.eq_style.store(eq_style.min(11), Ordering::Relaxed);
+        self.eq_style.store(eq_style.min(12), Ordering::Relaxed);
         self.eq_offset_y_bits
             .store(eq_offset_y.clamp(0.0, 200.0).to_bits(), Ordering::Relaxed);
         self.eq_mirror.store(eq_mirror, Ordering::Relaxed);

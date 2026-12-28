@@ -1456,6 +1456,7 @@ uint32_t RWallItem::parseEqStyle(const QString &name) {
     if (s == QLatin1String("oscilloscope") || s == QLatin1String("scope")) return 9;
     if (s == QLatin1String("flame") || s == QLatin1String("fire")) return 10;
     if (s == QLatin1String("needles") || s == QLatin1String("laser")) return 11;
+    if (s == QLatin1String("horizon") || s == QLatin1String("center_line") || s == QLatin1String("midline")) return 12;
     return 0;
 }
 

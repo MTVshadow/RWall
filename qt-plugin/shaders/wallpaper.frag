@@ -265,17 +265,93 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
         float edgeFade = smoothstep(0.005, 0.045, vizUv.x) * smoothstep(0.005, 0.045, 1.0 - vizUv.x);
         float allowBelow = (eqStyle > 3.5 && eqStyle < 4.5) ? -0.095 * eqScale : -0.004;
 
-        if (yFromBase >= allowBelow && edgeFade > 0.001) {
+        // STYLE 12: Center Horizon Pulse Line (`-^--^_-O-^-^---`) — runs horizontally along circle midline
+        // and cleanly breaks around the Audio Circle so it never crosses the album art!
+        if (eqStyle > 11.5) {
+            vec2 cPos = clamp(ubuf.pal3.xy, vec2(0.05), vec2(0.95));
+            float lineY = clamp(cPos.y - offsetUv * 0.5, 0.08, 0.92);
+            float dy = vizUv.y - lineY;
+            float maxBandH = 0.28 * eqScale + 0.03;
+
+            if (abs(dy) <= maxBandH && edgeFade > 0.001) {
+                float outsideMask = 1.0;
+                float joinTaper = 1.0;
+                if (fxCircle && circleOpacity > 0.002) {
+                    float cScale = clamp(ubuf.pal1.w, 0.35, 2.2);
+                    float cAmp = clamp(ubuf.vizTune0.x > 0.05 ? ubuf.vizTune0.x : 1.0, 0.2, 2.5);
+                    float kickPump = audioBass * 0.036 * (0.45 + 0.80 * intensity) * cAmp * audioPresence * cScale;
+                    float holeR = (0.160 * cScale + kickPump) + 0.022 * cScale;
+                    float distFromC = length((vizUv - cPos) * vec2(aspect, 1.0));
+                    outsideMask = smoothstep(holeR - 0.006 * cScale, holeR + 0.022 * cScale, distFromC);
+                    joinTaper = smoothstep(holeR, holeR + 0.075 * cScale, distFromC);
+                }
+
+                if (outsideMask > 0.001) {
+                    float heightGain = eqScale * (0.45 + 0.65 * intensity) * audioPresence;
+                    float eqAlphaBase = edgeFade * outsideMask * eqOpacity * audioPresence;
+
+                    float dxFromC = vizUv.x - cPos.x;
+                    float distX = abs(dxFromC);
+                    float samplePos = eqMirror
+                        ? clamp(distX * 2.0, 0.0, 1.0)
+                        : clamp(vizUv.x, 0.0, 1.0);
+                    float spec = sampleAudioBand(samplePos);
+                    float peak = max(spec, sampleAudioPeak(samplePos));
+
+                    // Calm down gently near the far left/right edges into a clean horizontal string `---`
+                    float outerTaper = smoothstep(0.015, 0.14, vizUv.x) * smoothstep(0.015, 0.14, 1.0 - vizUv.x);
+
+                    float freq = 22.0 * eqDensity;
+                    float travel = distX * freq - timeSec * 8.5;
+                    float asym = eqMirror ? 0.0 : (dxFromC >= 0.0 ? 0.0 : 1.85);
+                    float w1 = sin(travel + asym);
+                    float w2 = sin(travel * 2.13 - timeSec * 4.2 + asym * 0.7) * 0.55;
+                    float w3 = cos(travel * 3.67 + timeSec * 6.5 - asym * 1.1) * 0.28;
+                    float rawShape = (w1 + w2 + w3) * 0.58;
+                    float spiky = sign(rawShape) * pow(abs(rawShape), 1.35);
+
+                    float waveAmp = (0.002 + spec * 0.088 + audioBass * 0.016) * heightGain * joinTaper * outerTaper;
+                    float yMain = spiky * waveAmp;
+                    float yEcho = (sin(travel * 1.45 - timeSec * 5.5 + 1.2 + asym) * 0.72
+                                 + cos(travel * 2.85 + timeSec * 4.8) * 0.34) * waveAmp * 0.58;
+
+                    float stroke = max(pxY * 1.85 * eqBarW, 0.0015 * eqBarW);
+                    float dMain = abs(dy - yMain);
+                    float dEcho = abs(dy - yEcho);
+
+                    float lineMain = 1.0 - smoothstep(stroke * 0.40, stroke * 1.65, dMain);
+                    float lineEcho = (1.0 - smoothstep(stroke * 0.35, stroke * 1.45, dEcho)) * 0.52;
+                    float glowMain = exp(-dMain * (76.0 / sqrt(eqScale))) * (0.38 + 0.65 * peak) * eqGlow;
+                    float glowEcho = exp(-dEcho * (90.0 / sqrt(eqScale))) * (0.20 + 0.35 * spec) * eqGlow;
+
+                    // Subtle translucent energy ribbon between baseline and main wave
+                    float loY = min(0.0, yMain);
+                    float hiY = max(0.0, yMain);
+                    float ribbon = smoothstep(loY - pxY, loY + pxY, dy)
+                                 * smoothstep(hiY + pxY, hiY - pxY, dy)
+                                 * (0.12 + 0.14 * spec);
+
+                    vec3 colMain = vizPaletteColor(samplePos, timeSec, false);
+                    vec3 colEcho = vizPaletteColor(1.0 - samplePos, timeSec + 0.9, false);
+                    vec3 coreCol = mix(colMain, vec3(1.0), 0.62);
+
+                    rgb = mix(rgb, colMain, clamp(ribbon, 0.0, 1.0) * eqAlphaBase);
+                    rgb = mix(rgb, mix(colEcho, vec3(1.0), 0.35), clamp(lineEcho, 0.0, 1.0) * eqAlphaBase);
+                    rgb = mix(rgb, coreCol, clamp(lineMain, 0.0, 1.0) * eqAlphaBase);
+                    rgb += (colMain * glowMain + colEcho * glowEcho) * eqAlphaBase;
+                }
+            }
+        } else if (yFromBase >= allowBelow && edgeFade > 0.001) {
             float heightGain = eqScale * (0.45 + 0.65 * intensity) * audioPresence;
             float eqAlphaBase = edgeFade * eqOpacity * audioPresence;
 
-            if (eqStyle < 1.5 || (eqStyle > 2.5 && eqStyle < 3.5) || (eqStyle > 6.5 && eqStyle < 7.5) || eqStyle > 10.5) {
+            if (eqStyle < 1.5 || (eqStyle > 2.5 && eqStyle < 3.5) || (eqStyle > 6.5 && eqStyle < 7.5) || (eqStyle > 10.5 && eqStyle < 11.5)) {
                 // STYLE 0: Bars + Peak Hold | STYLE 1: Retro LED | STYLE 3: Classic Wide Bars (old style)
                 // STYLE 7: 16 Studio Blocks | STYLE 11: 128 Hi-Res Laser Needles
                 bool isLed     = (eqStyle > 0.5 && eqStyle < 1.5);
                 bool isClassic = (eqStyle > 2.5 && eqStyle < 3.5);
                 bool isBlocks  = (eqStyle > 6.5 && eqStyle < 7.5);
-                bool isNeedles = (eqStyle > 10.5);
+                bool isNeedles = (eqStyle > 10.5 && eqStyle < 11.5);
 
                 float baseCount = isBlocks ? 16.0 : (isClassic ? 56.0 : (isNeedles ? 128.0 : 64.0));
                 float barCount = max(8.0, floor(baseCount * eqDensity + 0.5));

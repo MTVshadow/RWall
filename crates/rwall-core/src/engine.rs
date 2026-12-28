@@ -956,7 +956,7 @@ impl Engine {
         let cs = circle_scale.clamp(0.35, 2.2);
         let es = eq_scale.clamp(0.3, 3.0);
         let st = circle_style.min(11);
-        let eq_st = eq_style.min(11);
+        let eq_st = eq_style.min(12);
         let eq_off = eq_offset_y.clamp(0.0, 200.0);
         if target_view_id.is_none() {
             self.audio.set_viz_style(

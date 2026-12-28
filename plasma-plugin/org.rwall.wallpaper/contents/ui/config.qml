@@ -165,7 +165,8 @@ ColumnLayout {
         { value: "cyber_grid",   label: "Кібер-сітка (Synthwave горизонт)" },
         { value: "oscilloscope", label: "Осцилограф (подвійна світлова хвиля)" },
         { value: "flame",        label: "Полум'я / Енергія (жива аура)" },
-        { value: "needles",      label: "Лазерні голки (128 тонких стовпчиків)" }
+        { value: "needles",      label: "Лазерні голки (128 тонких стовпчиків)" },
+        { value: "horizon",      label: "Лінія-горизонт по центру (—^—O—^—)" }
     ]
     readonly property var clockStyles: [
         { value: "minimal",   label: "Мінімалізм (чистий шрифт)" },
