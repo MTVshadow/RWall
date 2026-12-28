@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "RWall"
+            }
+        ],
+        "Category": "",
+        "Description": "High-performance GPU wallpaper engine powered by Rust (Images, GIF/WebP/APNG, VA-API Video, 16 GPU effects + 5 Weather effects, 24 Audio Visualizers, Clock/Weather/SysMon widgets, Gallery, Profiles, Game Mode)",
+        "Description[uk]": "Швидкий GPU-рушій шпалер на Rust (фото, GIF/WebP/APNG, VA-API відео, 16 GPU-ефектів + 5 ефектів погоди, 24 візуалізатори, віджети годинника/погоди/моніторингу, галерея, профілі, ігровий режим)",
+        "Icon": "preferences-desktop-wallpaper",
+        "Id": "org.rwall.wallpaper",
+        "License": "MIT",
+        "Name": "RWall (Rust GPU)",
+        "Version": "0.5.0"
+    },
+    "X-KDE-ParentApp": "org.kde.plasmashell"
+}

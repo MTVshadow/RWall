@@ -1,0 +1,145 @@
+# RWall — Fast Rust GPU Wallpaper Engine for KDE Plasma 6
+
+**RWall** — швидкий, легкий GPU-рушій живих шпалер на **Rust + Qt6 RHI/GLSL** із нативною інтеграцією в **KDE Plasma 6** (повна підтримка іконок на робочому столі, віджетів, ПКМ-меню, незалежного налаштування кожного монітора, KWin Overview та екрана блокування).
+
+Створений як значно легша й швидша заміна важким рушіям на кшталт Wallpaper Engine: мінімальне споживання RAM/VRAM, нативне апаратне декодування VA-API, `0% CPU / 0% GPU` у тиші, на паузі або під час ігор.
+
+---
+
+## Основні можливості
+
+### Медіа та продуктивність
+- **Усі популярні формати:**
+  - **Статика:** `PNG`, `JPEG` (`zune-jpeg`), `WebP`, `BMP`, `QOI` — масштабування повністю на GPU.
+  - **Потокові анімації:** `GIF`, анімований `WebP`, `APNG` — миттєвий старт із 1-го кадру без розпакування всіх кадрів у RAM.
+  - **Відео:** `MP4`, `WebM`, `MKV`, `MOV`, `AVI` через системний **FFmpeg + апаратне декодування VA-API** (з автоматичним вибором DRM render node та фолбеком на CPU) + **GPU YUV420P → RGB шейдер** без `swscale`.
+- **Shared Media Pool:** якщо кілька моніторів або вікно налаштувань Plasma показують те саме відео/GIF, воно декодується **один раз** (без дублювання RAM та VA-API сесій).
+- **Плавні GPU-переходи:** `fade`, `wipe`, `grow`, `wave`, `pixelate`, `none` — наживо між фото ↔ GIF ↔ відео.
+- **Незалежна мультимоніторність:** кожен монітор має власні налаштування шпалер, ефектів, аудіо-візуалізаторів та віджетів.
+
+### GPU-ефекти, Погода та Накладання
+- **14 комбінованих пост-ефектів із глибоким 4-параметровим налаштуванням кожного:**
+  `bw`, `glitch`, `film`, `stereo` (3D анагліф), `crt` (опуклий кінескоп без чорних рамок), `bloom`, `pixel`, `sepia`, `neon`, `vaporwave`, `rain`, `matrix`, `thermal`, `ripple` — комбінуються в будь-яких поєднаннях + власні користувацькі `.frag`/`.qsb` шейдери (`~/.config/rwall/shaders/`).
+- **5 процедурних GPU-ефектів погоди:** `snow` (делікатний багатошаровий сніг), `fog`, `rain`, `storm` (злива з блискавками), `sun` (сонячні промені) + автоматична синхронізація з реальною погодою та нічне затемнення (`nightDim`).
+- **Ефект-накладання з файлу:** накладання анімованих `GIF` / `WebP` / `MP4` / `WebM` / прозорих `PNG` поверх основної шпалери (`screen`, `add`, `alpha`, `multiply`, `overlay`).
+
+### Аудіо-реакція (PipeWire FFT) та MPRIS
+- **512-точковий Radix-2 FFT + Auto-Gain** через PipeWire (`0% CPU / 0% GPU` у тиші).
+- **24 стилі візуалізаторів:**
+  - **12 стилів нижнього еквалайзера:** `bars`, `led`, `wave`, `classic`, `reflection`, `dots`, `mountain`, `blocks`, `cyber_grid`, `oscilloscope`, `flame`, `needles` — з незалежним кольором, прозорістю, висотою, відступом над панеллю завдань, дзеркалюванням і тонким тюнінгом (щільність, ширина, світіння, peak-hold).
+  - **12 стилів 360° аудіо-кола:** `wave`, `bars`, `shockwave`, `dual_bars`, `led_ring`, `dots_orbit`, `sunburst`, `polygon`, `helix`, `radar`, `eclipse`, `needles` — з налаштуванням позиції X/Y, масштабу, прозорості, кольору, швидкості обертання, товщини, амплітуди й світіння.
+- **Пропускання візуалізаторів крізь активні GPU-ефекти** (наприклад, еквалайзер під CRT, 3D-стерео чи глітчем).
+- **MPRIS-інтеграція (Spotify, браузер, MPV, Tauon тощо):** кругла обкладинка альбому прямо всередині аудіо-кола + назва треку й виконавець.
+
+### Вбудовані віджети поверх шпалер (позаду іконок)
+- **Годинник:** 8 стилів оформлення, 5 комбінованих ефектів (справжній GPU Gaussian Neon glow, тінь, обводка, анімований градієнт, глітч), вибір будь-якого системного шрифту й жирності, 24/12 год, секунди, дата, позиція, масштаб та прозорість.
+- **Погода (Open-Meteo, без API-ключів):** 7 стилів (включно з GPU Neon), автовизначення міста або ручний пошук, температура, відчуття, вітер, вологість, синхронізація з GPU-ефектами погоди.
+- **Системний монітор:** CPU, RAM, GPU, VRAM і температура з вибором стилю, прозорості, позиції та неону.
+
+### Зручність, Галерея, Профілі та Ігровий режим
+- **Галерея шпалер у налаштуваннях Plasma:** асинхронний кеш мініатюр (`~/.cache/rwall/thumbs/`), Drag & Drop, Улюблені та **імпорт із Steam Workshop (Wallpaper Engine)**.
+- **Плейлист / слайдшоу**, збережені **Профілі** (`~/.config/rwall/profiles.json`) та автоматичний розклад **День/Ніч**.
+- **Портативні `.rwall` пакети тем:** експорт/імпорт готової сцени (шпалера + ефекти + оверлей + шейдер + налаштування) одним ZIP-архівом через UI або CLI.
+- **Авто-палітра зі шпалери:** <1 мс для візуалізаторів, віджетів та опційної синхронізації акцентного кольору KDE Plasma.
+- **Інтерактивність:** 3D-паралакс за курсором миші та водні хвилі від курсора.
+- **Ігровий режим та енергозбереження (`0% CPU / 0% GPU`):** автоматична пауза при запуску **Feral GameMode** (`gamemoded`), повноекранних/розгорнутих вікнах, блокуванні екрана (`ScreenSaver`) та роботі від батареї (`UPower`).
+
+---
+
+## Залежності для збірки
+
+- **Arch Linux:**
+  ```bash
+  sudo pacman -S --needed rust cargo cmake ninja qt6-base qt6-declarative qt6-shadertools libplasma kirigami ffmpeg
+  # Опційно для аудіо-реакції та ігрового режиму:
+  sudo pacman -S --needed pipewire-pulse gamemode
+  ```
+- **Fedora:**
+  ```bash
+  sudo dnf install rust cargo cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel kf6-kirigami-devel plasma-workspace-devel ffmpeg-free-devel
+  ```
+- **Ubuntu / Debian (Plasma 6):**
+  ```bash
+  sudo apt install cargo rustc cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-shadertools-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev
+  ```
+
+---
+
+## Встановлення
+
+### 1. Локально для користувача (без `sudo`)
+```bash
+./scripts/build_and_install.sh
+kquitapp6 plasmashell; kstart plasmashell
+```
+Після цього: **ПКМ по робочому столі → Налаштувати стільницю та шпалери → Тип шпалер → RWall (Rust GPU)**.
+
+### 2. Системний пакет Arch Linux (`PKGBUILD`)
+Встановлює `rwall` у `/usr/bin/rwall`, автодоповнення для `bash`/`zsh`/`fish` та плагін у `/usr/share/plasma/wallpapers/org.rwall.wallpaper/`:
+```bash
+makepkg -si
+kquitapp6 plasmashell; kstart plasmashell
+```
+
+---
+
+## CLI шпаргалка (`rwall`)
+
+```bash
+# Шпалера (фото, GIF, WebP, MP4, WebM) з GPU-переходом
+rwall img ~/Wallpapers/cyber.mp4 --transition wave --duration 0.8 --fill cover
+rwall img ~/Wallpapers/scene.mp4 --speed 0.5 -o HDMI-A-1
+rwall speed 1.25
+
+# Плейлист / слайдшоу з папки
+rwall playlist ~/Wallpapers --interval 600 --shuffle --transition grow
+rwall next
+rwall prev
+rwall playlist --stop
+
+# GPU-ефекти (комбінуй через '+' або ',')
+rwall effect glitch+stereo --intensity 0.8
+rwall effect crt+bloom --intensity 0.75
+rwall effect noir | vhs | 3dglitch | cyberpunk | retro | rainynight | music
+rwall effect none
+
+# Ефект-накладання з файлу (GIF / MP4 / WebM / прозорий PNG)
+rwall overlay ~/Effects/snow.mp4 --blend screen --opacity 0.85
+rwall overlay --clear
+
+# PipeWire аудіо-реакція та кастомізація візуалізаторів
+rwall audio on --sensitivity 1.2 --eq-opacity 0.85 --circle-opacity 0.9 --apply-effects true
+rwall viz --color auto --circle-style dual_bars --circle-x 0.5 --circle-y 0.5 --circle-scale 1.1
+rwall viz --eq-style reflection --eq-color rainbow --eq-scale 1.2 --eq-offset 46 --eq-mirror true
+rwall viz --color "#FF44CC"
+rwall palette on                                     # синхронізувати акцент Plasma зі шпалерою
+
+# Збережені профілі та розклад День/Ніч
+rwall profile save chill
+rwall profile load chill
+rwall profile list
+rwall day-night on --morning chill --day work --evening synth --night noir
+
+# Портативні пакети тем (.rwall)
+rwall pack export ~/Themes/cyber.rwall --name "Cyber Night"
+rwall pack import ~/Themes/cyber.rwall
+
+# Автодоповнення оболонки
+rwall completions zsh  > ~/.zfunc/_rwall
+rwall completions bash > ~/.local/share/bash-completion/completions/rwall
+rwall completions fish > ~/.config/fish/completions/rwall.fish
+
+# Пауза, очищення та статус
+rwall pause
+rwall resume
+rwall clear 121216
+rwall status
+```
+
+## Швидке прев'ю у вікні (без зміни шпалер Plasma)
+```bash
+QML_IMPORT_PATH=./qt-plugin/build qml6 ./preview.qml
+```
+
+## Ліцензія
+Проєкт розповсюджується за ліцензією [MIT](LICENSE).

@@ -1,0 +1,17 @@
+[package]
+name = "rwall-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+rwall-ipc = { path = "../rwall-ipc" }
+crc32fast = "1.5.6"
+flate2 = "1.1.11"
+gif = "0.14"
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,2369 @@
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import "./org/rwall"
+
+ColumnLayout {
+    id: root
+    spacing: Kirigami.Units.smallSpacing
+
+    property var configDialog
+    property var wallpaperConfiguration
+    property string cfg_Image: ""
+    property string cfg_GalleryDir: ""
+    property string cfg_PlaylistDir: ""
+    property int cfg_PlaylistInterval: 600
+    property bool cfg_PlaylistShuffle: false
+    property string cfg_Transition: "fade"
+    property double cfg_TransitionDuration: 0.7
+    property double cfg_TransitionAngle: 30.0
+    property string cfg_FillMode: "cover"
+    property double cfg_PlaybackSpeed: 1.0
+    property int cfg_EffectsMask: 0
+    property double cfg_EffectIntensity: 0.75
+    property string cfg_EffectParamsJson: "{}"
+    property double cfg_CircleAmp: 1.0
+    property double cfg_CircleRotSpeed: 0.0
+    property double cfg_CircleThickness: 1.0
+    property double cfg_CircleGlow: 1.0
+    property double cfg_EqDensity: 1.0
+    property double cfg_EqBarWidth: 1.0
+    property double cfg_EqGlow: 1.0
+    property bool cfg_EqShowPeaks: true
+    property var fxParamsObj: ({})
+    property string cfg_OverlaySource: ""
+    property string cfg_OverlayBlend: "screen"
+    property double cfg_OverlayOpacity: 0.85
+    property bool cfg_AudioReactive: false
+    property double cfg_AudioSensitivity: 1.0
+    property double cfg_EqOpacity: 0.85
+    property double cfg_CircleOpacity: 0.90
+    property bool cfg_VizApplyEffects: false
+    property string cfg_VizColorMode: "white"
+    property string cfg_VizCustomColor: "#59D9FF"
+    property string cfg_EqColorMode: "white"
+    property string cfg_EqCustomColor: "#59D9FF"
+    property double cfg_CircleX: 0.5
+    property double cfg_CircleY: 0.5
+    property double cfg_CircleScale: 1.0
+    property double cfg_EqScale: 1.0
+    property string cfg_CircleStyle: "wave"
+    property string cfg_EqStyle: "bars"
+    property double cfg_EqOffsetY: 0.0
+    property bool cfg_EqMirror: false
+    property bool cfg_ShowMprisArt: false
+    property bool cfg_ShowMprisTrack: false
+    property bool cfg_MprisVinylSpin: false
+    property bool cfg_MprisArtColor: false
+    property bool cfg_PaletteSyncPlasma: false
+    property string cfg_CustomShader: ""
+    property bool cfg_ClockEnabled: false
+    property string cfg_ClockStyle: "minimal"
+    property string cfg_ClockEffect: "none"
+    property string cfg_ClockFont: ""
+    property string cfg_ClockFontWeight: "auto"
+    property string cfg_ClockPosition: "top-right"
+    property double cfg_ClockScale: 1.0
+    property double cfg_ClockOpacity: 0.92
+    property bool cfg_ClockShowSeconds: false
+    property bool cfg_ClockShowDate: true
+    property bool cfg_Clock24Hour: true
+    property string cfg_ClockColorMode: "white"
+    property string cfg_ClockCustomColor: "#FFFFFF"
+    property bool cfg_SysMonEnabled: false
+    property string cfg_SysMonStyle: "glass"
+    property string cfg_SysMonPosition: "bottom-left"
+    property double cfg_SysMonScale: 1.0
+    property double cfg_SysMonOpacity: 0.90
+    property string cfg_SysMonColorMode: "white"
+    property string cfg_SysMonCustomColor: "#FFFFFF"
+    property bool cfg_SysMonShowGpu: true
+    property bool cfg_SysMonShowTemp: true
+    property bool cfg_WeatherEnabled: false
+    property string cfg_WeatherCity: "Kyiv"
+    property string cfg_WeatherStyle: "glass"
+    property string cfg_WeatherPosition: "top-left"
+    property double cfg_WeatherScale: 1.0
+    property double cfg_WeatherOpacity: 0.90
+    property string cfg_WeatherColorMode: "white"
+    property string cfg_WeatherCustomColor: "#FFFFFF"
+    property bool cfg_WeatherAutoRain: false
+    property string cfg_WeatherEffectMode: "off"
+    property double cfg_WeatherEffectIntensity: 0.55
+    property double cfg_WeatherEffectOpacity: 0.80
+    property bool cfg_WeatherNightDim: false
+    property double cfg_MouseParallax: 0.0
+    property bool cfg_GameModeAutoPause: true
+    property bool cfg_PauseOnFullscreen: true
+    property bool cfg_PauseOnMaximized: false
+    property bool cfg_PauseOnLockScreen: true
+    property bool cfg_PauseOnBattery: false
+    property bool cfg_HwAccel: true
+
+    // Profiles & Day/Night runtime state loaded from Rust ProfilesStore
+    property var profilesMap: ({})
+    property var profileNames: []
+    property bool dnEnabled: false
+    property int dnMorningHour: 6
+    property int dnDayHour: 12
+    property int dnEveningHour: 18
+    property int dnNightHour: 22
+    property string dnMorning: ""
+    property string dnDay: ""
+    property string dnEvening: ""
+    property string dnNight: ""
+    property string profileStatusMsg: ""
+
+    readonly property var transitions: [
+        { value: "fade",     label: "Плавне згасання (Fade)" },
+        { value: "wipe",     label: "Шторка (Wipe)" },
+        { value: "grow",     label: "Хвиля з центру (Grow)" },
+        { value: "wave",     label: "Водна хвиля (Wave)" },
+        { value: "pixelate", label: "Пікселізація (Pixelate)" },
+        { value: "none",     label: "Миттєво (Без переходу)" }
+    ]
+    readonly property var fillModes: [
+        { value: "cover",   label: "Заповнити екран (Cover)" },
+        { value: "contain", label: "Вмістити повністю (Contain)" },
+        { value: "stretch", label: "Розтягнути (Stretch)" },
+        { value: "center",  label: "По центру 1:1 (Center)" }
+    ]
+    readonly property var vizColorModes: [
+        { value: "white",   label: "Білий (класика)" },
+        { value: "auto",    label: "Авто зі шпалери / обкладинки" },
+        { value: "custom",  label: "Власний колір (#HEX)" },
+        { value: "rainbow", label: "Веселка (динамічний RGB)" }
+    ]
+    readonly property var circleStyles: [
+        { value: "wave",       label: "Органічні хвилі (3 кільця, дзеркальний FFT)" },
+        { value: "bars",       label: "Радіальні промені (64 смуги NCS / Trap Nation)" },
+        { value: "shockwave",  label: "Хвилі + ударна хвиля (Shockwave на кік)" },
+        { value: "dual_bars",  label: "Двосторонні промені (всередину і назовні)" },
+        { value: "led_ring",   label: "LED-кільце (сегментовані ретро-промені)" },
+        { value: "dots_orbit", label: "Орбіта частинок (світлові точки по колу)" },
+        { value: "sunburst",   label: "Сонячна корона (м'яке неонове сяйво)" },
+        { value: "polygon",    label: "Кібер-полігон (шестикутник із хвилями)" },
+        { value: "helix",      label: "Подвійна спіраль (ДНК-кільце)" },
+        { value: "radar",      label: "Радар / Сонар (обертовий промінь + кільця)" },
+        { value: "eclipse",    label: "Сонячне затемнення (плазмова корона)" },
+        { value: "needles",    label: "Лазерні голки (128 тонких променів + піки)" }
+    ]
+    readonly property var eqStyles: [
+        { value: "bars",         label: "Стовпчики + падаючі піки (Peak Hold)" },
+        { value: "classic",      label: "Класичні широкі стовпчики (минулий стиль)" },
+        { value: "led",          label: "Ретро LED-сегменти (80-ті / Hi-Fi)" },
+        { value: "wave",         label: "Плавна неонова хвиля (Smooth Wave)" },
+        { value: "reflection",   label: "Подвійне відображення (дзеркало вниз)" },
+        { value: "dots",         label: "Світлові крапки (літаючі піки)" },
+        { value: "mountain",     label: "Подвійні хребти (шари гір + силует піків)" },
+        { value: "blocks",       label: "Студійні блоки (16 широких каналів)" },
+        { value: "cyber_grid",   label: "Кібер-сітка (Synthwave горизонт)" },
+        { value: "oscilloscope", label: "Осцилограф (подвійна світлова хвиля)" },
+        { value: "flame",        label: "Полум'я / Енергія (жива аура)" },
+        { value: "needles",      label: "Лазерні голки (128 тонких стовпчиків)" }
+    ]
+    readonly property var clockStyles: [
+        { value: "minimal",   label: "Мінімалізм (чистий шрифт)" },
+        { value: "glass",     label: "Скляна картка (Glass)" },
+        { value: "neon",      label: "Неонове світіння (GPU Glow)" },
+        { value: "analog",    label: "Аналоговий циферблат" },
+        { value: "cyber",     label: "Кіберпанк HUD (рамка + скан-лінія)" },
+        { value: "glitch",    label: "Глітч-годинник (RGB-розшарування)" },
+        { value: "retro_led", label: "Ретро LED-дисплей (7-сегментна панель)" },
+        { value: "aurora",    label: "Аврора (градієнтне сяйво)" }
+    ]
+    readonly property var clockEffects: [
+        { value: "none",     label: "Без додаткового ефекту" },
+        { value: "glow",     label: "Неонове GPU-світіння (поверх будь-якого стилю)" },
+        { value: "glitch",   label: "Періодичний RGB-глітч цифр" },
+        { value: "pulse",    label: "Плавне дихання яскравості" },
+        { value: "shadow3d", label: "Об'ємна 3D-тінь" }
+    ]
+    readonly property var clockFontWeights: [
+        { value: "auto",     label: "Авто (за стилем)" },
+        { value: "light",    label: "Тонкий (Light)" },
+        { value: "normal",   label: "Звичайний (Regular)" },
+        { value: "demibold", label: "Напівжирний (SemiBold)" },
+        { value: "bold",     label: "Жирний (Bold)" }
+    ]
+    readonly property var weatherWidgetStyles: [
+        { value: "minimal", label: "Мінімалізм (прозорий)" },
+        { value: "glass",   label: "Скляна картка (Glass)" },
+        { value: "neon",    label: "Неонове світіння (GPU Glow)" },
+        { value: "cyber",   label: "Кіберпанк HUD (дужки + скан-лінія)" },
+        { value: "aurora",  label: "Аврора (градієнтна картка)" },
+        { value: "pill",    label: "Компактна капсула (Pill в 1 рядок)" },
+        { value: "outline", label: "Контурна рамка (Wireframe)" }
+    ]
+    readonly property var widgetStyles: [
+        { value: "minimal", label: "Мінімалізм (прозорий)" },
+        { value: "glass",   label: "Скляна картка (Glass)" },
+        { value: "neon",    label: "Неонове світіння (GPU Glow)" }
+    ]
+    readonly property var quickClockFonts: {
+        const installed = Qt.fontFamilies()
+        const preferred = [
+            "JetBrains Mono", "Fira Code", "Hack", "Cascadia Code", "IBM Plex Mono",
+            "Noto Sans", "Inter", "Roboto", "Ubuntu", "DejaVu Sans", "Liberation Sans",
+            "Orbitron", "Audiowide", "Montserrat", "Comfortaa", "monospace"
+        ]
+        const out = [{ value: "", label: "Системний (за замовчуванням)" }]
+        const added = { "": true }
+        for (let i = 0; i < preferred.length; ++i) {
+            const f = preferred[i]
+            if ((f === "monospace" || installed.indexOf(f) !== -1) && !added[f]) {
+                out.push({ value: f, label: f })
+                added[f] = true
+            }
+        }
+        if (root.cfg_ClockFont && !added[root.cfg_ClockFont]) {
+            out.push({ value: root.cfg_ClockFont, label: root.cfg_ClockFont + " (обраний)" })
+        }
+        return out
+    }
+    readonly property var widgetPositions: [
+        { value: "top-left",      label: "Зверху ліворуч" },
+        { value: "top-center",    label: "Зверху по центру" },
+        { value: "top-right",     label: "Зверху праворуч" },
+        { value: "center",        label: "По центру екрана" },
+        { value: "bottom-left",   label: "Знизу ліворуч" },
+        { value: "bottom-center", label: "Знизу по центру" },
+        { value: "bottom-right",  label: "Знизу праворуч" }
+    ]
+    readonly property var widgetColorModes: [
+        { value: "white",  label: "Білий" },
+        { value: "auto",   label: "Авто зі шпалери" },
+        { value: "custom", label: "Власний колір (#HEX)" }
+    ]
+    readonly property var weatherEffectModes: [
+        { value: "off",   label: "Вимкнено" },
+        { value: "auto",  label: "Авто за реальною погодою (Open-Meteo)" },
+        { value: "snow",  label: "Сніг (примусово / прев'ю)" },
+        { value: "fog",   label: "Туман / Димка (примусово / прев'ю)" },
+        { value: "rain",  label: "Дощ із вітром (примусово / прев'ю)" },
+        { value: "storm", label: "Гроза з блискавками (примусово / прев'ю)" },
+        { value: "sun",   label: "Сонячні промені / Зорі (примусово / прев'ю)" }
+    ]
+    readonly property var blendModes: [
+        { value: "screen",   label: "Екран (Screen — для відео на чорному фоні)" },
+        { value: "add",      label: "Додавання (Add — іскри, світіння, бліки)" },
+        { value: "alpha",    label: "Прозорість (Alpha — для прозорих GIF/PNG)" },
+        { value: "multiply", label: "Множення (Multiply — темний бруд/плівка)" },
+        { value: "overlay",  label: "Перекриття (Overlay — контрастне змішування)" }
+    ]
+
+    RWallTools {
+        id: rwallTools
+    }
+
+    RWallGalleryModel {
+        id: galleryModel
+        folder: root.cfg_GalleryDir.length > 0 ? root.cfg_GalleryDir : rwallTools.defaultWallpapersDir()
+    }
+
+    Component.onCompleted: {
+        syncFxParamsFromJson()
+        reloadProfiles()
+    }
+
+    onCfg_EffectParamsJsonChanged: syncFxParamsFromJson()
+
+    function syncFxParamsFromJson() {
+        try {
+            const parsed = JSON.parse(root.cfg_EffectParamsJson || "{}")
+            root.fxParamsObj = (parsed && typeof parsed === "object") ? parsed : {}
+        } catch (e) {
+            root.fxParamsObj = {}
+        }
+    }
+
+    function getFxParam(spec, idx) {
+        const arr = root.fxParamsObj[spec.key]
+        if (arr && arr.length > idx && typeof arr[idx] === "number") {
+            return arr[idx]
+        }
+        return spec.params[idx].def
+    }
+
+    function setFxParam(spec, idx, val) {
+        const next = Object.assign({}, root.fxParamsObj)
+        const prev = next[spec.key]
+        const arr = [
+            (prev && prev.length > 0) ? prev[0] : spec.params[0].def,
+            (prev && prev.length > 1) ? prev[1] : spec.params[1].def,
+            (prev && prev.length > 2) ? prev[2] : spec.params[2].def,
+            (prev && prev.length > 3) ? prev[3] : spec.params[3].def
+        ]
+        arr[idx] = Number(val.toFixed(3))
+        next[spec.key] = arr
+        root.fxParamsObj = next
+        root.cfg_EffectParamsJson = JSON.stringify(next)
+    }
+
+    function resetFxParams(spec) {
+        const next = Object.assign({}, root.fxParamsObj)
+        delete next[spec.key]
+        root.fxParamsObj = next
+        root.cfg_EffectParamsJson = JSON.stringify(next)
+    }
+
+    function formatFxVal(param, val) {
+        if (param.unit === "%") return Math.round(val * 100) + "%"
+        if (param.unit === "x") return val.toFixed(2) + "x"
+        if (param.unit === "int") return String(Math.round(val))
+        if (param.unit === "hue") return Math.round(val * 360) + "°"
+        if (param.unit === "sign") return (val >= 0 ? "+" : "") + Math.round(val * 100) + "%"
+        return val.toFixed(2)
+    }
+
+    function hueColor(h) {
+        return Qt.hsla(((h % 1.0) + 1.0) % 1.0, 0.92, 0.55, 1.0)
+    }
+
+    function optionIndex(arr, val) {
+        for (let i = 0; i < arr.length; ++i) {
+            if (arr[i].value === val) return i
+        }
+        return 0
+    }
+
+    function urlToLocalPath(fileUrl) {
+        const raw = fileUrl.toString()
+        const stripped = raw.startsWith("file://") ? raw.slice(7) : raw
+        try {
+            return decodeURIComponent(stripped)
+        } catch (e) {
+            return stripped
+        }
+    }
+
+    function hasEffect(bit) {
+        return (root.cfg_EffectsMask & bit) !== 0
+    }
+
+    function toggleEffect(bit) {
+        root.cfg_EffectsMask = root.cfg_EffectsMask ^ bit
+    }
+
+    function applyVisualPreset(visualMask) {
+        const audioBits = root.cfg_EffectsMask & 49152
+        root.cfg_EffectsMask = visualMask | audioBits
+    }
+
+    function activeVisualSummary() {
+        const names = []
+        for (let i = 0; i < effectSpecs.length; ++i) {
+            const item = effectSpecs[i]
+            if ((root.cfg_EffectsMask & item.bit) !== 0) {
+                names.push(item.title)
+            }
+        }
+        return names.length === 0 ? "Немає активних візуальних ефектів" : "Активно: " + names.join(" + ")
+    }
+
+    function openColorPicker(targetKey, initialHex) {
+        colorDialog.targetKey = targetKey
+        colorDialog.selectedColor = initialHex
+        colorDialog.open()
+    }
+
+    function hexToRgbArray(hex) {
+        const s = (hex || "#59D9FF").replace("#", "")
+        if (s.length !== 6) return [0.35, 0.85, 1.0]
+        const r = parseInt(s.slice(0, 2), 16)
+        const g = parseInt(s.slice(2, 4), 16)
+        const b = parseInt(s.slice(4, 6), 16)
+        if (isNaN(r) || isNaN(g) || isNaN(b)) return [0.35, 0.85, 1.0]
+        return [r / 255.0, g / 255.0, b / 255.0]
+    }
+
+    function rgbArrayToHex(arr) {
+        if (!arr || arr.length < 3) return "#59D9FF"
+        const h = (v) => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, "0").toUpperCase()
+        return "#" + h(arr[0]) + h(arr[1]) + h(arr[2])
+    }
+
+    function styleIndexFromList(arr, val) {
+        const idx = optionIndex(arr, val)
+        return idx >= 0 ? idx : 0
+    }
+
+    function buildUiConfigObject() {
+        return {
+            Image: root.cfg_Image,
+            FillMode: root.cfg_FillMode,
+            Transition: root.cfg_Transition,
+            TransitionDuration: root.cfg_TransitionDuration,
+            PlaybackSpeed: root.cfg_PlaybackSpeed,
+            EffectsMask: root.cfg_EffectsMask,
+            EffectIntensity: root.cfg_EffectIntensity,
+            EffectParamsJson: root.cfg_EffectParamsJson,
+            CircleAmp: root.cfg_CircleAmp,
+            CircleRotSpeed: root.cfg_CircleRotSpeed,
+            CircleThickness: root.cfg_CircleThickness,
+            CircleGlow: root.cfg_CircleGlow,
+            EqDensity: root.cfg_EqDensity,
+            EqBarWidth: root.cfg_EqBarWidth,
+            EqGlow: root.cfg_EqGlow,
+            EqShowPeaks: root.cfg_EqShowPeaks,
+            OverlaySource: root.cfg_OverlaySource,
+            OverlayBlend: root.cfg_OverlayBlend,
+            OverlayOpacity: root.cfg_OverlayOpacity,
+            CustomShader: root.cfg_CustomShader,
+            AudioReactive: root.cfg_AudioReactive,
+            AudioSensitivity: root.cfg_AudioSensitivity,
+            EqOpacity: root.cfg_EqOpacity,
+            CircleOpacity: root.cfg_CircleOpacity,
+            VizApplyEffects: root.cfg_VizApplyEffects,
+            VizColorMode: root.cfg_VizColorMode,
+            VizCustomColor: root.cfg_VizCustomColor,
+            EqColorMode: root.cfg_EqColorMode,
+            EqCustomColor: root.cfg_EqCustomColor,
+            CircleX: root.cfg_CircleX,
+            CircleY: root.cfg_CircleY,
+            CircleScale: root.cfg_CircleScale,
+            EqScale: root.cfg_EqScale,
+            CircleStyle: root.cfg_CircleStyle,
+            EqStyle: root.cfg_EqStyle,
+            EqOffsetY: root.cfg_EqOffsetY,
+            EqMirror: root.cfg_EqMirror,
+            ShowMprisArt: root.cfg_ShowMprisArt,
+            ShowMprisTrack: root.cfg_ShowMprisTrack,
+            MprisVinylSpin: root.cfg_MprisVinylSpin,
+            MprisArtColor: root.cfg_MprisArtColor,
+            PaletteSyncPlasma: root.cfg_PaletteSyncPlasma,
+            MouseParallax: root.cfg_MouseParallax,
+            ClockEnabled: root.cfg_ClockEnabled,
+            ClockStyle: root.cfg_ClockStyle,
+            ClockEffect: root.cfg_ClockEffect,
+            ClockFont: root.cfg_ClockFont,
+            ClockFontWeight: root.cfg_ClockFontWeight,
+            ClockPosition: root.cfg_ClockPosition,
+            ClockScale: root.cfg_ClockScale,
+            ClockOpacity: root.cfg_ClockOpacity,
+            ClockShowSeconds: root.cfg_ClockShowSeconds,
+            ClockShowDate: root.cfg_ClockShowDate,
+            Clock24Hour: root.cfg_Clock24Hour,
+            ClockColorMode: root.cfg_ClockColorMode,
+            ClockCustomColor: root.cfg_ClockCustomColor,
+            SysMonEnabled: root.cfg_SysMonEnabled,
+            SysMonStyle: root.cfg_SysMonStyle,
+            SysMonPosition: root.cfg_SysMonPosition,
+            SysMonScale: root.cfg_SysMonScale,
+            SysMonOpacity: root.cfg_SysMonOpacity,
+            SysMonColorMode: root.cfg_SysMonColorMode,
+            SysMonCustomColor: root.cfg_SysMonCustomColor,
+            SysMonShowGpu: root.cfg_SysMonShowGpu,
+            SysMonShowTemp: root.cfg_SysMonShowTemp,
+            WeatherEnabled: root.cfg_WeatherEnabled,
+            WeatherCity: root.cfg_WeatherCity,
+            WeatherStyle: root.cfg_WeatherStyle,
+            WeatherPosition: root.cfg_WeatherPosition,
+            WeatherScale: root.cfg_WeatherScale,
+            WeatherOpacity: root.cfg_WeatherOpacity,
+            WeatherColorMode: root.cfg_WeatherColorMode,
+            WeatherCustomColor: root.cfg_WeatherCustomColor,
+            WeatherAutoRain: root.cfg_WeatherAutoRain,
+            WeatherEffectMode: root.cfg_WeatherEffectMode,
+            WeatherEffectIntensity: root.cfg_WeatherEffectIntensity,
+            WeatherEffectOpacity: root.cfg_WeatherEffectOpacity,
+            WeatherNightDim: root.cfg_WeatherNightDim
+        }
+    }
+
+    function buildProfileObject() {
+        return {
+            path: root.cfg_Image.length > 0 ? root.cfg_Image : null,
+            fit: root.cfg_FillMode,
+            effects: root.cfg_EffectsMask,
+            effect_intensity: root.cfg_EffectIntensity,
+            speed: root.cfg_PlaybackSpeed,
+            overlay_path: root.cfg_OverlaySource.length > 0 ? root.cfg_OverlaySource : null,
+            overlay_blend: root.cfg_OverlayBlend,
+            overlay_opacity: root.cfg_OverlayOpacity,
+            overlay_fit: root.cfg_FillMode,
+            audio_reactive: root.cfg_AudioReactive,
+            audio_sensitivity: root.cfg_AudioSensitivity,
+            eq_opacity: root.cfg_EqOpacity,
+            circle_opacity: root.cfg_CircleOpacity,
+            viz_apply_effects: root.cfg_VizApplyEffects,
+            viz_color_mode: root.cfg_VizColorMode,
+            viz_custom_color: root.hexToRgbArray(root.cfg_VizCustomColor),
+            circle_x: root.cfg_CircleX,
+            circle_y: root.cfg_CircleY,
+            circle_scale: root.cfg_CircleScale,
+            eq_scale: root.cfg_EqScale,
+            circle_style: root.styleIndexFromList(root.circleStyles, root.cfg_CircleStyle),
+            eq_style: root.styleIndexFromList(root.eqStyles, root.cfg_EqStyle),
+            eq_offset_y: root.cfg_EqOffsetY,
+            eq_mirror: root.cfg_EqMirror,
+            eq_color_mode: root.cfg_EqColorMode,
+            eq_custom_color: root.hexToRgbArray(root.cfg_EqCustomColor),
+            ui_config: root.buildUiConfigObject()
+        }
+    }
+
+    function applyProfileObjectToCfg(p, uiOverride) {
+        const ui = (uiOverride && typeof uiOverride === "object") ? uiOverride
+                 : (p && p.ui_config && typeof p.ui_config === "object" ? p.ui_config : null)
+        if (p) {
+            if (p.path) root.cfg_Image = p.path
+            if (p.fit) root.cfg_FillMode = p.fit
+            if (p.effects !== undefined) root.cfg_EffectsMask = p.effects
+            if (p.effect_intensity !== undefined) root.cfg_EffectIntensity = p.effect_intensity
+            if (p.speed !== undefined) root.cfg_PlaybackSpeed = p.speed
+            root.cfg_OverlaySource = p.overlay_path || ""
+            if (p.overlay_blend) root.cfg_OverlayBlend = p.overlay_blend
+            if (p.overlay_opacity !== undefined) root.cfg_OverlayOpacity = p.overlay_opacity
+            if (p.audio_reactive !== undefined) root.cfg_AudioReactive = p.audio_reactive
+            if (p.audio_sensitivity !== undefined) root.cfg_AudioSensitivity = p.audio_sensitivity
+            if (p.eq_opacity !== undefined) root.cfg_EqOpacity = p.eq_opacity
+            if (p.circle_opacity !== undefined) root.cfg_CircleOpacity = p.circle_opacity
+            if (p.viz_apply_effects !== undefined) root.cfg_VizApplyEffects = p.viz_apply_effects
+            if (p.viz_color_mode) root.cfg_VizColorMode = p.viz_color_mode
+            if (p.viz_custom_color) root.cfg_VizCustomColor = root.rgbArrayToHex(p.viz_custom_color)
+            if (p.eq_color_mode) root.cfg_EqColorMode = p.eq_color_mode
+            if (p.eq_custom_color) root.cfg_EqCustomColor = root.rgbArrayToHex(p.eq_custom_color)
+            if (p.circle_x !== undefined) root.cfg_CircleX = p.circle_x
+            if (p.circle_y !== undefined) root.cfg_CircleY = p.circle_y
+            if (p.circle_scale !== undefined) root.cfg_CircleScale = p.circle_scale
+            if (p.eq_scale !== undefined) root.cfg_EqScale = p.eq_scale
+            if (p.circle_style !== undefined && p.circle_style < root.circleStyles.length) {
+                root.cfg_CircleStyle = root.circleStyles[p.circle_style].value
+            }
+            if (p.eq_style !== undefined && p.eq_style < root.eqStyles.length) {
+                root.cfg_EqStyle = root.eqStyles[p.eq_style].value
+            }
+            if (p.eq_offset_y !== undefined) root.cfg_EqOffsetY = p.eq_offset_y
+            if (p.eq_mirror !== undefined) root.cfg_EqMirror = p.eq_mirror
+        }
+        if (ui) {
+            for (const key in ui) {
+                const propName = "cfg_" + key
+                if (root[propName] !== undefined && ui[key] !== null && ui[key] !== undefined) {
+                    root[propName] = ui[key]
+                }
+            }
+        }
+    }
+
+    function reloadProfiles() {
+        try {
+            const raw = rwallTools.getProfilesJson()
+            if (!raw || raw.length === 0) return
+            const data = JSON.parse(raw)
+            root.profilesMap = data.profiles || {}
+            root.profileNames = Object.keys(root.profilesMap).sort()
+            const dn = data.day_night || {}
+            root.dnEnabled = !!dn.enabled
+            root.dnMorningHour = dn.morning_hour !== undefined ? dn.morning_hour : 6
+            root.dnDayHour = dn.day_hour !== undefined ? dn.day_hour : 12
+            root.dnEveningHour = dn.evening_hour !== undefined ? dn.evening_hour : 18
+            root.dnNightHour = dn.night_hour !== undefined ? dn.night_hour : 22
+            root.dnMorning = dn.morning || ""
+            root.dnDay = dn.day || ""
+            root.dnEvening = dn.evening || ""
+            root.dnNight = dn.night || ""
+        } catch (e) {
+            root.profileStatusMsg = "Помилка читання профілів: " + e
+        }
+    }
+
+    function saveDayNightSchedule() {
+        const sched = {
+            enabled: root.dnEnabled,
+            morning_hour: root.dnMorningHour,
+            day_hour: root.dnDayHour,
+            evening_hour: root.dnEveningHour,
+            night_hour: root.dnNightHour,
+            morning: root.dnMorning.length > 0 ? root.dnMorning : null,
+            day: root.dnDay.length > 0 ? root.dnDay : null,
+            evening: root.dnEvening.length > 0 ? root.dnEvening : null,
+            night: root.dnNight.length > 0 ? root.dnNight : null
+        }
+        if (rwallTools.setDayNightJson(JSON.stringify(sched))) {
+            root.profileStatusMsg = root.dnEnabled
+                ? "Розклад «День / Ніч» збережено та активовано"
+                : "Розклад «День / Ніч» збережено (вимкнено)"
+        }
+    }
+
+    function profileSlotOptions() {
+        return ["(Не змінювати)"].concat(root.profileNames)
+    }
+
+    function profileSlotIndex(val) {
+        if (!val) return 0
+        const idx = root.profileNames.indexOf(val)
+        return idx >= 0 ? idx + 1 : 0
+    }
+
+    readonly property var effectSpecs: [
+        {
+            bit: 1, key: "bw", title: "Чорно-білий",
+            subtitle: "Монохром Rec.709 із налаштуванням контрасту та тонування",
+            params: [
+                { label: "Сила:",      min: 0.0, max: 1.0, step: 0.05, def: 1.0,  unit: "%" },
+                { label: "Контраст:",  min: 0.5, max: 2.0, step: 0.05, def: 1.15, unit: "x" },
+                { label: "Яскравість:", min: 0.5, max: 1.5, step: 0.05, def: 1.0, unit: "x" },
+                { label: "Тон (хол/тепл):", min: -1.0, max: 1.0, step: 0.05, def: 0.0, unit: "sign" }
+            ]
+        },
+        {
+            bit: 2, key: "glitch", title: "Цифровий глітч",
+            subtitle: "Зсуви смуг, RGB-розшарування, спалахи та scanlines (анімація)",
+            params: [
+                { label: "Сила:",        min: 0.0, max: 1.0, step: 0.05, def: 1.0, unit: "%" },
+                { label: "Частота:",     min: 0.2, max: 3.0, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Зсув RGB:",    min: 0.0, max: 2.5, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Розмір смуг:", min: 0.4, max: 2.5, step: 0.1,  def: 1.0, unit: "x" }
+            ]
+        },
+        {
+            bit: 4, key: "film", title: "Плівковий глітч (VHS / Кіноплівка)",
+            subtitle: "Зерно 24 FPS, подряпини, пил, мерехтіння та віньєтка (анімація)",
+            params: [
+                { label: "Сила:",       min: 0.0, max: 1.0, step: 0.05, def: 1.0, unit: "%" },
+                { label: "Зерно:",      min: 0.0, max: 2.0, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Подряпини:",  min: 0.0, max: 2.0, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Віньєтка:",   min: 0.0, max: 2.0, step: 0.1,  def: 1.0, unit: "x" }
+            ]
+        },
+        {
+            bit: 8, key: "stereo", title: "3D Стереоскопія",
+            subtitle: "Red–Cyan 3D анагліф із глибиною та паралаксом",
+            params: [
+                { label: "Сила:",         min: 0.0, max: 1.0, step: 0.05, def: 1.0, unit: "%" },
+                { label: "Глибина 3D:",   min: 0.2, max: 2.5, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Паралакс миші:", min: 0.0, max: 2.0, step: 0.1, def: 1.0, unit: "x" },
+                { label: "Насиченість:",  min: 0.0, max: 1.5, step: 0.05, def: 1.0, unit: "%" }
+            ]
+        },
+        {
+            bit: 16, key: "crt", title: "ЕЛТ-монітор (CRT)",
+            subtitle: "Випуклий кінескоп на весь екран, RGB-решітка, scanlines і блиск скла",
+            params: [
+                { label: "Сила:",            min: 0.0, max: 1.0, step: 0.05, def: 1.0, unit: "%" },
+                { label: "Випуклість:",      min: 0.0, max: 2.0, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Scanlines / RGB:", min: 0.0, max: 2.0, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Аберація / блиск:", min: 0.0, max: 2.0, step: 0.1, def: 1.0, unit: "x" }
+            ]
+        },
+        {
+            bit: 32, key: "bloom", title: "Неонове світіння (Bloom)",
+            subtitle: "М'яке світіння навколо яскравих ділянок і вогнів",
+            params: [
+                { label: "Сила:",        min: 0.0, max: 1.0,  step: 0.05, def: 1.0,  unit: "%" },
+                { label: "Поріг світла:", min: 0.1, max: 0.90, step: 0.05, def: 0.45, unit: "%" },
+                { label: "Радіус:",      min: 0.3, max: 2.5,  step: 0.1,  def: 1.0,  unit: "x" },
+                { label: "Насиченість:", min: 0.5, max: 2.0,  step: 0.1,  def: 1.0,  unit: "x" }
+            ]
+        },
+        {
+            bit: 64, key: "pixel", title: "Піксель-арт (Pixelate)",
+            subtitle: "Ретро-пікселізація з квантуванням палітри та сіткою",
+            params: [
+                { label: "Сила:",          min: 0.0,  max: 1.0,  step: 0.05, def: 1.0,  unit: "%" },
+                { label: "Розмір пікселя:", min: 0.25, max: 2.5, step: 0.05, def: 1.0,  unit: "x" },
+                { label: "Рівнів кольору:", min: 4.0,  max: 32.0, step: 1.0, def: 14.0, unit: "int" },
+                { label: "Сітка пікселів:", min: 0.0,  max: 1.0,  step: 0.05, def: 0.0, unit: "%" }
+            ]
+        },
+        {
+            bit: 128, key: "sepia", title: "Сепія (Вінтаж)",
+            subtitle: "Тепла антикварна палітра з контрастом і віньєткою",
+            params: [
+                { label: "Сила:",     min: 0.0, max: 1.0, step: 0.05, def: 1.0,  unit: "%" },
+                { label: "Теплота:",  min: 0.5, max: 1.6, step: 0.05, def: 1.0,  unit: "x" },
+                { label: "Контраст:", min: 0.6, max: 1.6, step: 0.05, def: 1.0,  unit: "x" },
+                { label: "Віньєтка:", min: 0.0, max: 1.5, step: 0.05, def: 0.35, unit: "%" }
+            ]
+        },
+        {
+            bit: 256, key: "neon", title: "Неонові контури (Edge Glow)",
+            subtitle: "Виділення границь кіберпанк-неоном із вибором відтінку",
+            params: [
+                { label: "Сила:",        min: 0.0, max: 1.0, step: 0.05, def: 1.0,  unit: "%" },
+                { label: "Чутливість:",  min: 0.3, max: 2.5, step: 0.1,  def: 1.0,  unit: "x" },
+                { label: "Відтінок:",    min: 0.0, max: 1.0, step: 0.02, def: 0.0,  unit: "hue", isHue: true, hueBase: 0.51 },
+                { label: "Темний фон:",  min: 0.0, max: 1.0, step: 0.05, def: 0.35, unit: "%" }
+            ]
+        },
+        {
+            bit: 512, key: "vaporwave", title: "Vaporwave / Синтвейв",
+            subtitle: "Неоново-рожеві світла, бірюзові тіні та зсув палітри",
+            params: [
+                { label: "Сила:",            min: 0.0, max: 1.0, step: 0.05, def: 1.0, unit: "%" },
+                { label: "Рожевий акцент:",  min: 0.2, max: 2.0, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Бірюзові тіні:",   min: 0.2, max: 2.0, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Зсув палітри:",    min: 0.0, max: 1.0, step: 0.02, def: 0.0, unit: "hue", isHue: true, hueBase: 0.90 }
+            ]
+        },
+        {
+            bit: 1024, key: "rain", title: "Краплі дощу на склі",
+            subtitle: "Живі краплі з заломленням шпалери позаду (анімація)",
+            params: [
+                { label: "Сила:",        min: 0.0, max: 1.0, step: 0.05, def: 1.0, unit: "%" },
+                { label: "Швидкість:",   min: 0.2, max: 2.5, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Густота:",     min: 0.4, max: 2.2, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Заломлення:",  min: 0.2, max: 2.5, step: 0.1,  def: 1.0, unit: "x" }
+            ]
+        },
+        {
+            bit: 2048, key: "matrix", title: "Матриця (Цифровий дощ)",
+            subtitle: "Падаючі символи поверх шпалери з вибором кольору й швидкості (анімація)",
+            params: [
+                { label: "Сила:",       min: 0.0, max: 1.0, step: 0.05, def: 1.0,  unit: "%" },
+                { label: "Швидкість:",  min: 0.2, max: 2.5, step: 0.1,  def: 1.0,  unit: "x" },
+                { label: "Щільність:",  min: 0.4, max: 2.0, step: 0.1,  def: 1.0,  unit: "x" },
+                { label: "Колір:",      min: 0.0, max: 1.0, step: 0.02, def: 0.33, unit: "hue", isHue: true, hueBase: 0.0 }
+            ]
+        },
+        {
+            bit: 4096, key: "thermal", title: "Тепловізор (Thermal)",
+            subtitle: "Інфрачервона теплова палітра з контрастом та інверсією",
+            params: [
+                { label: "Сила:",       min: 0.0,  max: 1.0, step: 0.05, def: 1.0, unit: "%" },
+                { label: "Контраст:",   min: 0.5,  max: 2.0, step: 0.05, def: 1.0, unit: "x" },
+                { label: "Зсув шкали:", min: -0.4, max: 0.4, step: 0.02, def: 0.0, unit: "sign" },
+                { label: "Інверсія:",   min: 0.0,  max: 1.0, step: 0.05, def: 0.0, unit: "%" }
+            ]
+        },
+        {
+            bit: 8192, key: "ripple", title: "Водні хвилі (Ripple)",
+            subtitle: "Спотворення води, каустики й хвилі від курсора (анімація)",
+            params: [
+                { label: "Сила:",      min: 0.0, max: 1.0, step: 0.05, def: 1.0, unit: "%" },
+                { label: "Швидкість:", min: 0.2, max: 2.5, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Частота:",   min: 0.4, max: 2.5, step: 0.1,  def: 1.0, unit: "x" },
+                { label: "Каустики:",  min: 0.0, max: 2.0, step: 0.1,  def: 1.0, unit: "x" }
+            ]
+        }
+    ]
+
+    // ─── Top Navigation Tabs (6 clean categories) ─────────────────────────────
+    QQC2.TabBar {
+        id: tabBar
+        Layout.fillWidth: true
+
+        QQC2.TabButton { text: "Шпалера" }
+        QQC2.TabButton { text: "Ефекти" }
+        QQC2.TabButton { text: "Аудіо та MPRIS" }
+        QQC2.TabButton { text: "Віджети" }
+        QQC2.TabButton { text: "Профілі та Теми" }
+        QQC2.TabButton { text: "Енергія та CLI" }
+    }
+
+    // =========================================================================
+    // TAB 0: ШПАЛЕРА (Галерея мініатюр, Drag & Drop, Wallpaper Engine, Плейлист)
+    // =========================================================================
+    Kirigami.FormLayout {
+        Layout.fillWidth: true
+        visible: tabBar.currentIndex === 0
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Галерея шпалер та Drag & Drop"
+        }
+
+        ColumnLayout {
+            Kirigami.FormData.label: "Галерея:"
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+
+                QQC2.TextField {
+                    Layout.fillWidth: true
+                    placeholderText: "Пошук за назвою або типом (video, gif)…"
+                    text: galleryModel.searchQuery
+                    onTextChanged: galleryModel.searchQuery = text
+                }
+
+                QQC2.Button {
+                    text: galleryModel.favoritesOnly ? "★ Улюблені" : "☆ Улюблені"
+                    checkable: true
+                    checked: galleryModel.favoritesOnly
+                    onToggled: galleryModel.favoritesOnly = checked
+                }
+
+                QQC2.Button {
+                    text: "Папка…"
+                    onClicked: galleryFolderDialog.open()
+                }
+
+                QQC2.Button {
+                    text: "Steam WE"
+                    checkable: true
+                    checked: galleryModel.includeWorkshop
+                    onClicked: galleryModel.scanWallpaperEngine()
+                    QQC2.ToolTip.visible: hovered
+                    QQC2.ToolTip.text: "Сканувати локальні відео/фото шпалери зі Steam Workshop (Wallpaper Engine)"
+                }
+            }
+
+            QQC2.Label {
+                visible: galleryModel.workshopStatus.length > 0
+                text: galleryModel.workshopStatus
+                opacity: 0.78
+                font.pointSize: Kirigami.Theme.smallFont.pointSize
+            }
+
+            Rectangle {
+                id: galleryDropFrame
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 12
+                radius: 6
+                color: dropArea.containsDrag
+                    ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.16)
+                    : Kirigami.Theme.backgroundColor
+                border.width: dropArea.containsDrag ? 2 : 1
+                border.color: dropArea.containsDrag ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
+
+                DropArea {
+                    id: dropArea
+                    anchors.fill: parent
+                    onDropped: (drop) => {
+                        if (drop.hasUrls && drop.urls.length > 0) {
+                            const local = root.urlToLocalPath(drop.urls[0])
+                            if (local.toLowerCase().endsWith(".rwall")) {
+                                const res = JSON.parse(rwallTools.importPack(local, true))
+                                if (res.ok) {
+                                    root.applyProfileObjectToCfg(res.profile, res.ui_config)
+                                    root.reloadProfiles()
+                                    root.profileStatusMsg = "Імпортовано тему «" + res.name + "»"
+                                }
+                            } else {
+                                root.cfg_Image = local
+                            }
+                        }
+                    }
+                }
+
+                QQC2.ScrollView {
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    clip: true
+
+                    GridView {
+                        id: galleryGrid
+                        model: galleryModel
+                        cellWidth: 136
+                        cellHeight: 96
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        delegate: Item {
+                            width: galleryGrid.cellWidth
+                            height: galleryGrid.cellHeight
+
+                            readonly property bool isCurrent: root.cfg_Image === model.path
+
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                radius: 6
+                                clip: true
+                                color: Qt.rgba(0.10, 0.11, 0.14, 0.85)
+                                border.width: isCurrent ? 2 : 1
+                                border.color: isCurrent ? Kirigami.Theme.highlightColor : Qt.rgba(1, 1, 1, 0.12)
+
+                                Image {
+                                    anchors.fill: parent
+                                    source: model.thumbUrl
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    cache: true
+                                    sourceSize.width: 240
+                                    sourceSize.height: 160
+                                }
+
+                                QQC2.Label {
+                                    anchors.centerIn: parent
+                                    visible: model.thumbUrl.length === 0
+                                    text: model.mediaType.toUpperCase()
+                                    opacity: 0.55
+                                    font.bold: true
+                                }
+
+                                // Top-left media type badge
+                                Rectangle {
+                                    anchors.top: parent.top
+                                    anchors.left: parent.left
+                                    anchors.margins: 4
+                                    width: badgeLbl.implicitWidth + 8
+                                    height: 16
+                                    radius: 3
+                                    color: model.isWorkshop ? Qt.rgba(0.12, 0.45, 0.85, 0.88) : Qt.rgba(0, 0, 0, 0.68)
+                                    visible: model.mediaType !== "image" || model.isWorkshop
+
+                                    Text {
+                                        id: badgeLbl
+                                        anchors.centerIn: parent
+                                        text: model.isWorkshop ? ("WE " + model.mediaType.toUpperCase()) : model.mediaType.toUpperCase()
+                                        color: "#FFFFFF"
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                    }
+                                }
+
+                                // Bottom title bar
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: 20
+                                    color: Qt.rgba(0, 0, 0, 0.64)
+
+                                    Text {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 5
+                                        anchors.rightMargin: 5
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: model.title
+                                        color: "#FFFFFF"
+                                        font.pixelSize: 10
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.cfg_Image = model.path
+                                }
+
+                                // Top-right favorite star button
+                                Rectangle {
+                                    anchors.top: parent.top
+                                    anchors.right: parent.right
+                                    anchors.margins: 4
+                                    width: 20
+                                    height: 20
+                                    radius: 10
+                                    color: Qt.rgba(0, 0, 0, 0.62)
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: model.favorite ? "★" : "☆"
+                                        color: model.favorite ? "#FFD54F" : "#DDDDDD"
+                                        font.pixelSize: 12
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: (mouse) => {
+                                            mouse.accepted = true
+                                            galleryModel.toggleFavorite(model.path)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                QQC2.Label {
+                    anchors.centerIn: parent
+                    visible: galleryModel.totalCount === 0
+                    text: "Перетягніть сюди зображення, GIF, відео або .rwall\nабо оберіть папку галереї вище"
+                    horizontalAlignment: Text.AlignHCenter
+                    opacity: 0.65
+                }
+            }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Джерело та відображення"
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Файл шпалери:"
+            Layout.fillWidth: true
+
+            QQC2.TextField {
+                Layout.fillWidth: true
+                text: root.cfg_Image
+                placeholderText: "Зображення, GIF, WebP, MP4, WebM… або rwall img <file>"
+                onEditingFinished: root.cfg_Image = text
+            }
+
+            QQC2.Button {
+                text: "Обрати…"
+                onClicked: fileDialog.open()
+            }
+
+            QQC2.Button {
+                text: "✕"
+                enabled: root.cfg_Image.length > 0
+                onClicked: root.cfg_Image = ""
+            }
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Масштабування:"
+            model: root.fillModes
+            textRole: "label"
+            currentIndex: root.optionIndex(root.fillModes, root.cfg_FillMode)
+            onActivated: root.cfg_FillMode = root.fillModes[currentIndex].value
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Ефект переходу:"
+            model: root.transitions
+            textRole: "label"
+            currentIndex: root.optionIndex(root.transitions, root.cfg_Transition)
+            onActivated: root.cfg_Transition = root.transitions[currentIndex].value
+        }
+
+        QQC2.SpinBox {
+            Kirigami.FormData.label: "Тривалість переходу (мс):"
+            enabled: root.cfg_Transition !== "none"
+            from: 0
+            to: 5000
+            stepSize: 50
+            value: Math.round(root.cfg_TransitionDuration * 1000)
+            onValueModified: root.cfg_TransitionDuration = value / 1000.0
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Швидкість відео / GIF:"
+            Layout.fillWidth: true
+
+            QQC2.Slider {
+                Layout.fillWidth: true
+                from: 0.25
+                to: 2.0
+                stepSize: 0.05
+                value: root.cfg_PlaybackSpeed
+                onMoved: root.cfg_PlaybackSpeed = value
+            }
+
+            QQC2.Label {
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                horizontalAlignment: Text.AlignRight
+                text: root.cfg_PlaybackSpeed.toFixed(2) + "x"
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "3D-паралакс миші:"
+            Layout.fillWidth: true
+
+            QQC2.Slider {
+                Layout.fillWidth: true
+                from: 0.0
+                to: 1.0
+                stepSize: 0.05
+                value: root.cfg_MouseParallax
+                onMoved: root.cfg_MouseParallax = value
+            }
+
+            QQC2.Label {
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(root.cfg_MouseParallax * 100) + "%"
+            }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Плейлист / Слайдшоу та тема KDE"
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Папка слайдшоу:"
+            Layout.fillWidth: true
+
+            QQC2.TextField {
+                Layout.fillWidth: true
+                text: root.cfg_PlaylistDir
+                placeholderText: "Порожньо = одна шпалера (або rwall playlist <dir>)"
+                onEditingFinished: root.cfg_PlaylistDir = text
+            }
+
+            QQC2.Button {
+                text: "Папка…"
+                onClicked: folderDialog.open()
+            }
+
+            QQC2.Button {
+                text: "✕"
+                enabled: root.cfg_PlaylistDir.length > 0
+                onClicked: root.cfg_PlaylistDir = ""
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Інтервал (сек):"
+            enabled: root.cfg_PlaylistDir.length > 0
+
+            QQC2.SpinBox {
+                from: 0
+                to: 86400
+                stepSize: 30
+                value: root.cfg_PlaylistInterval
+                onValueModified: root.cfg_PlaylistInterval = value
+            }
+
+            QQC2.CheckBox {
+                text: "Випадковий порядок (Shuffle)"
+                checked: root.cfg_PlaylistShuffle
+                onToggled: root.cfg_PlaylistShuffle = checked
+            }
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Акцент Plasma:"
+            text: "Автоматично синхронізувати акцентний колір теми KDE зі шпалерою"
+            checked: root.cfg_PaletteSyncPlasma
+            onToggled: root.cfg_PaletteSyncPlasma = checked
+        }
+    }
+
+    // =========================================================================
+    // TAB 1: ЕФЕКТИ (GPU-ефекти, накладання з файлу, власний GLSL-шейдер)
+    // =========================================================================
+    Kirigami.FormLayout {
+        Layout.fillWidth: true
+        visible: tabBar.currentIndex === 1
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "GPU-ефекти (можна поєднувати будь-які)"
+        }
+
+        ColumnLayout {
+            Kirigami.FormData.label: "Ефекти:"
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC2.Label {
+                Layout.fillWidth: true
+                text: root.activeVisualSummary() + ((root.cfg_EffectsMask & 16383) !== 0 ? "  (параметри розкрито нижче)" : "")
+                font.bold: (root.cfg_EffectsMask & 16383) !== 0
+                opacity: (root.cfg_EffectsMask & 16383) !== 0 ? 1.0 : 0.7
+                wrapMode: Text.WordWrap
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+
+                QQC2.Button { text: "Скинути ефекти"; enabled: (root.cfg_EffectsMask & 16383) !== 0; onClicked: root.applyVisualPreset(0) }
+                QQC2.Button { text: "Нуар";       checked: (root.cfg_EffectsMask & 16383) === 5;    onClicked: root.applyVisualPreset(5) }
+                QQC2.Button { text: "VHS";        checked: (root.cfg_EffectsMask & 16383) === 22;   onClicked: root.applyVisualPreset(22) }
+                QQC2.Button { text: "3D Глітч";   checked: (root.cfg_EffectsMask & 16383) === 10;   onClicked: root.applyVisualPreset(10) }
+                QQC2.Button { text: "Кіберпанк";  checked: (root.cfg_EffectsMask & 16383) === 290;  onClicked: root.applyVisualPreset(290) }
+                QQC2.Button { text: "Ретро CRT";  checked: (root.cfg_EffectsMask & 16383) === 80;   onClicked: root.applyVisualPreset(80) }
+                QQC2.Button { text: "Дощова ніч"; checked: (root.cfg_EffectsMask & 16383) === 1056; onClicked: root.applyVisualPreset(1056) }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Repeater {
+                    model: root.effectSpecs
+                    delegate: Rectangle {
+                        id: fxCard
+                        readonly property var spec: modelData
+                        readonly property bool active: root.hasEffect(spec.bit)
+
+                        Layout.fillWidth: true
+                        implicitHeight: cardCol.implicitHeight + 12
+                        radius: 6
+                        color: active
+                            ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.10)
+                            : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.03)
+                        border.width: 1
+                        border.color: active
+                            ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.55)
+                            : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.12)
+
+                        ColumnLayout {
+                            id: cardCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 6
+                            spacing: 4
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Kirigami.Units.smallSpacing
+
+                                QQC2.CheckBox {
+                                    checked: fxCard.active
+                                    onToggled: root.toggleEffect(fxCard.spec.bit)
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+
+                                    QQC2.Label {
+                                        text: fxCard.spec.title
+                                        font.bold: fxCard.active
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+
+                                    QQC2.Label {
+                                        text: fxCard.spec.subtitle
+                                        opacity: 0.72
+                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                QQC2.ToolButton {
+                                    visible: fxCard.active
+                                    text: "↺"
+                                    QQC2.ToolTip.visible: hovered
+                                    QQC2.ToolTip.text: "Скинути параметри ефекту до стандартних"
+                                    onClicked: root.resetFxParams(fxCard.spec)
+                                }
+                            }
+
+                            // Auto-expanded per-effect 4-parameter tuning panel
+                            GridLayout {
+                                visible: fxCard.active
+                                Layout.fillWidth: true
+                                Layout.leftMargin: Kirigami.Units.gridUnit * 1.6
+                                Layout.topMargin: 2
+                                columns: 4
+                                columnSpacing: Kirigami.Units.smallSpacing
+                                rowSpacing: 2
+
+                                Repeater {
+                                    model: fxCard.spec.params
+                                    delegate: RowLayout {
+                                        Layout.columnSpan: 4
+                                        Layout.fillWidth: true
+                                        spacing: Kirigami.Units.smallSpacing
+
+                                        readonly property var pSpec: modelData
+                                        readonly property int pIdx: index
+                                        readonly property double curVal: root.getFxParam(fxCard.spec, pIdx)
+
+                                        QQC2.Label {
+                                            Layout.minimumWidth: Kirigami.Units.gridUnit * 7.5
+                                            text: pSpec.label
+                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            opacity: 0.9
+                                        }
+
+                                        Rectangle {
+                                            visible: !!pSpec.isHue
+                                            width: 14
+                                            height: 14
+                                            radius: 7
+                                            color: root.hueColor((pSpec.hueBase || 0.0) + curVal)
+                                            border.width: 1
+                                            border.color: Kirigami.Theme.disabledTextColor
+                                        }
+
+                                        QQC2.Slider {
+                                            Layout.fillWidth: true
+                                            from: pSpec.min
+                                            to: pSpec.max
+                                            stepSize: pSpec.step
+                                            value: curVal
+                                            onMoved: root.setFxParam(fxCard.spec, pIdx, value)
+                                        }
+
+                                        QQC2.Label {
+                                            Layout.minimumWidth: Kirigami.Units.gridUnit * 3.2
+                                            horizontalAlignment: Text.AlignRight
+                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            text: root.formatFxVal(pSpec, curVal)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Загальна сила (майстер):"
+            Layout.fillWidth: true
+            enabled: root.cfg_EffectsMask !== 0
+
+            QQC2.Slider {
+                Layout.fillWidth: true
+                from: 0.0; to: 1.0; stepSize: 0.05
+                value: root.cfg_EffectIntensity
+                onMoved: root.cfg_EffectIntensity = value
+            }
+
+            QQC2.Label {
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(root.cfg_EffectIntensity * 100) + "%"
+            }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Ефект-накладання з файлу (GIF / Відео / PNG)"
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Файл ефекту:"
+            Layout.fillWidth: true
+
+            QQC2.TextField {
+                Layout.fillWidth: true
+                text: root.cfg_OverlaySource
+                placeholderText: "Сніг, іскри, дощ, плівка… (GIF, WebP, MP4, WebM, PNG)"
+                onEditingFinished: root.cfg_OverlaySource = text
+            }
+            QQC2.Button { text: "Обрати…"; onClicked: overlayFileDialog.open() }
+            QQC2.Button { text: "✕"; enabled: root.cfg_OverlaySource.length > 0; onClicked: root.cfg_OverlaySource = "" }
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Режим накладання:"
+            enabled: root.cfg_OverlaySource.length > 0
+            model: root.blendModes
+            textRole: "label"
+            currentIndex: root.optionIndex(root.blendModes, root.cfg_OverlayBlend)
+            onActivated: root.cfg_OverlayBlend = root.blendModes[currentIndex].value
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Прозорість ефекту:"
+            Layout.fillWidth: true
+            enabled: root.cfg_OverlaySource.length > 0
+
+            QQC2.Slider {
+                Layout.fillWidth: true
+                from: 0.0; to: 1.0; stepSize: 0.05
+                value: root.cfg_OverlayOpacity
+                onMoved: root.cfg_OverlayOpacity = value
+            }
+            QQC2.Label {
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(root.cfg_OverlayOpacity * 100) + "%"
+            }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Власний GLSL-шейдер (для просунутих)"
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Шейдер (.frag / .qsb):"
+            Layout.fillWidth: true
+
+            QQC2.TextField {
+                Layout.fillWidth: true
+                text: root.cfg_CustomShader
+                placeholderText: "Порожньо = вбудований (~/.config/rwall/shaders/*.frag)"
+                onEditingFinished: root.cfg_CustomShader = text
+            }
+            QQC2.Button { text: "Обрати…"; onClicked: shaderFileDialog.open() }
+            QQC2.Button { text: "✕"; enabled: root.cfg_CustomShader.length > 0; onClicked: root.cfg_CustomShader = "" }
+        }
+    }
+
+    // =========================================================================
+    // TAB 2: АУДІО ТА MPRIS
+    // =========================================================================
+    Kirigami.FormLayout {
+        Layout.fillWidth: true
+        visible: tabBar.currentIndex === 2
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Загальне захоплення звуку (PipeWire)"
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Аудіо-реакція:"
+            text: "Слухати системний звук (16-смуговий FFT + Auto-Gain)"
+            checked: root.cfg_AudioReactive
+            onToggled: root.cfg_AudioReactive = checked
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Чутливість аудіо:"
+            Layout.fillWidth: true
+            enabled: root.cfg_AudioReactive
+
+            QQC2.Slider {
+                Layout.fillWidth: true
+                from: 0.2; to: 4.0; stepSize: 0.1
+                value: root.cfg_AudioSensitivity
+                onMoved: root.cfg_AudioSensitivity = value
+            }
+            QQC2.Label {
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                horizontalAlignment: Text.AlignRight
+                text: root.cfg_AudioSensitivity.toFixed(1) + "x"
+            }
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Ефекти на візуалізатор:"
+            text: "Накладати GPU-ефекти (глітч, 3D-стерео, bloom, CRT…) на еквалайзер і круг"
+            enabled: root.hasEffect(16384) || root.hasEffect(32768)
+            checked: root.cfg_VizApplyEffects
+            onToggled: root.cfg_VizApplyEffects = checked
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Нижній еквалайзер (12 стилів)"
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Увімкнути:"
+            text: "Показувати еквалайзер по нижній кромці екрана при музиці"
+            checked: root.hasEffect(16384)
+            onToggled: {
+                root.toggleEffect(16384)
+                if (root.hasEffect(16384)) root.cfg_AudioReactive = true
+            }
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Стиль еквалайзера:"
+            enabled: root.hasEffect(16384)
+            model: root.eqStyles
+            textRole: "label"
+            currentIndex: root.optionIndex(root.eqStyles, root.cfg_EqStyle)
+            onActivated: root.cfg_EqStyle = root.eqStyles[currentIndex].value
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Колір еквалайзера:"
+            enabled: root.hasEffect(16384)
+            model: root.vizColorModes
+            textRole: "label"
+            currentIndex: root.optionIndex(root.vizColorModes, root.cfg_EqColorMode)
+            onActivated: root.cfg_EqColorMode = root.vizColorModes[currentIndex].value
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Колір EQ (#HEX):"
+            visible: root.hasEffect(16384) && root.cfg_EqColorMode === "custom"
+            Layout.fillWidth: true
+
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_EqCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            QQC2.TextField { Layout.fillWidth: true; text: root.cfg_EqCustomColor; placeholderText: "#59D9FF"; onEditingFinished: root.cfg_EqCustomColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("eq", root.cfg_EqCustomColor) }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Висота:"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(16384)
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.3; to: 3.0; stepSize: 0.1; value: root.cfg_EqScale; onMoved: root.cfg_EqScale = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqScale * 100) + "%" }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Прозорість:"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(16384)
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.0; to: 1.0; stepSize: 0.05; value: root.cfg_EqOpacity; onMoved: root.cfg_EqOpacity = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqOpacity * 100) + "%" }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Відступ знизу:"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(16384)
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0; to: 120; stepSize: 2; value: root.cfg_EqOffsetY; onMoved: root.cfg_EqOffsetY = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqOffsetY) + " px" }
+            QQC2.Button { text: "Над панеллю"; onClicked: root.cfg_EqOffsetY = 46 }
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Дзеркало:"
+            text: "Симетрично від центру (баси в центрі, баланс по краях)"
+            enabled: root.hasEffect(16384)
+            checked: root.cfg_EqMirror
+            onToggled: root.cfg_EqMirror = checked
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Щільність смуг:"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(16384)
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.5; to: 2.0; stepSize: 0.1; value: root.cfg_EqDensity; onMoved: root.cfg_EqDensity = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqDensity * 100) + "%" }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Товщина стовпчиків:"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(16384)
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.4; to: 1.8; stepSize: 0.05; value: root.cfg_EqBarWidth; onMoved: root.cfg_EqBarWidth = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqBarWidth * 100) + "%" }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Світіння (Glow):"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(16384)
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.0; to: 2.2; stepSize: 0.1; value: root.cfg_EqGlow; onMoved: root.cfg_EqGlow = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqGlow * 100) + "%" }
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Падаючі піки:"
+            text: "Показувати верхні індикатори піків (Peak Hold)"
+            enabled: root.hasEffect(16384)
+            checked: root.cfg_EqShowPeaks
+            onToggled: root.cfg_EqShowPeaks = checked
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Аудіо-круг (12 стилів)"
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Увімкнути:"
+            text: "Показувати пульсуючий аудіо-круг при музиці"
+            checked: root.hasEffect(32768)
+            onToggled: {
+                root.toggleEffect(32768)
+                if (root.hasEffect(32768)) root.cfg_AudioReactive = true
+            }
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Стиль круга:"
+            enabled: root.hasEffect(32768)
+            model: root.circleStyles
+            textRole: "label"
+            currentIndex: root.optionIndex(root.circleStyles, root.cfg_CircleStyle)
+            onActivated: root.cfg_CircleStyle = root.circleStyles[currentIndex].value
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Колір круга:"
+            enabled: root.hasEffect(32768)
+            model: root.vizColorModes
+            textRole: "label"
+            currentIndex: root.optionIndex(root.vizColorModes, root.cfg_VizColorMode)
+            onActivated: root.cfg_VizColorMode = root.vizColorModes[currentIndex].value
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Колір круга (#HEX):"
+            visible: root.hasEffect(32768) && root.cfg_VizColorMode === "custom"
+            Layout.fillWidth: true
+
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_VizCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            QQC2.TextField { Layout.fillWidth: true; text: root.cfg_VizCustomColor; placeholderText: "#59D9FF"; onEditingFinished: root.cfg_VizCustomColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("circle", root.cfg_VizCustomColor) }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Розмір:"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(32768)
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.45; to: 1.80; stepSize: 0.05; value: root.cfg_CircleScale; onMoved: root.cfg_CircleScale = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleScale * 100) + "%" }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Прозорість:"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(32768)
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.0; to: 1.0; stepSize: 0.05; value: root.cfg_CircleOpacity; onMoved: root.cfg_CircleOpacity = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleOpacity * 100) + "%" }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Позиція (X / Y):"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(32768)
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.10; to: 0.90; stepSize: 0.02; value: root.cfg_CircleX; onMoved: root.cfg_CircleX = value }
+            QQC2.Slider { Layout.fillWidth: true; from: 0.10; to: 0.90; stepSize: 0.02; value: root.cfg_CircleY; onMoved: root.cfg_CircleY = value }
+            QQC2.Button { text: "Центр"; onClicked: { root.cfg_CircleX = 0.5; root.cfg_CircleY = 0.5 } }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Сила деформації / хвиль:"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(32768)
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.2; to: 2.5; stepSize: 0.05; value: root.cfg_CircleAmp; onMoved: root.cfg_CircleAmp = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleAmp * 100) + "%" }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Швидкість обертання:"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(32768)
+
+            QQC2.Slider { Layout.fillWidth: true; from: -2.0; to: 2.0; stepSize: 0.05; value: root.cfg_CircleRotSpeed; onMoved: root.cfg_CircleRotSpeed = value }
+            QQC2.Label {
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                horizontalAlignment: Text.AlignRight
+                text: (root.cfg_CircleRotSpeed >= 0 ? "+" : "") + root.cfg_CircleRotSpeed.toFixed(2) + "x"
+            }
+            QQC2.Button { text: "0"; onClicked: root.cfg_CircleRotSpeed = 0.0 }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Товщина ліній / променів:"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(32768)
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.4; to: 2.2; stepSize: 0.05; value: root.cfg_CircleThickness; onMoved: root.cfg_CircleThickness = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleThickness * 100) + "%" }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Світіння (Glow):"
+            Layout.fillWidth: true
+            enabled: root.hasEffect(32768)
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.0; to: 2.2; stepSize: 0.1; value: root.cfg_CircleGlow; onMoved: root.cfg_CircleGlow = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleGlow * 100) + "%" }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Медіаплеєр (MPRIS)"
+        }
+
+        QQC2.CheckBox { Kirigami.FormData.label: "Обкладинка:"; text: "Показувати обкладинку треку всередині аудіо-круга"; checked: root.cfg_ShowMprisArt; onToggled: root.cfg_ShowMprisArt = checked }
+        QQC2.CheckBox { Kirigami.FormData.label: "Назва треку:"; text: "Показувати назву та виконавця під аудіо-кругом"; checked: root.cfg_ShowMprisTrack; onToggled: root.cfg_ShowMprisTrack = checked }
+        QQC2.CheckBox { Kirigami.FormData.label: "Ефект вінілу:"; text: "Плавне обертання обкладинки треку як платівки"; enabled: root.cfg_ShowMprisArt; checked: root.cfg_MprisVinylSpin; onToggled: root.cfg_MprisVinylSpin = checked }
+        QQC2.CheckBox { Kirigami.FormData.label: "Колір з обкладинки:"; text: "У режимі «Авто» брати акцент із обкладинки треку, коли грає музика"; checked: root.cfg_MprisArtColor; onToggled: root.cfg_MprisArtColor = checked }
+    }
+
+    // =========================================================================
+    // TAB 3: ВІДЖЕТИ (Годинник, Системний монітор, Жива погода Open-Meteo)
+    // =========================================================================
+    Kirigami.FormLayout {
+        Layout.fillWidth: true
+        visible: tabBar.currentIndex === 3
+
+        // ─── Годинник ─────────────────────────────────────────────────────────
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Годинник поверх шпалер (позаду іконок)"
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Годинник:"
+            text: "Показувати годинник поверх шпалери"
+            checked: root.cfg_ClockEnabled
+            onToggled: root.cfg_ClockEnabled = checked
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Стиль:"
+            enabled: root.cfg_ClockEnabled
+            model: root.clockStyles; textRole: "label"
+            currentIndex: root.optionIndex(root.clockStyles, root.cfg_ClockStyle)
+            onActivated: root.cfg_ClockStyle = root.clockStyles[currentIndex].value
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Ефект годинника:"
+            enabled: root.cfg_ClockEnabled
+            model: root.clockEffects; textRole: "label"
+            currentIndex: root.optionIndex(root.clockEffects, root.cfg_ClockEffect)
+            onActivated: root.cfg_ClockEffect = root.clockEffects[currentIndex].value
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Шрифт:"
+            Layout.fillWidth: true
+            enabled: root.cfg_ClockEnabled
+
+            QQC2.ComboBox {
+                Layout.fillWidth: true
+                model: root.quickClockFonts
+                textRole: "label"
+                currentIndex: root.optionIndex(root.quickClockFonts, root.cfg_ClockFont)
+                onActivated: root.cfg_ClockFont = root.quickClockFonts[currentIndex].value
+            }
+
+            QQC2.Button {
+                text: "Всі шрифти…"
+                onClicked: {
+                    clockFontDialog.selectedFont = Qt.font({ family: root.cfg_ClockFont || "sans-serif", pointSize: 16 })
+                    clockFontDialog.open()
+                }
+            }
+
+            QQC2.Label {
+                text: "12:45"
+                font.family: root.cfg_ClockFont
+                font.pixelSize: 16
+                font.bold: root.cfg_ClockFontWeight === "bold" || root.cfg_ClockFontWeight === "demibold"
+                opacity: 0.9
+            }
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Товщина шрифту:"
+            enabled: root.cfg_ClockEnabled
+            model: root.clockFontWeights; textRole: "label"
+            currentIndex: root.optionIndex(root.clockFontWeights, root.cfg_ClockFontWeight)
+            onActivated: root.cfg_ClockFontWeight = root.clockFontWeights[currentIndex].value
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Позиція:"
+            enabled: root.cfg_ClockEnabled
+            model: root.widgetPositions; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetPositions, root.cfg_ClockPosition)
+            onActivated: root.cfg_ClockPosition = root.widgetPositions[currentIndex].value
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Масштаб годинника:"
+            Layout.fillWidth: true
+            enabled: root.cfg_ClockEnabled
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.5; to: 2.0; stepSize: 0.05; value: root.cfg_ClockScale; onMoved: root.cfg_ClockScale = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_ClockScale * 100) + "%" }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Прозорість годинника:"
+            Layout.fillWidth: true
+            enabled: root.cfg_ClockEnabled
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_ClockOpacity; onMoved: root.cfg_ClockOpacity = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_ClockOpacity * 100) + "%" }
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Колір годинника:"
+            enabled: root.cfg_ClockEnabled
+            model: root.widgetColorModes; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetColorModes, root.cfg_ClockColorMode)
+            onActivated: root.cfg_ClockColorMode = root.widgetColorModes[currentIndex].value
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Колір (#HEX):"
+            visible: root.cfg_ClockEnabled && root.cfg_ClockColorMode === "custom"
+            Layout.fillWidth: true
+
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_ClockCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            QQC2.TextField { Layout.fillWidth: true; text: root.cfg_ClockCustomColor; onEditingFinished: root.cfg_ClockCustomColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("clock", root.cfg_ClockCustomColor) }
+        }
+
+        Flow {
+            Kirigami.FormData.label: "Формат:"
+            Layout.fillWidth: true
+            enabled: root.cfg_ClockEnabled
+            spacing: Kirigami.Units.largeSpacing
+
+            QQC2.CheckBox { text: "24-год";  checked: root.cfg_Clock24Hour;      onToggled: root.cfg_Clock24Hour = checked }
+            QQC2.CheckBox { text: "Секунди"; checked: root.cfg_ClockShowSeconds; onToggled: root.cfg_ClockShowSeconds = checked }
+            QQC2.CheckBox { text: "Дата";    checked: root.cfg_ClockShowDate;    onToggled: root.cfg_ClockShowDate = checked }
+        }
+
+        // ─── Системний монітор ────────────────────────────────────────────────
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Системний монітор (CPU / RAM / GPU / Температура)"
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Системний монітор:"
+            text: "Показувати завантаження CPU, RAM, GPU, VRAM та температури"
+            checked: root.cfg_SysMonEnabled
+            onToggled: root.cfg_SysMonEnabled = checked
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Стиль:"
+            enabled: root.cfg_SysMonEnabled
+            model: root.widgetStyles; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetStyles, root.cfg_SysMonStyle)
+            onActivated: root.cfg_SysMonStyle = root.widgetStyles[currentIndex].value
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Позиція:"
+            enabled: root.cfg_SysMonEnabled
+            model: root.widgetPositions; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetPositions, root.cfg_SysMonPosition)
+            onActivated: root.cfg_SysMonPosition = root.widgetPositions[currentIndex].value
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Масштаб монітора:"
+            Layout.fillWidth: true
+            enabled: root.cfg_SysMonEnabled
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.6; to: 1.8; stepSize: 0.05; value: root.cfg_SysMonScale; onMoved: root.cfg_SysMonScale = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_SysMonScale * 100) + "%" }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Прозорість монітора:"
+            Layout.fillWidth: true
+            enabled: root.cfg_SysMonEnabled
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_SysMonOpacity; onMoved: root.cfg_SysMonOpacity = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_SysMonOpacity * 100) + "%" }
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Колір:"
+            enabled: root.cfg_SysMonEnabled
+            model: root.widgetColorModes; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetColorModes, root.cfg_SysMonColorMode)
+            onActivated: root.cfg_SysMonColorMode = root.widgetColorModes[currentIndex].value
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Колір (#HEX):"
+            visible: root.cfg_SysMonEnabled && root.cfg_SysMonColorMode === "custom"
+            Layout.fillWidth: true
+
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_SysMonCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            QQC2.TextField { Layout.fillWidth: true; text: root.cfg_SysMonCustomColor; onEditingFinished: root.cfg_SysMonCustomColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("sysmon", root.cfg_SysMonCustomColor) }
+        }
+
+        Flow {
+            Kirigami.FormData.label: "Метрики:"
+            Layout.fillWidth: true
+            enabled: root.cfg_SysMonEnabled
+            spacing: Kirigami.Units.largeSpacing
+
+            QQC2.CheckBox { text: "GPU та VRAM"; checked: root.cfg_SysMonShowGpu;  onToggled: root.cfg_SysMonShowGpu = checked }
+            QQC2.CheckBox { text: "Температура °C"; checked: root.cfg_SysMonShowTemp; onToggled: root.cfg_SysMonShowTemp = checked }
+        }
+
+        // ─── Жива погода (Open-Meteo) ─────────────────────────────────────────
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Жива погода (Open-Meteo, без API-ключів)"
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Віджет погоди:"
+            text: "Показувати поточну температуру, вітер і вологість на шпалері"
+            checked: root.cfg_WeatherEnabled
+            onToggled: root.cfg_WeatherEnabled = checked
+        }
+
+        QQC2.TextField {
+            Kirigami.FormData.label: "Місто (або lat, lon):"
+            Layout.fillWidth: true
+            enabled: root.cfg_WeatherEnabled || root.cfg_WeatherEffectMode === "auto" || root.cfg_WeatherAutoRain || root.cfg_WeatherNightDim
+            text: root.cfg_WeatherCity
+            placeholderText: "Kyiv, Lviv, Odesa або 50.45, 30.52"
+            onTextEdited: root.cfg_WeatherCity = text
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Стиль віджета:"
+            enabled: root.cfg_WeatherEnabled
+            model: root.weatherWidgetStyles; textRole: "label"
+            currentIndex: root.optionIndex(root.weatherWidgetStyles, root.cfg_WeatherStyle)
+            onActivated: root.cfg_WeatherStyle = root.weatherWidgetStyles[currentIndex].value
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Позиція віджета:"
+            enabled: root.cfg_WeatherEnabled
+            model: root.widgetPositions; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetPositions, root.cfg_WeatherPosition)
+            onActivated: root.cfg_WeatherPosition = root.widgetPositions[currentIndex].value
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Масштаб віджета:"
+            Layout.fillWidth: true
+            enabled: root.cfg_WeatherEnabled
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.6; to: 1.8; stepSize: 0.05; value: root.cfg_WeatherScale; onMoved: root.cfg_WeatherScale = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_WeatherScale * 100) + "%" }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Прозорість віджета:"
+            Layout.fillWidth: true
+            enabled: root.cfg_WeatherEnabled
+
+            QQC2.Slider { Layout.fillWidth: true; from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_WeatherOpacity; onMoved: root.cfg_WeatherOpacity = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_WeatherOpacity * 100) + "%" }
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Колір віджета:"
+            enabled: root.cfg_WeatherEnabled
+            model: root.widgetColorModes; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetColorModes, root.cfg_WeatherColorMode)
+            onActivated: root.cfg_WeatherColorMode = root.widgetColorModes[currentIndex].value
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Колір (#HEX):"
+            visible: root.cfg_WeatherEnabled && root.cfg_WeatherColorMode === "custom"
+            Layout.fillWidth: true
+
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_WeatherCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            QQC2.TextField { Layout.fillWidth: true; text: root.cfg_WeatherCustomColor; onEditingFinished: root.cfg_WeatherCustomColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("weather", root.cfg_WeatherCustomColor) }
+        }
+
+        QQC2.ComboBox {
+            Kirigami.FormData.label: "Погодні GPU-ефекти:"
+            model: root.weatherEffectModes
+            textRole: "label"
+            currentIndex: root.optionIndex(root.weatherEffectModes, root.cfg_WeatherEffectMode)
+            onActivated: root.cfg_WeatherEffectMode = root.weatherEffectModes[currentIndex].value
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Інтенсивність / густота:"
+            Layout.fillWidth: true
+            enabled: root.cfg_WeatherEffectMode !== "off"
+
+            QQC2.Slider {
+                Layout.fillWidth: true
+                from: 0.05
+                to: 1.00
+                stepSize: 0.05
+                value: root.cfg_WeatherEffectIntensity
+                onMoved: root.cfg_WeatherEffectIntensity = value
+            }
+
+            QQC2.Label {
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(root.cfg_WeatherEffectIntensity * 100) + "%"
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Прозорість ефекту:"
+            Layout.fillWidth: true
+            enabled: root.cfg_WeatherEffectMode !== "off"
+
+            QQC2.Slider {
+                Layout.fillWidth: true
+                from: 0.05
+                to: 1.00
+                stepSize: 0.05
+                value: root.cfg_WeatherEffectOpacity
+                onMoved: root.cfg_WeatherEffectOpacity = value
+            }
+
+            QQC2.Label {
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(root.cfg_WeatherEffectOpacity * 100) + "%"
+            }
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Краплі на склі:"
+            text: "Додавати ефект крапель дощу на склі під час дощу або грози"
+            checked: root.cfg_WeatherAutoRain
+            onToggled: root.cfg_WeatherAutoRain = checked
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Нічне приглушення:"
+            text: "М'яко приглушувати яскравість шпалери вночі (за даними Open-Meteo)"
+            checked: root.cfg_WeatherNightDim
+            onToggled: root.cfg_WeatherNightDim = checked
+        }
+    }
+
+    // =========================================================================
+    // TAB 4: ПРОФІЛІ ТА ТЕМИ (Профілі в UI, День/Ніч, .rwall Експорт / Імпорт)
+    // =========================================================================
+    Kirigami.FormLayout {
+        Layout.fillWidth: true
+        visible: tabBar.currentIndex === 4
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Збережені профілі (шпалера + ефекти + аудіо + віджети)"
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Новий профіль:"
+            Layout.fillWidth: true
+
+            QQC2.TextField {
+                id: newProfileName
+                Layout.fillWidth: true
+                placeholderText: "Наприклад: Робота, Музика, Ніч, Кіберпанк…"
+            }
+
+            QQC2.Button {
+                text: "Зберегти поточний"
+                enabled: newProfileName.text.trim().length > 0
+                onClicked: {
+                    const nm = newProfileName.text.trim()
+                    const ok = rwallTools.saveProfileJson(nm, JSON.stringify(root.buildProfileObject()))
+                    if (ok) {
+                        newProfileName.text = ""
+                        root.reloadProfiles()
+                        root.profileStatusMsg = "Профіль «" + nm + "» збережено"
+                    } else {
+                        root.profileStatusMsg = "Не вдалося зберегти профіль"
+                    }
+                }
+            }
+        }
+
+        QQC2.Frame {
+            Kirigami.FormData.label: "Список профілів:"
+            Layout.fillWidth: true
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 8
+            padding: 2
+
+            QQC2.ScrollView {
+                anchors.fill: parent
+                clip: true
+
+                ListView {
+                    id: profilesList
+                    width: parent.width
+                    model: root.profileNames
+                    delegate: QQC2.ItemDelegate {
+                        width: profilesList.width
+                        contentItem: RowLayout {
+                            spacing: Kirigami.Units.smallSpacing
+
+                            QQC2.Label {
+                                Layout.fillWidth: true
+                                text: modelData
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+
+                            QQC2.Button {
+                                text: "Застосувати"
+                                onClicked: {
+                                    const p = root.profilesMap[modelData]
+                                    root.applyProfileObjectToCfg(p, null)
+                                    rwallTools.loadProfile(modelData, "")
+                                    root.profileStatusMsg = "Застосовано профіль «" + modelData + "» (натисніть Застосувати внизу)"
+                                }
+                            }
+
+                            QQC2.Button {
+                                text: "Оновити"
+                                onClicked: {
+                                    if (rwallTools.saveProfileJson(modelData, JSON.stringify(root.buildProfileObject()))) {
+                                        root.reloadProfiles()
+                                        root.profileStatusMsg = "Профіль «" + modelData + "» оновлено"
+                                    }
+                                }
+                            }
+
+                            QQC2.Button {
+                                text: "✕"
+                                onClicked: {
+                                    if (rwallTools.deleteProfile(modelData)) {
+                                        root.reloadProfiles()
+                                        root.profileStatusMsg = "Профіль «" + modelData + "» видалено"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            QQC2.Label {
+                anchors.centerIn: parent
+                visible: root.profileNames.length === 0
+                text: "Ще немає збережених профілів — створіть перший вище"
+                opacity: 0.65
+            }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Автоматичний розклад «День / Ніч»"
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "Розклад:"
+            text: "Автоматично перемикати профілі залежно від часу доби"
+            checked: root.dnEnabled
+            onToggled: {
+                root.dnEnabled = checked
+                root.saveDayNightSchedule()
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Ранок (з год):"
+            Layout.fillWidth: true
+            enabled: root.dnEnabled
+
+            QQC2.SpinBox { from: 0; to: 23; value: root.dnMorningHour; onValueModified: root.dnMorningHour = value }
+            QQC2.ComboBox {
+                Layout.fillWidth: true
+                model: root.profileSlotOptions()
+                currentIndex: root.profileSlotIndex(root.dnMorning)
+                onActivated: root.dnMorning = currentIndex === 0 ? "" : root.profileNames[currentIndex - 1]
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "День (з год):"
+            Layout.fillWidth: true
+            enabled: root.dnEnabled
+
+            QQC2.SpinBox { from: 0; to: 23; value: root.dnDayHour; onValueModified: root.dnDayHour = value }
+            QQC2.ComboBox {
+                Layout.fillWidth: true
+                model: root.profileSlotOptions()
+                currentIndex: root.profileSlotIndex(root.dnDay)
+                onActivated: root.dnDay = currentIndex === 0 ? "" : root.profileNames[currentIndex - 1]
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Вечір (з год):"
+            Layout.fillWidth: true
+            enabled: root.dnEnabled
+
+            QQC2.SpinBox { from: 0; to: 23; value: root.dnEveningHour; onValueModified: root.dnEveningHour = value }
+            QQC2.ComboBox {
+                Layout.fillWidth: true
+                model: root.profileSlotOptions()
+                currentIndex: root.profileSlotIndex(root.dnEvening)
+                onActivated: root.dnEvening = currentIndex === 0 ? "" : root.profileNames[currentIndex - 1]
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Ніч (з год):"
+            Layout.fillWidth: true
+            enabled: root.dnEnabled
+
+            QQC2.SpinBox { from: 0; to: 23; value: root.dnNightHour; onValueModified: root.dnNightHour = value }
+            QQC2.ComboBox {
+                Layout.fillWidth: true
+                model: root.profileSlotOptions()
+                currentIndex: root.profileSlotIndex(root.dnNight)
+                onActivated: root.dnNight = currentIndex === 0 ? "" : root.profileNames[currentIndex - 1]
+            }
+        }
+
+        QQC2.Button {
+            Kirigami.FormData.label: ""
+            text: "Зберегти розклад «День / Ніч»"
+            onClicked: root.saveDayNightSchedule()
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Переносимі пакети тем (.rwall)"
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Пакет .rwall:"
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC2.Button {
+                text: "Експортувати тему (.rwall)…"
+                onClicked: packExportDialog.open()
+            }
+
+            QQC2.Button {
+                text: "Імпортувати тему (.rwall)…"
+                onClicked: packImportDialog.open()
+            }
+        }
+
+        QQC2.Label {
+            visible: root.profileStatusMsg.length > 0
+            text: root.profileStatusMsg
+            font.bold: true
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+        }
+    }
+
+    // =========================================================================
+    // TAB 5: ЕНЕРГІЯ ТА CLI (VA-API, Автопауза, Довідка команд)
+    // =========================================================================
+    Kirigami.FormLayout {
+        Layout.fillWidth: true
+        visible: tabBar.currentIndex === 5
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Продуктивність відео (VA-API)"
+        }
+
+        QQC2.CheckBox {
+            Kirigami.FormData.label: "VA-API декодування:"
+            text: "Апаратне GPU-декодування відео (рекомендовано для 4K 60fps; авто-fallback на CPU)"
+            checked: root.cfg_HwAccel
+            onToggled: {
+                root.cfg_HwAccel = checked
+                rwallTools.setHwAccel(checked)
+            }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Ігровий режим та енергозбереження (0% CPU / GPU)"
+        }
+
+        QQC2.CheckBox { Kirigami.FormData.label: "GameMode:";         text: "Автопауза при запуску ігор (Feral gamemoded / gamemoderun)"; checked: root.cfg_GameModeAutoPause; onToggled: root.cfg_GameModeAutoPause = checked }
+        QQC2.CheckBox { Kirigami.FormData.label: "Повний екран:";     text: "Автопауза, коли відкрите повноекранне вікно"; checked: root.cfg_PauseOnFullscreen; onToggled: root.cfg_PauseOnFullscreen = checked }
+        QQC2.CheckBox { Kirigami.FormData.label: "Розгорнуті вікна:"; text: "Автопауза, коли будь-яке вікно розгорнуте на весь екран"; checked: root.cfg_PauseOnMaximized; onToggled: root.cfg_PauseOnMaximized = checked }
+        QQC2.CheckBox { Kirigami.FormData.label: "Блокування:";       text: "Автопауза робочого столу, коли екран заблоковано"; checked: root.cfg_PauseOnLockScreen; onToggled: root.cfg_PauseOnLockScreen = checked }
+        QQC2.CheckBox { Kirigami.FormData.label: "Батарея (UPower):"; text: "Автопауза при роботі ноутбука від акумулятора"; checked: root.cfg_PauseOnBattery; onToggled: root.cfg_PauseOnBattery = checked }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Керування з терміналу (rwall CLI)"
+        }
+
+        QQC2.Label { Kirigami.FormData.label: "Шпалера:";     text: "rwall img <file> -t wave -d 0.8"; opacity: 0.8; font.family: "monospace"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+        QQC2.Label { Kirigami.FormData.label: "Візуалізатор:"; text: "rwall viz --color auto --eq-color \"#FF00AA\" --eq-style led"; opacity: 0.8; font.family: "monospace"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+        QQC2.Label { Kirigami.FormData.label: "Профілі:";     text: "rwall profile save chill | rwall day-night on"; opacity: 0.8; font.family: "monospace"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+        QQC2.Label { Kirigami.FormData.label: "Теми .rwall:"; text: "rwall pack export mytheme.rwall | rwall pack import mytheme.rwall"; opacity: 0.8; font.family: "monospace"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+    }
+
+    // ─── Dialogs ───────────────────────────────────────────────────────────────
+    FileDialog {
+        id: fileDialog
+        title: "Оберіть зображення, анімацію або відео для RWall"
+        nameFilters: [
+            "All supported (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.qoi *.mp4 *.webm *.mkv *.mov *.m4v *.avi)",
+            "Videos (*.mp4 *.webm *.mkv *.mov *.m4v *.avi)",
+            "Images & GIFs (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.qoi)",
+            "All files (*)"
+        ]
+        onAccepted: root.cfg_Image = root.urlToLocalPath(selectedFile)
+    }
+
+    FolderDialog {
+        id: galleryFolderDialog
+        title: "Оберіть папку для галереї шпалер RWall"
+        onAccepted: root.cfg_GalleryDir = root.urlToLocalPath(selectedFolder)
+    }
+
+    FolderDialog {
+        id: folderDialog
+        title: "Оберіть папку для плейлиста RWall"
+        onAccepted: root.cfg_PlaylistDir = root.urlToLocalPath(selectedFolder)
+    }
+
+    FileDialog {
+        id: overlayFileDialog
+        title: "Оберіть GIF, відео або прозорий PNG як ефект-накладання"
+        nameFilters: [
+            "Overlay media (*.gif *.webp *.mp4 *.webm *.mkv *.mov *.png *.apng)",
+            "Videos (*.mp4 *.webm *.mkv *.mov)",
+            "Animated & PNG (*.gif *.webp *.png)",
+            "All files (*)"
+        ]
+        onAccepted: root.cfg_OverlaySource = root.urlToLocalPath(selectedFile)
+    }
+
+    FileDialog {
+        id: shaderFileDialog
+        title: "Оберіть власний GLSL-шейдер (.frag або .qsb)"
+        nameFilters: ["RWall Shaders (*.frag *.qsb)", "All files (*)"]
+        onAccepted: root.cfg_CustomShader = root.urlToLocalPath(selectedFile)
+    }
+
+    FileDialog {
+        id: packExportDialog
+        title: "Експортувати тему RWall (.rwall)"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "rwall"
+        nameFilters: ["RWall Theme Pack (*.rwall)"]
+        onAccepted: {
+            const dest = root.urlToLocalPath(selectedFile)
+            const res = JSON.parse(rwallTools.exportPack(
+                dest,
+                newProfileName.text.trim(),
+                JSON.stringify(root.buildProfileObject()),
+                root.cfg_CustomShader,
+                JSON.stringify(root.buildUiConfigObject())
+            ))
+            root.profileStatusMsg = res.ok
+                ? ("Експортовано тему: " + res.path)
+                : ("Помилка експорту: " + (res.error || "невідома"))
+        }
+    }
+
+    FileDialog {
+        id: packImportDialog
+        title: "Імпортувати тему RWall (.rwall)"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["RWall Theme Pack (*.rwall)", "All files (*)"]
+        onAccepted: {
+            const src = root.urlToLocalPath(selectedFile)
+            const res = JSON.parse(rwallTools.importPack(src, true))
+            if (res.ok) {
+                root.applyProfileObjectToCfg(res.profile, res.ui_config)
+                root.reloadProfiles()
+                root.profileStatusMsg = "Імпортовано тему «" + res.name + "» та збережено як профіль!"
+            } else {
+                root.profileStatusMsg = "Помилка імпорту: " + (res.error || "невідома")
+            }
+        }
+    }
+
+    ColorDialog {
+        id: colorDialog
+        property string targetKey: ""
+        title: "Оберіть колір"
+        onAccepted: {
+            const hex = selectedColor.toString().toUpperCase()
+            if (targetKey === "eq") root.cfg_EqCustomColor = hex
+            else if (targetKey === "circle") root.cfg_VizCustomColor = hex
+            else if (targetKey === "clock") root.cfg_ClockCustomColor = hex
+            else if (targetKey === "sysmon") root.cfg_SysMonCustomColor = hex
+            else if (targetKey === "weather") root.cfg_WeatherCustomColor = hex
+        }
+    }
+
+    FontDialog {
+        id: clockFontDialog
+        title: "Оберіть шрифт для годинника RWall"
+        onAccepted: {
+            root.cfg_ClockFont = selectedFont.family
+        }
+    }
+}

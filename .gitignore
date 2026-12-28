@@ -1,0 +1,15 @@
+/target/
+/qt-plugin/build/
+/pkg/
+/src/
+*.pkg.tar.zst
+*.pkg.tar.xz
+*.log
+*.rwall
+*.swp
+*~
+.DS_Store
+compile_commands.json
+CMakeUserPresets.json
+.vscode/
+.idea/
