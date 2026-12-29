@@ -185,7 +185,8 @@ ColumnLayout {
         { value: "cyber",     label: "Кіберпанк HUD (рамка + скан-лінія)" },
         { value: "glitch",    label: "Глітч-годинник (RGB-розшарування)" },
         { value: "retro_led", label: "Ретро LED-дисплей (7-сегментна панель)" },
-        { value: "aurora",    label: "Аврора (градієнтне сяйво)" }
+        { value: "aurora",    label: "Аврора (градієнтне сяйво)" },
+        { value: "flip",      label: "Перекидний ретро-годинник (Flip Clock)" }
     ]
     readonly property var clockEffects: [
         { value: "none",     label: "Без додаткового ефекту" },

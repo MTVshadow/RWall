@@ -5,7 +5,7 @@ Item {
     id: clockRoot
 
     property bool active: false
-    property string clockStyle: "minimal"    // minimal | glass | neon | analog | cyber | glitch | retro_led | aurora
+    property string clockStyle: "minimal"    // minimal | glass | neon | analog | cyber | glitch | retro_led | aurora | flip
     property string clockEffect: "none"      // none | glow | glitch | pulse | shadow3d
     property string clockPosition: "top-right"
     property double clockScale: 1.0
@@ -31,6 +31,7 @@ Item {
     readonly property bool isGlitchStyle: clockStyle === "glitch"
     readonly property bool isRetroLed: clockStyle === "retro_led"
     readonly property bool isAurora: clockStyle === "aurora"
+    readonly property bool isFlip: clockStyle === "flip"
 
     readonly property bool useGpuGlow: isNeon || isRetroLed || isCyber || isAurora || clockEffect === "glow"
     readonly property bool useGlitchFx: isGlitchStyle || clockEffect === "glitch"
@@ -58,6 +59,7 @@ Item {
         if (fontWeight === "normal") return Font.Normal
         if (fontWeight === "demibold") return Font.DemiBold
         if (fontWeight === "bold") return Font.Bold
+        if (isFlip) return Font.Bold
         return clockStyle === "minimal" ? Font.Light : Font.DemiBold
     }
 
@@ -123,9 +125,32 @@ Item {
         return Qt.formatDate(d, "dddd, d MMMM")
     }
 
+    function flipHours(d) {
+        let h = d.getHours()
+        if (!use24Hour) {
+            h = h % 12
+            if (h === 0) h = 12
+            return String(h).padStart(2, "0")
+        }
+        return String(h).padStart(2, "0")
+    }
+
+    function flipMinutes(d) {
+        return String(d.getMinutes()).padStart(2, "0")
+    }
+
+    function flipSeconds(d) {
+        return String(d.getSeconds()).padStart(2, "0")
+    }
+
+    function flipAmPm(d) {
+        if (use24Hour) return ""
+        return d.getHours() >= 12 ? "PM" : "AM"
+    }
+
     Timer {
         id: clockTimer
-        interval: (clockRoot.showSeconds || clockRoot.isAnalog) ? 1000 : 15000
+        interval: (clockRoot.showSeconds || clockRoot.isAnalog || clockRoot.isFlip) ? 1000 : 15000
         running: clockRoot.visible && !clockRoot.paused
         repeat: true
         triggeredOnStart: true
@@ -202,10 +227,14 @@ Item {
                 readonly property bool hasCardPadding: clockRoot.isGlass || clockRoot.isCyber || clockRoot.isRetroLed || clockRoot.isAurora
                 width: clockRoot.isAnalog
                     ? Math.round(230 * clockRoot.unitScale)
-                    : Math.round(contentCol.implicitWidth + (hasCardPadding ? 56 * clockRoot.unitScale : 16 * clockRoot.unitScale))
+                    : (clockRoot.isFlip
+                        ? Math.round(flipCol.implicitWidth + 16 * clockRoot.unitScale)
+                        : Math.round(contentCol.implicitWidth + (hasCardPadding ? 56 * clockRoot.unitScale : 16 * clockRoot.unitScale)))
                 height: clockRoot.isAnalog
                     ? Math.round((clockRoot.showDate ? 268 : 228) * clockRoot.unitScale)
-                    : Math.round(contentCol.implicitHeight + (hasCardPadding ? 36 * clockRoot.unitScale : 12 * clockRoot.unitScale))
+                    : (clockRoot.isFlip
+                        ? Math.round(flipCol.implicitHeight + 14 * clockRoot.unitScale)
+                        : Math.round(contentCol.implicitHeight + (hasCardPadding ? 36 * clockRoot.unitScale : 12 * clockRoot.unitScale)))
                 radius: {
                     if (clockRoot.isCyber) return Math.round(4 * clockRoot.unitScale)
                     if (clockRoot.isRetroLed) return Math.round(12 * clockRoot.unitScale)
@@ -276,7 +305,7 @@ Item {
                 // Digital styles (minimal, glass, neon, cyber, glitch, retro_led, aurora)
                 Column {
                     id: contentCol
-                    visible: !clockRoot.isAnalog
+                    visible: !clockRoot.isAnalog && !clockRoot.isFlip
                     anchors.centerIn: parent
                     spacing: Math.round(4 * clockRoot.unitScale)
 
@@ -370,6 +399,415 @@ Item {
                             font.weight: Font.Normal
                             font.capitalization: Font.Capitalize
                             font.letterSpacing: clockRoot.isCyber ? 2 : 0.5
+                            renderType: Text.NativeRendering
+                        }
+                    }
+                }
+
+                // Classic Mechanical Split-Flap Flip Clock (real 3D X-axis flap fold down!)
+                component FlipCard: Item {
+                    id: cardRoot
+                    property string value: "00"
+                    property string amPmTag: ""
+                    property double cardScale: 1.0
+
+                    readonly property int cardW: Math.max(52, Math.round(136 * clockRoot.unitScale * cardScale))
+                    readonly property int cardH: Math.max(56, Math.round(146 * clockRoot.unitScale * cardScale))
+                    readonly property int halfH: Math.round(cardH * 0.5)
+                    readonly property int cardRad: Math.max(6, Math.round(14 * clockRoot.unitScale * cardScale))
+                    readonly property int digitPx: Math.max(24, Math.round(88 * clockRoot.unitScale * cardScale))
+                    readonly property int splitGap: Math.max(2, Math.round(2.5 * clockRoot.unitScale))
+
+                    width: cardW
+                    height: cardH
+
+                    property string shownOld: value
+                    property string shownNew: value
+                    property double topAngle: 0.0
+                    property double bottomAngle: 0.0
+                    property bool flipping: false
+
+                    onValueChanged: {
+                        if (!clockRoot.visible || clockRoot.paused || value === shownNew) {
+                            shownOld = value
+                            shownNew = value
+                            flipping = false
+                            topAngle = 0.0
+                            bottomAngle = 0.0
+                            return
+                        }
+                        flipAnim.stop()
+                        shownOld = shownNew
+                        shownNew = value
+                        topAngle = 0.0
+                        bottomAngle = 90.0
+                        flipping = true
+                        flipAnim.start()
+                    }
+
+                    SequentialAnimation {
+                        id: flipAnim
+                        NumberAnimation {
+                            target: cardRoot
+                            property: "topAngle"
+                            from: 0.0
+                            to: -90.0
+                            duration: 210
+                            easing.type: Easing.InQuad
+                        }
+                        NumberAnimation {
+                            target: cardRoot
+                            property: "bottomAngle"
+                            from: 90.0
+                            to: 0.0
+                            duration: 240
+                            easing.type: Easing.OutCubic
+                        }
+                        ScriptAction {
+                            script: {
+                                cardRoot.shownOld = cardRoot.shownNew
+                                cardRoot.flipping = false
+                                cardRoot.topAngle = 0.0
+                                cardRoot.bottomAngle = 0.0
+                            }
+                        }
+                    }
+
+                    // Soft drop shadow beneath the mechanical housing
+                    Rectangle {
+                        x: Math.round(2 * clockRoot.unitScale)
+                        y: Math.round(5 * clockRoot.unitScale)
+                        width: cardRoot.cardW
+                        height: cardRoot.cardH
+                        radius: cardRoot.cardRad
+                        color: Qt.rgba(0.0, 0.0, 0.0, 0.52)
+                    }
+
+                    // Outer vintage housing bevel
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: cardRoot.cardRad
+                        color: "#0D0E12"
+                        border.width: 1
+                        border.color: Qt.rgba(clockRoot.resolvedColor.r, clockRoot.resolvedColor.g, clockRoot.resolvedColor.b, 0.22)
+                    }
+
+                    // 1. Static TOP half (reveals NEW digit as top flap falls)
+                    Item {
+                        width: cardRoot.cardW
+                        height: cardRoot.halfH
+                        clip: true
+
+                        Rectangle {
+                            width: cardRoot.cardW
+                            height: cardRoot.cardH
+                            radius: cardRoot.cardRad
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#252830" }
+                                GradientStop { position: 0.5; color: "#191B22" }
+                            }
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, 0.10)
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: cardRoot.shownNew
+                                color: clockRoot.resolvedColor
+                                font.family: clockRoot.resolvedFontFamily
+                                font.pixelSize: cardRoot.digitPx
+                                font.weight: clockRoot.resolvedFontWeight
+                                renderType: Text.NativeRendering
+                            }
+                        }
+                    }
+
+                    // 2. Static BOTTOM half (shows OLD digit until lower flap lands)
+                    Item {
+                        y: cardRoot.halfH
+                        width: cardRoot.cardW
+                        height: cardRoot.cardH - cardRoot.halfH
+                        clip: true
+
+                        Rectangle {
+                            y: -cardRoot.halfH
+                            width: cardRoot.cardW
+                            height: cardRoot.cardH
+                            radius: cardRoot.cardRad
+                            gradient: Gradient {
+                                GradientStop { position: 0.5; color: "#15171D" }
+                                GradientStop { position: 1.0; color: "#1D2028" }
+                            }
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, 0.08)
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: cardRoot.flipping ? cardRoot.shownOld : cardRoot.shownNew
+                                color: Qt.darker(clockRoot.resolvedColor, 1.06)
+                                font.family: clockRoot.resolvedFontFamily
+                                font.pixelSize: cardRoot.digitPx
+                                font.weight: clockRoot.resolvedFontWeight
+                                renderType: Text.NativeRendering
+                            }
+
+                            // Optional AM/PM indicator in bottom-left corner (classic Fliqlo / Braun style)
+                            Text {
+                                visible: cardRoot.amPmTag.length > 0
+                                anchors.left: parent.left
+                                anchors.bottom: parent.bottom
+                                anchors.leftMargin: Math.round(9 * clockRoot.unitScale)
+                                anchors.bottomMargin: Math.round(6 * clockRoot.unitScale)
+                                text: cardRoot.amPmTag
+                                color: Qt.rgba(clockRoot.resolvedColor.r, clockRoot.resolvedColor.g, clockRoot.resolvedColor.b, 0.65)
+                                font.family: clockRoot.resolvedFontFamily
+                                font.pixelSize: Math.max(9, Math.round(13 * clockRoot.unitScale))
+                                font.weight: Font.Bold
+                                renderType: Text.NativeRendering
+                            }
+                        }
+
+                        // Cast shadow falling onto lower half while upper flap approaches 90 deg
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: cardRoot.flipping
+                            color: "#000000"
+                            opacity: cardRoot.topAngle < 0.0
+                                ? Math.min(0.50, (Math.abs(cardRoot.topAngle) / 90.0) * 0.45)
+                                : Math.min(0.45, (cardRoot.bottomAngle / 90.0) * 0.45)
+                        }
+                    }
+
+                    // 3. Animated TOP flap folding DOWN (0 deg -> -90 deg around midline)
+                    Item {
+                        visible: cardRoot.flipping && cardRoot.topAngle > -89.5
+                        width: cardRoot.cardW
+                        height: cardRoot.halfH
+                        clip: true
+                        z: 3
+                        transform: Rotation {
+                            origin.x: cardRoot.cardW * 0.5
+                            origin.y: cardRoot.halfH
+                            axis { x: 1; y: 0; z: 0 }
+                            angle: cardRoot.topAngle
+                        }
+
+                        Rectangle {
+                            width: cardRoot.cardW
+                            height: cardRoot.cardH
+                            radius: cardRoot.cardRad
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#262932" }
+                                GradientStop { position: 0.5; color: "#1A1C24" }
+                            }
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, 0.12)
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: cardRoot.shownOld
+                                color: clockRoot.resolvedColor
+                                font.family: clockRoot.resolvedFontFamily
+                                font.pixelSize: cardRoot.digitPx
+                                font.weight: clockRoot.resolvedFontWeight
+                                renderType: Text.NativeRendering
+                            }
+
+                            // Progressive shading as flap tilts away from top light
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: "#000000"
+                                opacity: Math.min(0.68, (Math.abs(cardRoot.topAngle) / 90.0) * 0.68)
+                            }
+                        }
+                    }
+
+                    // 4. Animated BOTTOM flap unfolding DOWN (90 deg -> 0 deg around midline)
+                    Item {
+                        visible: cardRoot.flipping && cardRoot.topAngle <= -89.0
+                        y: cardRoot.halfH
+                        width: cardRoot.cardW
+                        height: cardRoot.cardH - cardRoot.halfH
+                        clip: true
+                        z: 4
+                        transform: Rotation {
+                            origin.x: cardRoot.cardW * 0.5
+                            origin.y: 0
+                            axis { x: 1; y: 0; z: 0 }
+                            angle: cardRoot.bottomAngle
+                        }
+
+                        Rectangle {
+                            y: -cardRoot.halfH
+                            width: cardRoot.cardW
+                            height: cardRoot.cardH
+                            radius: cardRoot.cardRad
+                            gradient: Gradient {
+                                GradientStop { position: 0.5; color: "#161820" }
+                                GradientStop { position: 1.0; color: "#20232C" }
+                            }
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, 0.10)
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: cardRoot.shownNew
+                                color: Qt.darker(clockRoot.resolvedColor, 1.04)
+                                font.family: clockRoot.resolvedFontFamily
+                                font.pixelSize: cardRoot.digitPx
+                                font.weight: clockRoot.resolvedFontWeight
+                                renderType: Text.NativeRendering
+                            }
+
+                            Text {
+                                visible: cardRoot.amPmTag.length > 0
+                                anchors.left: parent.left
+                                anchors.bottom: parent.bottom
+                                anchors.leftMargin: Math.round(9 * clockRoot.unitScale)
+                                anchors.bottomMargin: Math.round(6 * clockRoot.unitScale)
+                                text: cardRoot.amPmTag
+                                color: Qt.rgba(clockRoot.resolvedColor.r, clockRoot.resolvedColor.g, clockRoot.resolvedColor.b, 0.65)
+                                font.family: clockRoot.resolvedFontFamily
+                                font.pixelSize: Math.max(9, Math.round(13 * clockRoot.unitScale))
+                                font.weight: Font.Bold
+                                renderType: Text.NativeRendering
+                            }
+
+                            // Shading fades out as lower flap snaps flat
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: "#000000"
+                                opacity: Math.min(0.58, (cardRoot.bottomAngle / 90.0) * 0.58)
+                            }
+                        }
+                    }
+
+                    // Horizontal split gap across the middle
+                    Rectangle {
+                        x: 1
+                        y: cardRoot.halfH - Math.floor(cardRoot.splitGap * 0.5)
+                        width: cardRoot.cardW - 2
+                        height: cardRoot.splitGap
+                        color: "#07080A"
+                        z: 5
+                    }
+
+                    // Left & right metallic hinge pins
+                    Rectangle {
+                        x: 0
+                        y: cardRoot.halfH - Math.round(7 * clockRoot.unitScale * cardRoot.cardScale)
+                        width: Math.max(3, Math.round(5 * clockRoot.unitScale * cardRoot.cardScale))
+                        height: Math.max(8, Math.round(14 * clockRoot.unitScale * cardRoot.cardScale))
+                        radius: 2
+                        z: 6
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: "#4A4E59" }
+                            GradientStop { position: 0.5; color: "#22252C" }
+                            GradientStop { position: 1.0; color: "#3A3E48" }
+                        }
+                    }
+                    Rectangle {
+                        anchors.right: parent.right
+                        y: cardRoot.halfH - Math.round(7 * clockRoot.unitScale * cardRoot.cardScale)
+                        width: Math.max(3, Math.round(5 * clockRoot.unitScale * cardRoot.cardScale))
+                        height: Math.max(8, Math.round(14 * clockRoot.unitScale * cardRoot.cardScale))
+                        radius: 2
+                        z: 6
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: "#4A4E59" }
+                            GradientStop { position: 0.5; color: "#22252C" }
+                            GradientStop { position: 1.0; color: "#3A3E48" }
+                        }
+                    }
+                }
+
+                Column {
+                    id: flipCol
+                    visible: clockRoot.isFlip
+                    anchors.centerIn: parent
+                    spacing: Math.round(12 * clockRoot.unitScale)
+
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: Math.round(12 * clockRoot.unitScale)
+
+                        FlipCard {
+                            value: clockRoot.flipHours(clockRoot.now)
+                            amPmTag: clockRoot.flipAmPm(clockRoot.now)
+                        }
+
+                        // Subtle mechanical separator dots
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Math.round(18 * clockRoot.unitScale)
+                            Rectangle {
+                                width: Math.max(5, Math.round(8 * clockRoot.unitScale))
+                                height: width
+                                radius: width * 0.5
+                                color: Qt.rgba(clockRoot.resolvedColor.r, clockRoot.resolvedColor.g, clockRoot.resolvedColor.b, 0.72)
+                            }
+                            Rectangle {
+                                width: Math.max(5, Math.round(8 * clockRoot.unitScale))
+                                height: width
+                                radius: width * 0.5
+                                color: Qt.rgba(clockRoot.resolvedColor.r, clockRoot.resolvedColor.g, clockRoot.resolvedColor.b, 0.72)
+                            }
+                        }
+
+                        FlipCard {
+                            value: clockRoot.flipMinutes(clockRoot.now)
+                        }
+
+                        Column {
+                            visible: clockRoot.showSeconds
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Math.round(18 * clockRoot.unitScale)
+                            Rectangle {
+                                width: Math.max(5, Math.round(8 * clockRoot.unitScale))
+                                height: width
+                                radius: width * 0.5
+                                color: Qt.rgba(clockRoot.resolvedColor.r, clockRoot.resolvedColor.g, clockRoot.resolvedColor.b, 0.55)
+                            }
+                            Rectangle {
+                                width: Math.max(5, Math.round(8 * clockRoot.unitScale))
+                                height: width
+                                radius: width * 0.5
+                                color: Qt.rgba(clockRoot.resolvedColor.r, clockRoot.resolvedColor.g, clockRoot.resolvedColor.b, 0.55)
+                            }
+                        }
+
+                        FlipCard {
+                            visible: clockRoot.showSeconds
+                            value: clockRoot.flipSeconds(clockRoot.now)
+                            cardScale: 0.86
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    Item {
+                        visible: clockRoot.showDate
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        implicitWidth: flipDateText.implicitWidth
+                        implicitHeight: flipDateText.implicitHeight
+
+                        Text {
+                            text: flipDateText.text
+                            font: flipDateText.font
+                            color: Qt.rgba(0, 0, 0, 0.55)
+                            x: 1
+                            y: 2
+                        }
+
+                        Text {
+                            id: flipDateText
+                            text: clockRoot.formatDate(clockRoot.now)
+                            color: Qt.rgba(clockRoot.resolvedColor.r, clockRoot.resolvedColor.g, clockRoot.resolvedColor.b, 0.86)
+                            font.family: clockRoot.resolvedFontFamily
+                            font.pixelSize: Math.max(10, Math.round(20 * clockRoot.unitScale))
+                            font.weight: Font.Medium
+                            font.capitalization: Font.Capitalize
+                            font.letterSpacing: 1.0
                             renderType: Text.NativeRendering
                         }
                     }
