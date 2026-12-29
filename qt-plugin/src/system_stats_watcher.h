@@ -75,6 +75,7 @@ private:
     QString m_vramTotalPath;
     QString m_cpuTempPath;
     QString m_gpuTempPath;
+    bool m_useNvml = false;
 
     int m_cpuPercent = 0;
     double m_ramUsedGb = 0.0;

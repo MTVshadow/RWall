@@ -46,7 +46,7 @@ typedef struct RWallVideoDecoder {
     AVRational time_base;
 } RWallVideoDecoder;
 
-static enum AVPixelFormat select_vaapi_format(AVCodecContext *ctx, const enum AVPixelFormat *pix_fmts) {
+static enum AVPixelFormat select_hw_format(AVCodecContext *ctx, const enum AVPixelFormat *pix_fmts) {
     RWallVideoDecoder *dec = (RWallVideoDecoder *)ctx->opaque;
     for (const enum AVPixelFormat *p = pix_fmts; *p != AV_PIX_FMT_NONE; ++p) {
         if (dec && *p == dec->hw_pix_fmt) {
@@ -57,7 +57,7 @@ static enum AVPixelFormat select_vaapi_format(AVCodecContext *ctx, const enum AV
     if (dec) {
         dec->using_hwaccel = 0;
     }
-    /* Fallback to first non-hardware pixel format if VA-API is rejected for this stream. */
+    /* Fallback to first non-hardware pixel format if HW backend rejects this stream. */
     for (const enum AVPixelFormat *p = pix_fmts; *p != AV_PIX_FMT_NONE; ++p) {
         const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(*p);
         if (desc && !(desc->flags & AV_PIX_FMT_FLAG_HWACCEL)) {
@@ -217,41 +217,76 @@ static int extract_yuv420p(
     return 0;
 }
 
-static void init_vaapi_if_supported(RWallVideoDecoder *dec, const AVCodec *codec) {
-    dec->hw_pix_fmt = AV_PIX_FMT_NONE;
-    dec->using_hwaccel = 0;
-
+static int try_init_hw_backend(
+    RWallVideoDecoder *dec,
+    const AVCodec *codec,
+    enum AVHWDeviceType dev_type
+) {
+    enum AVPixelFormat found_fmt = AV_PIX_FMT_NONE;
     for (int i = 0;; ++i) {
         const AVCodecHWConfig *cfg = avcodec_get_hw_config(codec, i);
         if (!cfg) {
-            return;
+            break;
         }
         if ((cfg->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) &&
-            cfg->device_type == AV_HWDEVICE_TYPE_VAAPI) {
-            dec->hw_pix_fmt = cfg->pix_fmt;
+            cfg->device_type == dev_type) {
+            found_fmt = cfg->pix_fmt;
             break;
         }
     }
+    if (found_fmt == AV_PIX_FMT_NONE) {
+        return 0;
+    }
 
-    static const char *const kDrmNodes[] = { NULL, "/dev/dri/renderD128", "/dev/dri/renderD129" };
     int created = 0;
-    for (size_t n = 0; n < sizeof(kDrmNodes) / sizeof(kDrmNodes[0]); ++n) {
-        if (av_hwdevice_ctx_create(&dec->hw_device_ctx, AV_HWDEVICE_TYPE_VAAPI, kDrmNodes[n], NULL, 0) >= 0) {
-            created = 1;
-            break;
+    if (dev_type == AV_HWDEVICE_TYPE_VAAPI) {
+        static const char *const kDrmNodes[] = { NULL, "/dev/dri/renderD128", "/dev/dri/renderD129" };
+        for (size_t n = 0; n < sizeof(kDrmNodes) / sizeof(kDrmNodes[0]); ++n) {
+            if (av_hwdevice_ctx_create(&dec->hw_device_ctx, dev_type, kDrmNodes[n], NULL, 0) >= 0) {
+                created = 1;
+                break;
+            }
+            dec->hw_device_ctx = NULL;
         }
-        dec->hw_device_ctx = NULL;
-    }
-    if (!created) {
-        dec->hw_pix_fmt = AV_PIX_FMT_NONE;
-        dec->hw_device_ctx = NULL;
-        return;
+    } else {
+        if (av_hwdevice_ctx_create(&dec->hw_device_ctx, dev_type, NULL, NULL, 0) >= 0) {
+            created = 1;
+        } else {
+            dec->hw_device_ctx = NULL;
+        }
     }
 
+    if (!created) {
+        return 0;
+    }
+
+    dec->hw_pix_fmt = found_fmt;
     dec->codec_ctx->hw_device_ctx = av_buffer_ref(dec->hw_device_ctx);
     dec->codec_ctx->opaque = dec;
-    dec->codec_ctx->get_format = select_vaapi_format;
+    dec->codec_ctx->get_format = select_hw_format;
     dec->using_hwaccel = 1;
+    return 1;
+}
+
+static void init_hwaccel_if_supported(RWallVideoDecoder *dec, const AVCodec *codec) {
+    dec->hw_pix_fmt = AV_PIX_FMT_NONE;
+    dec->using_hwaccel = 0;
+
+    /* Cascade across native Linux GPU video decoders:
+     *  1. VA-API (AMD amdgpu, Intel i915/xe, or nvidia-vaapi-driver)
+     *  2. CUDA / NVDEC (native NVIDIA proprietary / nvidia-open)
+     *  3. VDPAU (older NVIDIA GPUs)
+     * Falls back seamlessly to multi-threaded CPU decoding if unavailable. */
+    static const enum AVHWDeviceType kBackends[] = {
+        AV_HWDEVICE_TYPE_VAAPI,
+        AV_HWDEVICE_TYPE_CUDA,
+        AV_HWDEVICE_TYPE_VDPAU,
+    };
+    for (size_t i = 0; i < sizeof(kBackends) / sizeof(kBackends[0]); ++i) {
+        if (try_init_hw_backend(dec, codec, kBackends[i])) {
+            return;
+        }
+    }
 }
 
 void rwall_video_close(RWallVideoDecoder *dec);
@@ -324,7 +359,7 @@ RWallVideoDecoder *rwall_video_open(const char *path, int enable_hwaccel, int *o
 
     dec->codec_ctx->thread_count = 0; /* auto multi-threaded fallback if SW decoding */
     if (enable_hwaccel) {
-        init_vaapi_if_supported(dec, codec);
+        init_hwaccel_if_supported(dec, codec);
     }
 
     if (avcodec_open2(dec->codec_ctx, codec, NULL) < 0) {

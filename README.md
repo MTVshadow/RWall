@@ -15,7 +15,7 @@
 - **Every format out of the box:**
   - **Images:** `PNG`, `JPEG` (`zune-jpeg`), `WebP`, `BMP`, `QOI` — scaled directly on the GPU.
   - **Streaming animations:** `GIF`, animated `WebP`, `APNG` — instant 1st-frame start without unpacking all frames into RAM.
-  - **Hardware-decoded video:** `MP4`, `WebM`, `MKV`, `MOV`, `AVI` via system **FFmpeg + VA-API** (with automatic DRM render-node selection and CPU fallback) and a **GPU YUV420P → RGB shader** (zero `swscale` overhead).
+  - **Hardware-decoded video:** `MP4`, `WebM`, `MKV`, `MOV`, `AVI` via system **FFmpeg + VA-API (AMD / Intel) & NVDEC CUDA / VDPAU (NVIDIA)** with automatic CPU fallback and a **GPU YUV420P → RGB shader** (zero `swscale` overhead).
 - **Shared Media Pool:** multiple monitors or settings previews displaying the same video/GIF decode it **once** (no duplicate RAM or VA-API sessions).
 - **Live GPU transitions:** `fade`, `wipe`, `grow`, `wave`, `pixelate`, `none` — smoothly crossfade between images ↔ GIFs ↔ videos.
 - **Per-monitor independence & GPU transforms:** independent settings per display plus zero-cost horizontal/vertical flip and 90°/180°/270° rotation.
@@ -38,7 +38,7 @@
 ### Desktop Widgets (Rendered Behind Desktop Icons)
 - **Clock (9 styles):** Minimal, Glass, Neon, Analog Dial, Cyberpunk HUD, Glitch, Retro LED, Aurora, and **3D Mechanical Flip Clock** (split-flap hours/minutes/seconds with real X-axis folding animation) — plus 5 combinable effects, custom font & weight picker, and independent music pulse.
 - **Live Weather (Open-Meteo, no API key):** 7 widget styles including true GPU Gaussian Neon glow, temperature, feels-like, wind, humidity, auto-synced GPU weather effects, and independent music pulse.
-- **System Monitor:** lightweight CPU, RAM, GPU, VRAM, and temperature HUD with independent music pulse.
+- **System Monitor:** lightweight CPU, RAM, GPU, VRAM, and temperature HUD (native AMD `amdgpu`, NVIDIA **NVML** via runtime `dlopen`, Intel `i915`/`xe`, Ryzen/Core/ARM thermal sensors) with independent music pulse.
 
 ### Gallery, Profiles, Theme Packs & Zero-Cost Game Mode
 - **Built-in Wallpaper Gallery:** async thumbnail cache (`~/.cache/rwall/thumbs/`), Drag & Drop, Favorites, and **one-click Steam Workshop (Wallpaper Engine) video/image importer**.

@@ -5,8 +5,91 @@
 #include <QFileInfo>
 #include <algorithm>
 #include <cmath>
+#include <dlfcn.h>
 
 namespace {
+
+// Runtime-loaded NVIDIA NVML bridge (zero build-time CUDA/NVIDIA dependencies!)
+struct NvmlUtilization {
+    unsigned int gpu;
+    unsigned int memory;
+};
+
+struct NvmlMemory {
+    unsigned long long total;
+    unsigned long long free;
+    unsigned long long used;
+};
+
+struct NvmlBridge {
+    using InitFn = int (*)();
+    using ShutdownFn = int (*)();
+    using GetHandleFn = int (*)(unsigned int, void **);
+    using GetUtilFn = int (*)(void *, NvmlUtilization *);
+    using GetMemFn = int (*)(void *, NvmlMemory *);
+    using GetTempFn = int (*)(void *, int, unsigned int *);
+
+    void *lib = nullptr;
+    void *device = nullptr;
+    ShutdownFn shutdownFn = nullptr;
+    GetUtilFn getUtilFn = nullptr;
+    GetMemFn getMemFn = nullptr;
+    GetTempFn getTempFn = nullptr;
+    bool initialized = false;
+    bool probed = false;
+
+    static NvmlBridge &instance() {
+        static NvmlBridge inst;
+        return inst;
+    }
+
+    bool ensureReady() {
+        if (probed) {
+            return initialized && device != nullptr;
+        }
+        probed = true;
+        lib = dlopen("libnvidia-ml.so.1", RTLD_LAZY | RTLD_LOCAL);
+        if (!lib) {
+            lib = dlopen("libnvidia-ml.so", RTLD_LAZY | RTLD_LOCAL);
+        }
+        if (!lib) {
+            return false;
+        }
+        auto initFn = reinterpret_cast<InitFn>(dlsym(lib, "nvmlInit_v2"));
+        if (!initFn) {
+            initFn = reinterpret_cast<InitFn>(dlsym(lib, "nvmlInit"));
+        }
+        shutdownFn = reinterpret_cast<ShutdownFn>(dlsym(lib, "nvmlShutdown"));
+        auto getHandleFn = reinterpret_cast<GetHandleFn>(dlsym(lib, "nvmlDeviceGetHandleByIndex_v2"));
+        if (!getHandleFn) {
+            getHandleFn = reinterpret_cast<GetHandleFn>(dlsym(lib, "nvmlDeviceGetHandleByIndex"));
+        }
+        getUtilFn = reinterpret_cast<GetUtilFn>(dlsym(lib, "nvmlDeviceGetUtilizationRates"));
+        getMemFn = reinterpret_cast<GetMemFn>(dlsym(lib, "nvmlDeviceGetMemoryInfo"));
+        getTempFn = reinterpret_cast<GetTempFn>(dlsym(lib, "nvmlDeviceGetTemperature"));
+
+        if (!initFn || !getHandleFn || initFn() != 0) {
+            dlclose(lib);
+            lib = nullptr;
+            return false;
+        }
+        initialized = true;
+        if (getHandleFn(0, &device) != 0 || !device) {
+            return false;
+        }
+        return true;
+    }
+
+    ~NvmlBridge() {
+        if (initialized && shutdownFn) {
+            shutdownFn();
+        }
+        if (lib) {
+            dlclose(lib);
+        }
+    }
+};
+
 bool readTextFile(const QString &path, QByteArray &out) {
     if (path.isEmpty()) {
         return false;
@@ -103,7 +186,15 @@ void RWallSystemStats::discoverSysfsPaths() {
         }
     }
 
-    // Discover CPU & GPU hwmon temperature sensors
+    // If no AMD/DRM busy counter was found (e.g. NVIDIA proprietary or Intel+NVIDIA Optimus),
+    // dynamically probe NVIDIA NVML (libnvidia-ml.so.1) with zero link-time dependency.
+    if (!m_hasGpu && NvmlBridge::instance().ensureReady()) {
+        m_useNvml = true;
+        m_hasGpu = true;
+    }
+
+    // Discover CPU & GPU hwmon temperature sensors (AMD Ryzen, Intel Core, laptops, ARM, Intel Arc/i915)
+    QString fallbackCpuTemp;
     QDir hwmonDir(QStringLiteral("/sys/class/hwmon"));
     const QStringList hwmons = hwmonDir.entryList({QStringLiteral("hwmon*")}, QDir::Dirs);
     for (const QString &hm : hwmons) {
@@ -119,13 +210,22 @@ void RWallSystemStats::discoverSysfsPaths() {
         }
         if (m_cpuTempPath.isEmpty() &&
             (name.contains(QLatin1String("k10temp")) || name.contains(QLatin1String("coretemp")) ||
-             name.contains(QLatin1String("zenpower")) || name.contains(QLatin1String("cpu")))) {
+             name.contains(QLatin1String("zenpower")) || name.contains(QLatin1String("cpu_thermal")) ||
+             name.contains(QLatin1String("x86_pkg_temp")))) {
             m_cpuTempPath = temp1;
+        } else if (fallbackCpuTemp.isEmpty() &&
+                   (name.contains(QLatin1String("acpitz")) || name.contains(QLatin1String("thinkpad")) ||
+                    name.contains(QLatin1String("dell_smm")) || name.contains(QLatin1String("cpu")))) {
+            fallbackCpuTemp = temp1;
         } else if (m_gpuTempPath.isEmpty() &&
                    (name.contains(QLatin1String("amdgpu")) || name.contains(QLatin1String("radeon")) ||
-                    name.contains(QLatin1String("nouveau")) || name.contains(QLatin1String("xe")))) {
+                    name.contains(QLatin1String("nouveau")) || name.contains(QLatin1String("xe")) ||
+                    name.contains(QLatin1String("i915")))) {
             m_gpuTempPath = temp1;
         }
+    }
+    if (m_cpuTempPath.isEmpty() && !fallbackCpuTemp.isEmpty()) {
+        m_cpuTempPath = fallbackCpuTemp;
     }
 }
 
@@ -189,21 +289,41 @@ void RWallSystemStats::readMem() {
 
 void RWallSystemStats::readGpuAndTemps() {
     qint64 val = 0;
-    if (!m_gpuBusyPath.isEmpty() && readInt64File(m_gpuBusyPath, val)) {
-        m_gpuPercent = std::clamp(static_cast<int>(val), 0, 100);
-        m_hasGpu = true;
-    }
-    if (!m_vramUsedPath.isEmpty() && readInt64File(m_vramUsedPath, val)) {
-        m_vramUsedGb = static_cast<double>(val) / (1024.0 * 1024.0 * 1024.0);
-    }
-    if (!m_vramTotalPath.isEmpty() && readInt64File(m_vramTotalPath, val)) {
-        m_vramTotalGb = static_cast<double>(val) / (1024.0 * 1024.0 * 1024.0);
+    if (m_useNvml) {
+        auto &nvml = NvmlBridge::instance();
+        if (nvml.device) {
+            NvmlUtilization util{};
+            if (nvml.getUtilFn && nvml.getUtilFn(nvml.device, &util) == 0) {
+                m_gpuPercent = std::clamp(static_cast<int>(util.gpu), 0, 100);
+                m_hasGpu = true;
+            }
+            NvmlMemory mem{};
+            if (nvml.getMemFn && nvml.getMemFn(nvml.device, &mem) == 0 && mem.total > 0) {
+                m_vramUsedGb = static_cast<double>(mem.used) / (1024.0 * 1024.0 * 1024.0);
+                m_vramTotalGb = static_cast<double>(mem.total) / (1024.0 * 1024.0 * 1024.0);
+            }
+            unsigned int tempC = 0;
+            if (nvml.getTempFn && nvml.getTempFn(nvml.device, 0 /* NVML_TEMPERATURE_GPU */, &tempC) == 0) {
+                m_gpuTempC = static_cast<int>(tempC);
+            }
+        }
+    } else {
+        if (!m_gpuBusyPath.isEmpty() && readInt64File(m_gpuBusyPath, val)) {
+            m_gpuPercent = std::clamp(static_cast<int>(val), 0, 100);
+            m_hasGpu = true;
+        }
+        if (!m_vramUsedPath.isEmpty() && readInt64File(m_vramUsedPath, val)) {
+            m_vramUsedGb = static_cast<double>(val) / (1024.0 * 1024.0 * 1024.0);
+        }
+        if (!m_vramTotalPath.isEmpty() && readInt64File(m_vramTotalPath, val)) {
+            m_vramTotalGb = static_cast<double>(val) / (1024.0 * 1024.0 * 1024.0);
+        }
+        if (!m_gpuTempPath.isEmpty() && readInt64File(m_gpuTempPath, val)) {
+            m_gpuTempC = static_cast<int>(std::lround(static_cast<double>(val) / 1000.0));
+        }
     }
     if (!m_cpuTempPath.isEmpty() && readInt64File(m_cpuTempPath, val)) {
         m_cpuTempC = static_cast<int>(std::lround(static_cast<double>(val) / 1000.0));
-    }
-    if (!m_gpuTempPath.isEmpty() && readInt64File(m_gpuTempPath, val)) {
-        m_gpuTempC = static_cast<int>(std::lround(static_cast<double>(val) / 1000.0));
     }
 }
 
