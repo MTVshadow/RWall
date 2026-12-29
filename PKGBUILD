@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc="Fast Rust GPU wallpaper engine for KDE Plasma 6, Hyprland, Sway, Niri & X11 (Images, GIF/WebP/APNG, VA-API Video, 14 music-reactive GPU effects + 5 Weather effects, 25 Audio Visualizers, Clock/Weather/SysMon widgets, Gallery, Profiles, .rwall packs, Game Mode)"
 arch=('x86_64')
 url="https://github.com/MTVshadow/RWall"
-license=('MIT')
+license=('GPL-3.0-or-later')
 depends=(
     'qt6-base'
     'qt6-declarative'
