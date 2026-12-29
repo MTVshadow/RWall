@@ -1,173 +1,194 @@
-# RWall — Fast Rust GPU Wallpaper Engine (KDE Plasma 6, Hyprland, Sway, Niri & X11)
+# RWall — Fast Rust + Qt6 GPU Live Wallpaper Engine
 
-**RWall** — швидкий, легкий GPU-рушій живих шпалер на **Rust + Qt6 RHI/GLSL** для **KDE Plasma 6** (нативний плагін шпалер) та **будь-яких Wayland/X11 віконних менеджерів** (**Hyprland, Sway, Niri, River, Wayfire, X11**) через автономний `rwall-daemon` (`wlr-layer-shell`) + повноцінне вікно налаштувань `rwall-gui`.
+<p align="center">
+  <b>Native KDE Plasma 6 Wallpaper Plugin &amp; Multi-WM Wayland / X11 Daemon (Hyprland · Sway · Niri · i3 · bspwm · River · Wayfire)</b><br/>
+  <sub><a href="README.uk.md">🇺🇦 Українська версія</a></sub>
+</p>
 
-Створений як значно легша й швидша заміна важким рушіям на кшталт Wallpaper Engine: мінімальне споживання RAM/VRAM, нативне апаратне декодування VA-API, `0% CPU / 0% GPU` у тиші, на паузі або під час ігор.
-
----
-
-## Основні можливості
-
-### Медіа та продуктивність
-- **Усі популярні формати:**
-  - **Статика:** `PNG`, `JPEG` (`zune-jpeg`), `WebP`, `BMP`, `QOI` — масштабування повністю на GPU.
-  - **Потокові анімації:** `GIF`, анімований `WebP`, `APNG` — миттєвий старт із 1-го кадру без розпакування всіх кадрів у RAM.
-  - **Відео:** `MP4`, `WebM`, `MKV`, `MOV`, `AVI` через системний **FFmpeg + апаратне декодування VA-API** (з автоматичним вибором DRM render node та фолбеком на CPU) + **GPU YUV420P → RGB шейдер** без `swscale`.
-- **Shared Media Pool:** якщо кілька моніторів або вікно налаштувань Plasma показують те саме відео/GIF, воно декодується **один раз** (без дублювання RAM та VA-API сесій).
-- **Плавні GPU-переходи:** `fade`, `wipe`, `grow`, `wave`, `pixelate`, `none` — наживо між фото ↔ GIF ↔ відео.
-- **Незалежна мультимоніторність:** кожен монітор має власні налаштування шпалер, ефектів, аудіо-візуалізаторів та віджетів.
-
-### GPU-ефекти, Погода та Накладання
-- **14 комбінованих пост-ефектів із глибоким 4-параметровим налаштуванням + індивідуальною реакцією кожного ефекту на музику (Кік / Бас / Високі):**
-  `bw`, `glitch`, `film`, `stereo` (3D анагліф), `crt` (опуклий кінескоп без чорних рамок), `bloom`, `pixel`, `sepia`, `neon` (з підсвіткою країв екрана під бас для LED/Ambilight), `vaporwave`, `rain`, `matrix`, `thermal`, `ripple` (ударна хвиля від кіка) — комбінуються в будь-яких поєднаннях + власні користувацькі `.frag`/`.qsb` шейдери (`~/.config/rwall/shaders/`).
-- **5 процедурних GPU-ефектів погоди:** `snow` (делікатний багатошаровий сніг), `fog`, `rain`, `storm` (злива з блискавками), `sun` (сонячні промені) + автоматична синхронізація з реальною погодою та нічне затемнення (`nightDim`).
-- **Ефект-накладання з файлу:** накладання анімованих `GIF` / `WebP` / `MP4` / `WebM` / прозорих `PNG` поверх основної шпалери (`screen`, `add`, `alpha`, `multiply`, `overlay`).
-
-### Аудіо-реакція (PipeWire FFT) та MPRIS
-- **512-точковий Radix-2 FFT + Auto-Gain** через PipeWire (`0% CPU / 0% GPU` у тиші).
-- **25 стилів візуалізаторів:**
-  - **13 стилів еквалайзера:** `bars`, `led`, `wave`, `classic`, `reflection`, `dots`, `mountain`, `blocks`, `cyber_grid`, `oscilloscope`, `flame`, `needles`, `horizon` (горизонтальна лінія-імпульс по центру, яка обходить аудіо-коло `—^—O—^—`) — з незалежним кольором, прозорістю, висотою, відступом над панеллю завдань, дзеркалюванням і тонким тюнінгом (щільність, ширина, світіння, peak-hold).
-  - **12 стилів 360° аудіо-кола:** `wave`, `bars`, `shockwave`, `dual_bars`, `led_ring`, `dots_orbit`, `sunburst`, `polygon`, `helix`, `radar`, `eclipse`, `needles` — з налаштуванням позиції X/Y, масштабу, прозорості, кольору, швидкості обертання, товщини, амплітуди й світіння.
-- **Пропускання візуалізаторів крізь активні GPU-ефекти** (наприклад, еквалайзер під CRT, 3D-стерео чи глітчем).
-- **MPRIS-інтеграція (Spotify, браузер, MPV, Tauon тощо):** кругла обкладинка альбому прямо всередині аудіо-кола + назва треку й виконавець.
-
-### Вбудовані віджети поверх шпалер (позаду іконок)
-- **Годинник:** 9 стилів оформлення (включно з механічним 3D перекидним **Flip Clock**), 5 комбінованих ефектів (справжній GPU Gaussian Neon glow, тінь, обводка, анімований градієнт, глітч), вибір будь-якого системного шрифту й жирності, 24/12 год, секунди, дата, позиція, масштаб та прозорість.
-- **Погода (Open-Meteo, без API-ключів):** 7 стилів (включно з GPU Neon), автовизначення міста або ручний пошук, температура, відчуття, вітер, вологість, синхронізація з GPU-ефектами погоди.
-- **Системний монітор:** CPU, RAM, GPU, VRAM і температура з вибором стилю, прозорості, позиції та неону.
-
-### Зручність, Галерея, Профілі та Ігровий режим
-- **Галерея шпалер у налаштуваннях Plasma:** асинхронний кеш мініатюр (`~/.cache/rwall/thumbs/`), Drag & Drop, Улюблені та **імпорт із Steam Workshop (Wallpaper Engine)**.
-- **Плейлист / слайдшоу**, збережені **Профілі** (`~/.config/rwall/profiles.json`) та автоматичний розклад **День/Ніч**.
-- **Портативні `.rwall` пакети тем:** експорт/імпорт готової сцени (шпалера + ефекти + оверлей + шейдер + налаштування) одним ZIP-архівом через UI або CLI.
-- **Авто-палітра зі шпалери:** <1 мс для візуалізаторів, віджетів та опційної синхронізації акцентного кольору KDE Plasma.
-- **Інтерактивність:** 3D-паралакс за курсором миші та водні хвилі від курсора.
-- **Ігровий режим та енергозбереження (`0% CPU / 0% GPU`):** автоматична пауза при запуску **Feral GameMode** (`gamemoded`), повноекранних/розгорнутих вікнах, блокуванні екрана (`ScreenSaver`) та роботі від батареї (`UPower`).
+**RWall** is a fast, lightweight GPU live wallpaper engine built with **Rust + Qt6 RHI/GLSL**. It brings hardware-accelerated video wallpapers, music-reactive shaders, 25 real-time audio visualizers, live desktop widgets, and a full GUI studio — while using a fraction of the RAM/VRAM of Wallpaper Engine and dropping to **`0% CPU / 0% GPU`** during games, fullscreen windows, screen lock, or silence.
 
 ---
 
-## Залежності для збірки
+## Highlights
+
+### Media Engine & Performance
+- **Every format out of the box:**
+  - **Images:** `PNG`, `JPEG` (`zune-jpeg`), `WebP`, `BMP`, `QOI` — scaled directly on the GPU.
+  - **Streaming animations:** `GIF`, animated `WebP`, `APNG` — instant 1st-frame start without unpacking all frames into RAM.
+  - **Hardware-decoded video:** `MP4`, `WebM`, `MKV`, `MOV`, `AVI` via system **FFmpeg + VA-API** (with automatic DRM render-node selection and CPU fallback) and a **GPU YUV420P → RGB shader** (zero `swscale` overhead).
+- **Shared Media Pool:** multiple monitors or settings previews displaying the same video/GIF decode it **once** (no duplicate RAM or VA-API sessions).
+- **Live GPU transitions:** `fade`, `wipe`, `grow`, `wave`, `pixelate`, `none` — smoothly crossfade between images ↔ GIFs ↔ videos.
+- **Per-monitor independence & GPU transforms:** independent settings per display plus zero-cost horizontal/vertical flip and 90°/180°/270° rotation.
+
+### 14 Music-Reactive GPU Effects + 5 Live Weather Shaders
+- **14 combinable post-processing effects** — each with **4 dedicated fine-tuning sliders** and an individual **`🎵` kick/bass music-reaction toggle** (plus a `0–200%` global reaction slider):
+  `bw`, `glitch`, `film`, `stereo` (3D anaglyph), `crt` (edge-to-edge convex glass CRT, no black bars), `bloom`, `pixel`, `sepia`, `neon` (with kick-reactive edge glow great for Ambilight/LED strips), `vaporwave`, `rain`, `matrix`, `thermal`, `ripple` (kick-driven shockwaves + cursor waves).
+- **Custom user GLSL shaders:** load your own `.frag` / `.qsb` shaders from `~/.config/rwall/shaders/`.
+- **5 procedural GPU weather shaders:** `snow`, `fog`, `rain`, `storm` (with sheet lightning), and `sun` (sunbeams / twinkling night stars) — synced automatically with real-world weather via Open-Meteo, plus optional night dimming.
+- **Media Overlay Layer:** composite animated `GIF`, `WebP`, `MP4`, `WebM`, or transparent `PNG` effects on top of your wallpaper (`screen`, `add`, `alpha`, `multiply`, `overlay`).
+
+### PipeWire Audio Reactivity (512-pt FFT) & MPRIS
+- **512-point Radix-2 FFT + Auto-Gain + Kick/Hi-Hat Transient Detector** via PipeWire (`0% CPU / 0% GPU` in silence).
+- **25 built-in audio visualizer styles:**
+  - **13 Equalizer styles:** `bars`, `classic`, `led`, `wave`, `reflection`, `dots`, `mountain`, `blocks`, `cyber_grid`, `oscilloscope`, `flame`, `needles`, and **`horizon`** (center plasma pulse line `—^—O—^—` that cleanly breaks around the audio circle). Includes independent color, opacity, height, taskbar offset, mirror mode, density, width, glow, and peak-hold controls.
+  - **12 360° Audio Circle styles:** `wave`, `bars`, `shockwave`, `dual_bars`, `led_ring`, `dots_orbit`, `sunburst`, `polygon`, `helix`, `radar`, `eclipse`, `needles` — with X/Y position, scale, rotation speed, amplitude, line thickness, and glow tuning.
+- **Optional FX routing:** pass equalizers and circles through active GPU shaders (e.g. CRT, 3D Stereo, Glitch, Bloom).
+- **MPRIS Integration** (Spotify, browsers, MPV, Tauon, etc.): spinning vinyl album art right inside the audio circle, track title & artist, and optional live palette extraction from album covers.
+
+### Desktop Widgets (Rendered Behind Desktop Icons)
+- **Clock (9 styles):** Minimal, Glass, Neon, Analog Dial, Cyberpunk HUD, Glitch, Retro LED, Aurora, and **3D Mechanical Flip Clock** (split-flap hours/minutes/seconds with real X-axis folding animation) — plus 5 combinable effects, custom font & weight picker, and independent music pulse.
+- **Live Weather (Open-Meteo, no API key):** 7 widget styles including true GPU Gaussian Neon glow, temperature, feels-like, wind, humidity, auto-synced GPU weather effects, and independent music pulse.
+- **System Monitor:** lightweight CPU, RAM, GPU, VRAM, and temperature HUD with independent music pulse.
+
+### Gallery, Profiles, Theme Packs & Zero-Cost Game Mode
+- **Built-in Wallpaper Gallery:** async thumbnail cache (`~/.cache/rwall/thumbs/`), Drag & Drop, Favorites, and **one-click Steam Workshop (Wallpaper Engine) video/image importer**.
+- **Playlists, Profiles & Day/Night schedule:** folder slideshows, saved scene profiles (`~/.config/rwall/profiles.json`), and automatic time-of-day switching.
+- **Portable `.rwall` theme packs:** export and share complete scenes (wallpaper + effects + overlay + shader + widget settings) as a single `.rwall` archive via GUI or CLI.
+- **Auto-palette sync:** sub-millisecond dominant color extraction for visualizers, widgets, **KDE Plasma global accent**, and **Hyprland active window borders** (`general:col.active_border`).
+- **Smart Auto-Pause (`0% CPU / 0% GPU`):**
+  - **Feral GameMode** (`gamemoded`) via D-Bus
+  - **Fullscreen / maximized windows** per monitor (native KWin, **Hyprland**, **Sway**, **Niri**, **i3**, **bspwm** IPC)
+  - **Screen lock** (`ScreenSaver`) and **laptop battery** (`UPower`)
+
+---
+
+## Supported Desktops & Window Managers
+
+| Environment | Integration | Auto-Pause on Fullscreen | Accent Sync |
+|---|---|---|---|
+| **KDE Plasma 6** | Native Wallpaper Plugin (`org.rwall.wallpaper`) | KWin TaskManager | Plasma Accent |
+| **Hyprland** | `rwall-daemon` (`wlr-layer-shell`) + `rwall gui` | Direct Hyprland IPC socket | `col.active_border` |
+| **Sway / Niri / River / Wayfire** | `rwall-daemon` (`wlr-layer-shell`) + `rwall gui` | `swaymsg` / `niri` IPC | Palette widgets |
+| **i3 / bspwm / Awesome / Openbox / X11** | `rwall-daemon` (`_NET_WM_WINDOW_TYPE_DESKTOP` via XCB) | `i3-msg` / `bspc` IPC | Palette widgets |
+
+---
+
+## Build Dependencies
 
 - **Arch Linux:**
   ```bash
   sudo pacman -S --needed rust cargo cmake ninja qt6-base qt6-declarative qt6-shadertools kirigami ffmpeg
-  # Для KDE Plasma 6:
+  # For KDE Plasma 6 plugin:
   sudo pacman -S --needed libplasma
-  # Для Hyprland / Sway / Niri (Wayland wlr-layer-shell):
+  # For Hyprland / Sway / Niri (Wayland wlr-layer-shell):
   sudo pacman -S --needed layer-shell-qt qt6-wayland
-  # Опційно для аудіо-реакції та ігрового режиму:
+  # Optional (PipeWire audio reactivity & Game Mode):
   sudo pacman -S --needed pipewire-pulse gamemode
   ```
 - **Fedora:**
   ```bash
-  sudo dnf install rust cargo cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel kf6-kirigami-devel plasma-workspace-devel ffmpeg-free-devel
+  sudo dnf install rust cargo cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel kf6-kirigami-devel plasma-workspace-devel layer-shell-qt-devel ffmpeg-free-devel libxcb-devel
   ```
-- **Ubuntu / Debian (Plasma 6):**
+- **Ubuntu / Debian (Qt6 / Plasma 6):**
   ```bash
-  sudo apt install cargo rustc cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-shadertools-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev
+  sudo apt install cargo rustc cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-shadertools-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libxcb1-dev
   ```
 
 ---
 
-## Встановлення
+## Installation
 
-### 1. Локально для користувача (без `sudo`)
+### 1. Local user install (no `sudo` required)
 ```bash
+git clone https://github.com/MTVshadow/RWall.git
+cd RWall
 ./scripts/build_and_install.sh
 ```
-- **KDE Plasma 6:** перезапусти `kquitapp6 plasmashell; kstart plasmashell`, далі **ПКМ по робочому столі → Налаштувати стільницю та шпалери → Тип шпалер → RWall (Rust GPU)**.
-- **Hyprland:** додай у `~/.config/hypr/hyprland.conf`:
+
+- **KDE Plasma 6:**
+  ```bash
+  kquitapp6 plasmashell; kstart plasmashell
+  ```
+  Then **Right-click Desktop → Configure Desktop and Wallpaper → Wallpaper Type → RWall (Rust GPU)**.
+- **Hyprland** (`~/.config/hypr/hyprland.conf`):
   ```ini
   exec-once = rwall-daemon
   ```
-  *(Вбудована інтеграція з Hyprland IPC автоматично паузить рендер при повноекранних вікнах і вміє синхронізувати колір рамок `general:col.active_border` із шпалерою або обкладинкою треку!)*
-- **i3 / bspwm / AwesomeWM / Openbox (X11 — нативний `_NET_WM_WINDOW_TYPE_DESKTOP` + автопауза під fullscreen):**
+- **i3 / bspwm (X11):**
   ```ini
-  # i3 (~/.config/i3/config):
+  # ~/.config/i3/config
   exec --no-startup-id rwall-daemon
-  # bspwm (~/.config/bspwm/bspwmrc):
+  # ~/.config/bspwm/bspwmrc
   rwall-daemon &
   ```
-- **Sway / Niri / Wayfire / systemd:**
+- **Sway / Niri / Wayfire (or systemd user service):**
   ```bash
-  # Автозапуск через systemd user service:
   systemctl --user enable --now rwall-daemon
-  # Або вручну / у конфігу WM:
-  rwall-daemon
   ```
-- **Відкрити GUI налаштувань (`RWall Studio`) на будь-якому WM:**
+- **Open standalone Settings GUI (`RWall Studio`) on any WM:**
   ```bash
-  rwall gui          # або rwall-gui / rwall-daemon --settings
+  rwall gui          # or: rwall-gui / rwall-daemon --settings
   ```
-  Усі зміни в `rwall gui` зберігаються по моніторах у `~/.config/rwall/daemon.json` і миттєво застосовуються на живому фоні без перезапуску демона!
+  All changes are saved per monitor in `~/.config/rwall/daemon.json` and applied live to `rwall-daemon` without restarting.
 
-### 2. Системний пакет Arch Linux (`PKGBUILD`)
-Встановлює `rwall`, `rwall-daemon`, `rwall-gui`, `rwall-daemon.service`, автодоповнення для `bash`/`zsh`/`fish` та плагін Plasma 6:
+### 2. Arch Linux Package (`PKGBUILD`)
+Installs `rwall`, `rwall-daemon`, `rwall-gui`, `rwall-daemon.service`, shell completions (`bash`/`zsh`/`fish`), and the KDE Plasma 6 plugin system-wide:
 ```bash
 makepkg -si
 ```
 
 ---
 
-## CLI шпаргалка (`rwall`)
+## CLI Cheatsheet (`rwall`)
 
 ```bash
-# Шпалера (фото, GIF, WebP, MP4, WebM) з GPU-переходом
+# Set wallpaper (image, GIF, WebP, MP4, WebM) with live GPU transition
 rwall img ~/Wallpapers/cyber.mp4 --transition wave --duration 0.8 --fill cover
 rwall img ~/Wallpapers/scene.mp4 --speed 0.5 -o HDMI-A-1
 rwall speed 1.25
 
-# Плейлист / слайдшоу з папки
+# Slideshow / playlist from folder
 rwall playlist ~/Wallpapers --interval 600 --shuffle --transition grow
 rwall next
 rwall prev
 rwall playlist --stop
 
-# GPU-ефекти (комбінуй через '+' або ',')
+# GPU effects (combine freely with '+' or ',')
 rwall effect glitch+stereo --intensity 0.8
 rwall effect crt+bloom --intensity 0.75
 rwall effect noir | vhs | 3dglitch | cyberpunk | retro | rainynight | music
 rwall effect none
 
-# Ефект-накладання з файлу (GIF / MP4 / WebM / прозорий PNG)
+# Media overlay (GIF / MP4 / WebM / transparent PNG)
 rwall overlay ~/Effects/snow.mp4 --blend screen --opacity 0.85
 rwall overlay --clear
 
-# PipeWire аудіо-реакція (візуалізатори + реакція всіх 14 GPU-ефектів на кік/бас)
+# PipeWire audio reactivity (visualizers + kick/bass reaction for all 14 GPU effects)
 rwall audio on --sensitivity 1.2 --fx-react 1.0 --fx-react-mask neon+bloom+glitch
 rwall audio on --eq-opacity 0.85 --circle-opacity 0.9 --apply-effects true
 rwall viz --color auto --circle-style dual_bars --circle-x 0.5 --circle-y 0.5 --circle-scale 1.1
-rwall viz --eq-style reflection --eq-color rainbow --eq-scale 1.2 --eq-offset 46 --eq-mirror true
+rwall viz --eq-style horizon --eq-color rainbow --eq-scale 1.15 --eq-mirror true
 rwall viz --color "#FF44CC"
-rwall palette on                                     # синхронізувати акцент Plasma зі шпалерою
+rwall palette on                                     # sync Plasma / Hyprland accent color
 
-# Збережені профілі та розклад День/Ніч
+# Saved profiles & Day/Night schedule
 rwall profile save chill
 rwall profile load chill
 rwall profile list
 rwall day-night on --morning chill --day work --evening synth --night noir
 
-# Портативні пакети тем (.rwall)
+# Portable .rwall theme packs
 rwall pack export ~/Themes/cyber.rwall --name "Cyber Night"
 rwall pack import ~/Themes/cyber.rwall
 
-# Автодоповнення оболонки
+# Multi-WM daemon & standalone Settings GUI
+rwall gui
+rwall daemon --windowed
+
+# Shell completions
 rwall completions zsh  > ~/.zfunc/_rwall
 rwall completions bash > ~/.local/share/bash-completion/completions/rwall
 rwall completions fish > ~/.config/fish/completions/rwall.fish
 
-# Пауза, очищення та статус
+# Pause, solid color clear, and status
 rwall pause
 rwall resume
 rwall clear 121216
 rwall status
 ```
 
-## Швидке прев'ю у вікні (працює в будь-якому DE/WM)
-```bash
-rwall-daemon --windowed
-rwall gui
-```
+---
 
-## Ліцензія
-Проєкт розповсюджується за ліцензією [GNU GPL v3.0](LICENSE) — повністю відкритий вихідний код: будь-які похідні версії також зобов'язані залишатися відкритими під GPL v3.0.
+## License
+
+RWall is free and open-source software licensed under the **[GNU General Public License v3.0 or later](LICENSE)** (`GPL-3.0-or-later`). Anyone is free to use, study, modify, and share it, and derivative works must remain open-source under the same license.
