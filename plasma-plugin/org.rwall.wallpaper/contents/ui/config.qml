@@ -36,6 +36,7 @@ ColumnLayout {
     property double cfg_EqGlow: 1.0
     property bool cfg_EqShowPeaks: true
     property var fxParamsObj: ({})
+    property bool _updatingFxJson: false
     property string cfg_OverlaySource: ""
     property string cfg_OverlayBlend: "screen"
     property double cfg_OverlayOpacity: 0.85
@@ -268,6 +269,45 @@ ColumnLayout {
         { value: "overlay",  label: "Перекриття (Overlay — контрастне змішування)" }
     ]
 
+    // ─── Responsive layout helpers (prevent horizontal overflow in narrow KCM) ─
+    component FitForm : Kirigami.FormLayout {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.preferredWidth: 0
+        Layout.maximumWidth: root.width
+        wideMode: root.width >= Kirigami.Units.gridUnit * 38
+    }
+
+    component WrapCheckBox : QQC2.CheckBox {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.preferredWidth: 0
+    }
+
+    component FitComboBox : QQC2.ComboBox {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.preferredWidth: 0
+    }
+
+    component FitRow : RowLayout {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.preferredWidth: 0
+    }
+
+    component FitTextField : QQC2.TextField {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.preferredWidth: 0
+    }
+
+    component FitSlider : QQC2.Slider {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.preferredWidth: 0
+    }
+
     RWallTools {
         id: rwallTools
     }
@@ -282,7 +322,11 @@ ColumnLayout {
         reloadProfiles()
     }
 
-    onCfg_EffectParamsJsonChanged: syncFxParamsFromJson()
+    onCfg_EffectParamsJsonChanged: {
+        if (!root._updatingFxJson) {
+            syncFxParamsFromJson()
+        }
+    }
 
     function syncFxParamsFromJson() {
         try {
@@ -312,15 +356,19 @@ ColumnLayout {
         ]
         arr[idx] = Number(val.toFixed(3))
         next[spec.key] = arr
+        root._updatingFxJson = true
         root.fxParamsObj = next
         root.cfg_EffectParamsJson = JSON.stringify(next)
+        root._updatingFxJson = false
     }
 
     function resetFxParams(spec) {
         const next = Object.assign({}, root.fxParamsObj)
         delete next[spec.key]
+        root._updatingFxJson = true
         root.fxParamsObj = next
         root.cfg_EffectParamsJson = JSON.stringify(next)
+        root._updatingFxJson = false
     }
 
     function formatFxVal(param, val) {
@@ -780,20 +828,22 @@ ColumnLayout {
     QQC2.TabBar {
         id: tabBar
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.preferredWidth: 0
+        clip: true
 
-        QQC2.TabButton { text: "Шпалера" }
-        QQC2.TabButton { text: "Ефекти" }
-        QQC2.TabButton { text: "Аудіо та MPRIS" }
-        QQC2.TabButton { text: "Віджети" }
-        QQC2.TabButton { text: "Профілі та Теми" }
-        QQC2.TabButton { text: "Енергія та CLI" }
+        QQC2.TabButton { text: "Шпалера"; width: implicitWidth }
+        QQC2.TabButton { text: "Ефекти";  width: implicitWidth }
+        QQC2.TabButton { text: "Аудіо";   width: implicitWidth }
+        QQC2.TabButton { text: "Віджети"; width: implicitWidth }
+        QQC2.TabButton { text: "Профілі"; width: implicitWidth }
+        QQC2.TabButton { text: "Система"; width: implicitWidth }
     }
 
     // =========================================================================
     // TAB 0: ШПАЛЕРА (Галерея мініатюр, Drag & Drop, Wallpaper Engine, Плейлист)
     // =========================================================================
-    Kirigami.FormLayout {
-        Layout.fillWidth: true
+    FitForm {
         visible: tabBar.currentIndex === 0
 
         Kirigami.Separator {
@@ -804,15 +854,19 @@ ColumnLayout {
         ColumnLayout {
             Kirigami.FormData.label: "Галерея:"
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
             spacing: Kirigami.Units.smallSpacing
 
-            RowLayout {
+            Flow {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: 0
                 spacing: Kirigami.Units.smallSpacing
 
                 QQC2.TextField {
-                    Layout.fillWidth: true
-                    placeholderText: "Пошук за назвою або типом (video, gif)…"
+                    width: Math.min(parent.width, Math.max(160, parent.width - 240))
+                    placeholderText: "Пошук за назвою або типом…"
                     text: galleryModel.searchQuery
                     onTextChanged: galleryModel.searchQuery = text
                 }
@@ -1015,12 +1069,10 @@ ColumnLayout {
             Kirigami.FormData.label: "Джерело та відображення"
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Файл шпалери:"
-            Layout.fillWidth: true
 
-            QQC2.TextField {
-                Layout.fillWidth: true
+            FitTextField {
                 text: root.cfg_Image
                 placeholderText: "Зображення, GIF, WebP, MP4, WebM… або rwall img <file>"
                 onEditingFinished: root.cfg_Image = text
@@ -1038,7 +1090,7 @@ ColumnLayout {
             }
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Масштабування:"
             model: root.fillModes
             textRole: "label"
@@ -1049,6 +1101,8 @@ ColumnLayout {
         Flow {
             Kirigami.FormData.label: "Орієнтація:"
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Button {
@@ -1081,7 +1135,7 @@ ColumnLayout {
             }
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Ефект переходу:"
             model: root.transitions
             textRole: "label"
@@ -1099,12 +1153,10 @@ ColumnLayout {
             onValueModified: root.cfg_TransitionDuration = value / 1000.0
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Швидкість відео / GIF:"
-            Layout.fillWidth: true
 
-            QQC2.Slider {
-                Layout.fillWidth: true
+            FitSlider {
                 from: 0.25
                 to: 2.0
                 stepSize: 0.05
@@ -1119,12 +1171,10 @@ ColumnLayout {
             }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "3D-паралакс миші:"
-            Layout.fillWidth: true
 
-            QQC2.Slider {
-                Layout.fillWidth: true
+            FitSlider {
                 from: 0.0
                 to: 1.0
                 stepSize: 0.05
@@ -1144,12 +1194,10 @@ ColumnLayout {
             Kirigami.FormData.label: "Плейлист / Слайдшоу та тема KDE"
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Папка слайдшоу:"
-            Layout.fillWidth: true
 
-            QQC2.TextField {
-                Layout.fillWidth: true
+            FitTextField {
                 text: root.cfg_PlaylistDir
                 placeholderText: "Порожньо = одна шпалера (або rwall playlist <dir>)"
                 onEditingFinished: root.cfg_PlaylistDir = text
@@ -1167,8 +1215,12 @@ ColumnLayout {
             }
         }
 
-        RowLayout {
+        Flow {
             Kirigami.FormData.label: "Інтервал (сек):"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
+            spacing: Kirigami.Units.smallSpacing
             enabled: root.cfg_PlaylistDir.length > 0
 
             QQC2.SpinBox {
@@ -1186,7 +1238,7 @@ ColumnLayout {
             }
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Акцент Plasma:"
             text: "Автоматично синхронізувати акцентний колір теми KDE зі шпалерою"
             checked: root.cfg_PaletteSyncPlasma
@@ -1197,8 +1249,7 @@ ColumnLayout {
     // =========================================================================
     // TAB 1: ЕФЕКТИ (GPU-ефекти, накладання з файлу, власний GLSL-шейдер)
     // =========================================================================
-    Kirigami.FormLayout {
-        Layout.fillWidth: true
+    FitForm {
         visible: tabBar.currentIndex === 1
 
         Kirigami.Separator {
@@ -1209,10 +1260,14 @@ ColumnLayout {
         ColumnLayout {
             Kirigami.FormData.label: "Ефекти:"
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: 0
                 text: root.activeVisualSummary() + ((root.cfg_EffectsMask & 16383) !== 0 ? "  (параметри розкрито нижче)" : "")
                 font.bold: (root.cfg_EffectsMask & 16383) !== 0
                 opacity: (root.cfg_EffectsMask & 16383) !== 0 ? 1.0 : 0.7
@@ -1221,6 +1276,8 @@ ColumnLayout {
 
             Flow {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: 0
                 spacing: Kirigami.Units.smallSpacing
 
                 QQC2.Button { text: "Скинути ефекти"; enabled: (root.cfg_EffectsMask & 16383) !== 0; onClicked: root.applyVisualPreset(0) }
@@ -1234,6 +1291,8 @@ ColumnLayout {
 
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: 0
                 spacing: 4
 
                 Repeater {
@@ -1244,6 +1303,8 @@ ColumnLayout {
                         readonly property bool active: root.hasEffect(spec.bit)
 
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 0
                         implicitHeight: cardCol.implicitHeight + 12
                         radius: 6
                         color: active
@@ -1264,6 +1325,7 @@ ColumnLayout {
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: Kirigami.Units.smallSpacing
 
                                 QQC2.CheckBox {
@@ -1273,6 +1335,8 @@ ColumnLayout {
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: 0
                                     spacing: 0
 
                                     QQC2.Label {
@@ -1280,6 +1344,8 @@ ColumnLayout {
                                         font.bold: fxCard.active
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 0
                                     }
 
                                     QQC2.Label {
@@ -1288,6 +1354,8 @@ ColumnLayout {
                                         font.pointSize: Kirigami.Theme.smallFont.pointSize
                                         wrapMode: Text.WordWrap
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 0
                                     }
                                 }
 
@@ -1314,20 +1382,21 @@ ColumnLayout {
                             }
 
                             // Auto-expanded per-effect 4-parameter tuning panel
-                            GridLayout {
+                            ColumnLayout {
                                 visible: fxCard.active
                                 Layout.fillWidth: true
-                                Layout.leftMargin: Kirigami.Units.gridUnit * 1.6
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: 0
+                                Layout.leftMargin: Kirigami.Units.gridUnit * 1.2
                                 Layout.topMargin: 2
-                                columns: 4
-                                columnSpacing: Kirigami.Units.smallSpacing
-                                rowSpacing: 2
+                                spacing: 2
 
                                 Repeater {
                                     model: fxCard.spec.params
                                     delegate: RowLayout {
-                                        Layout.columnSpan: 4
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 0
                                         spacing: Kirigami.Units.smallSpacing
 
                                         readonly property var pSpec: modelData
@@ -1335,7 +1404,9 @@ ColumnLayout {
                                         readonly property double curVal: root.getFxParam(fxCard.spec, pIdx)
 
                                         QQC2.Label {
-                                            Layout.minimumWidth: Kirigami.Units.gridUnit * 7.5
+                                            Layout.preferredWidth: Kirigami.Units.gridUnit * 6.5
+                                            Layout.minimumWidth: Kirigami.Units.gridUnit * 5.0
+                                            elide: Text.ElideRight
                                             text: pSpec.label
                                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                                             opacity: 0.9
@@ -1351,17 +1422,23 @@ ColumnLayout {
                                             border.color: Kirigami.Theme.disabledTextColor
                                         }
 
-                                        QQC2.Slider {
-                                            Layout.fillWidth: true
+                                        FitSlider {
+                                            id: fxSlider
                                             from: pSpec.min
                                             to: pSpec.max
                                             stepSize: pSpec.step
-                                            value: curVal
                                             onMoved: root.setFxParam(fxCard.spec, pIdx, value)
+
+                                            Binding {
+                                                target: fxSlider
+                                                property: "value"
+                                                value: curVal
+                                                when: !fxSlider.pressed
+                                            }
                                         }
 
                                         QQC2.Label {
-                                            Layout.minimumWidth: Kirigami.Units.gridUnit * 3.2
+                                            Layout.minimumWidth: Kirigami.Units.gridUnit * 2.8
                                             horizontalAlignment: Text.AlignRight
                                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                                             text: root.formatFxVal(pSpec, curVal)
@@ -1375,13 +1452,11 @@ ColumnLayout {
             }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Загальна сила (майстер):"
-            Layout.fillWidth: true
             enabled: root.cfg_EffectsMask !== 0
 
-            QQC2.Slider {
-                Layout.fillWidth: true
+            FitSlider {
                 from: 0.0; to: 1.0; stepSize: 0.05
                 value: root.cfg_EffectIntensity
                 onMoved: root.cfg_EffectIntensity = value
@@ -1399,20 +1474,18 @@ ColumnLayout {
             Kirigami.FormData.label: "🎵 Реакція GPU-ефектів на музику (Кік / Бас)"
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Аудіо-реакція:"
             text: "Слухати музику через PipeWire (0% CPU/GPU у тиші)"
             checked: root.cfg_AudioReactive
             onToggled: root.cfg_AudioReactive = checked
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Сила реакції ефектів:"
-            Layout.fillWidth: true
             enabled: root.cfg_AudioReactive
 
-            QQC2.Slider {
-                Layout.fillWidth: true
+            FitSlider {
                 from: 0.0; to: 2.0; stepSize: 0.05
                 value: root.cfg_FxAudioStrength
                 onMoved: root.cfg_FxAudioStrength = value
@@ -1428,6 +1501,8 @@ ColumnLayout {
         Flow {
             Kirigami.FormData.label: "Які ефекти реагують:"
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
             spacing: Kirigami.Units.smallSpacing
             enabled: root.cfg_AudioReactive
 
@@ -1458,12 +1533,10 @@ ColumnLayout {
             Kirigami.FormData.label: "Ефект-накладання з файлу (GIF / Відео / PNG)"
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Файл ефекту:"
-            Layout.fillWidth: true
 
-            QQC2.TextField {
-                Layout.fillWidth: true
+            FitTextField {
                 text: root.cfg_OverlaySource
                 placeholderText: "Сніг, іскри, дощ, плівка… (GIF, WebP, MP4, WebM, PNG)"
                 onEditingFinished: root.cfg_OverlaySource = text
@@ -1472,7 +1545,7 @@ ColumnLayout {
             QQC2.Button { text: "✕"; enabled: root.cfg_OverlaySource.length > 0; onClicked: root.cfg_OverlaySource = "" }
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Режим накладання:"
             enabled: root.cfg_OverlaySource.length > 0
             model: root.blendModes
@@ -1481,13 +1554,11 @@ ColumnLayout {
             onActivated: root.cfg_OverlayBlend = root.blendModes[currentIndex].value
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Прозорість ефекту:"
-            Layout.fillWidth: true
             enabled: root.cfg_OverlaySource.length > 0
 
-            QQC2.Slider {
-                Layout.fillWidth: true
+            FitSlider {
                 from: 0.0; to: 1.0; stepSize: 0.05
                 value: root.cfg_OverlayOpacity
                 onMoved: root.cfg_OverlayOpacity = value
@@ -1504,12 +1575,10 @@ ColumnLayout {
             Kirigami.FormData.label: "Власний GLSL-шейдер (для просунутих)"
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Шейдер (.frag / .qsb):"
-            Layout.fillWidth: true
 
-            QQC2.TextField {
-                Layout.fillWidth: true
+            FitTextField {
                 text: root.cfg_CustomShader
                 placeholderText: "Порожньо = вбудований (~/.config/rwall/shaders/*.frag)"
                 onEditingFinished: root.cfg_CustomShader = text
@@ -1522,8 +1591,7 @@ ColumnLayout {
     // =========================================================================
     // TAB 2: АУДІО ТА MPRIS
     // =========================================================================
-    Kirigami.FormLayout {
-        Layout.fillWidth: true
+    FitForm {
         visible: tabBar.currentIndex === 2
 
         Kirigami.Separator {
@@ -1531,20 +1599,18 @@ ColumnLayout {
             Kirigami.FormData.label: "Загальне захоплення звуку (PipeWire)"
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Аудіо-реакція:"
             text: "Слухати системний звук (16-смуговий FFT + Auto-Gain)"
             checked: root.cfg_AudioReactive
             onToggled: root.cfg_AudioReactive = checked
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Чутливість аудіо:"
-            Layout.fillWidth: true
             enabled: root.cfg_AudioReactive
 
-            QQC2.Slider {
-                Layout.fillWidth: true
+            FitSlider {
                 from: 0.2; to: 4.0; stepSize: 0.1
                 value: root.cfg_AudioSensitivity
                 onMoved: root.cfg_AudioSensitivity = value
@@ -1556,7 +1622,7 @@ ColumnLayout {
             }
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Ефекти на візуалізатор:"
             text: "Накладати GPU-ефекти (глітч, 3D-стерео, bloom, CRT…) на еквалайзер і круг"
             enabled: root.hasEffect(16384) || root.hasEffect(32768)
@@ -1566,10 +1632,10 @@ ColumnLayout {
 
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
-            Kirigami.FormData.label: "Нижній еквалайзер (12 стилів)"
+            Kirigami.FormData.label: "Нижній еквалайзер (13 стилів)"
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Увімкнути:"
             text: "Показувати еквалайзер по нижній кромці екрана при музиці"
             checked: root.hasEffect(16384)
@@ -1579,7 +1645,7 @@ ColumnLayout {
             }
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Стиль еквалайзера:"
             enabled: root.hasEffect(16384)
             model: root.eqStyles
@@ -1588,7 +1654,7 @@ ColumnLayout {
             onActivated: root.cfg_EqStyle = root.eqStyles[currentIndex].value
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Колір еквалайзера:"
             enabled: root.hasEffect(16384)
             model: root.vizColorModes
@@ -1597,45 +1663,41 @@ ColumnLayout {
             onActivated: root.cfg_EqColorMode = root.vizColorModes[currentIndex].value
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Колір EQ (#HEX):"
             visible: root.hasEffect(16384) && root.cfg_EqColorMode === "custom"
-            Layout.fillWidth: true
 
             Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_EqCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
-            QQC2.TextField { Layout.fillWidth: true; text: root.cfg_EqCustomColor; placeholderText: "#59D9FF"; onEditingFinished: root.cfg_EqCustomColor = text }
+            FitTextField { text: root.cfg_EqCustomColor; placeholderText: "#59D9FF"; onEditingFinished: root.cfg_EqCustomColor = text }
             QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("eq", root.cfg_EqCustomColor) }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Висота:"
-            Layout.fillWidth: true
             enabled: root.hasEffect(16384)
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.3; to: 3.0; stepSize: 0.1; value: root.cfg_EqScale; onMoved: root.cfg_EqScale = value }
+            FitSlider { from: 0.3; to: 3.0; stepSize: 0.1; value: root.cfg_EqScale; onMoved: root.cfg_EqScale = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqScale * 100) + "%" }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Прозорість:"
-            Layout.fillWidth: true
             enabled: root.hasEffect(16384)
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.0; to: 1.0; stepSize: 0.05; value: root.cfg_EqOpacity; onMoved: root.cfg_EqOpacity = value }
+            FitSlider { from: 0.0; to: 1.0; stepSize: 0.05; value: root.cfg_EqOpacity; onMoved: root.cfg_EqOpacity = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqOpacity * 100) + "%" }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Відступ знизу:"
-            Layout.fillWidth: true
             enabled: root.hasEffect(16384)
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0; to: 120; stepSize: 2; value: root.cfg_EqOffsetY; onMoved: root.cfg_EqOffsetY = value }
+            FitSlider { from: 0; to: 120; stepSize: 2; value: root.cfg_EqOffsetY; onMoved: root.cfg_EqOffsetY = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqOffsetY) + " px" }
             QQC2.Button { text: "Над панеллю"; onClicked: root.cfg_EqOffsetY = 46 }
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Дзеркало:"
             text: "Симетрично від центру (баси в центрі, баланс по краях)"
             enabled: root.hasEffect(16384)
@@ -1643,34 +1705,31 @@ ColumnLayout {
             onToggled: root.cfg_EqMirror = checked
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Щільність смуг:"
-            Layout.fillWidth: true
             enabled: root.hasEffect(16384)
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.5; to: 2.0; stepSize: 0.1; value: root.cfg_EqDensity; onMoved: root.cfg_EqDensity = value }
+            FitSlider { from: 0.5; to: 2.0; stepSize: 0.1; value: root.cfg_EqDensity; onMoved: root.cfg_EqDensity = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqDensity * 100) + "%" }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Товщина стовпчиків:"
-            Layout.fillWidth: true
             enabled: root.hasEffect(16384)
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.4; to: 1.8; stepSize: 0.05; value: root.cfg_EqBarWidth; onMoved: root.cfg_EqBarWidth = value }
+            FitSlider { from: 0.4; to: 1.8; stepSize: 0.05; value: root.cfg_EqBarWidth; onMoved: root.cfg_EqBarWidth = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqBarWidth * 100) + "%" }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Світіння (Glow):"
-            Layout.fillWidth: true
             enabled: root.hasEffect(16384)
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.0; to: 2.2; stepSize: 0.1; value: root.cfg_EqGlow; onMoved: root.cfg_EqGlow = value }
+            FitSlider { from: 0.0; to: 2.2; stepSize: 0.1; value: root.cfg_EqGlow; onMoved: root.cfg_EqGlow = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqGlow * 100) + "%" }
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Падаючі піки:"
             text: "Показувати верхні індикатори піків (Peak Hold)"
             enabled: root.hasEffect(16384)
@@ -1683,7 +1742,7 @@ ColumnLayout {
             Kirigami.FormData.label: "Аудіо-круг (12 стилів)"
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Увімкнути:"
             text: "Показувати пульсуючий аудіо-круг при музиці"
             checked: root.hasEffect(32768)
@@ -1693,7 +1752,7 @@ ColumnLayout {
             }
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Стиль круга:"
             enabled: root.hasEffect(32768)
             model: root.circleStyles
@@ -1702,7 +1761,7 @@ ColumnLayout {
             onActivated: root.cfg_CircleStyle = root.circleStyles[currentIndex].value
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Колір круга:"
             enabled: root.hasEffect(32768)
             model: root.vizColorModes
@@ -1711,59 +1770,53 @@ ColumnLayout {
             onActivated: root.cfg_VizColorMode = root.vizColorModes[currentIndex].value
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Колір круга (#HEX):"
             visible: root.hasEffect(32768) && root.cfg_VizColorMode === "custom"
-            Layout.fillWidth: true
 
             Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_VizCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
-            QQC2.TextField { Layout.fillWidth: true; text: root.cfg_VizCustomColor; placeholderText: "#59D9FF"; onEditingFinished: root.cfg_VizCustomColor = text }
+            FitTextField { text: root.cfg_VizCustomColor; placeholderText: "#59D9FF"; onEditingFinished: root.cfg_VizCustomColor = text }
             QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("circle", root.cfg_VizCustomColor) }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Розмір:"
-            Layout.fillWidth: true
             enabled: root.hasEffect(32768)
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.45; to: 1.80; stepSize: 0.05; value: root.cfg_CircleScale; onMoved: root.cfg_CircleScale = value }
+            FitSlider { from: 0.45; to: 1.80; stepSize: 0.05; value: root.cfg_CircleScale; onMoved: root.cfg_CircleScale = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleScale * 100) + "%" }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Прозорість:"
-            Layout.fillWidth: true
             enabled: root.hasEffect(32768)
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.0; to: 1.0; stepSize: 0.05; value: root.cfg_CircleOpacity; onMoved: root.cfg_CircleOpacity = value }
+            FitSlider { from: 0.0; to: 1.0; stepSize: 0.05; value: root.cfg_CircleOpacity; onMoved: root.cfg_CircleOpacity = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleOpacity * 100) + "%" }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Позиція (X / Y):"
-            Layout.fillWidth: true
             enabled: root.hasEffect(32768)
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.10; to: 0.90; stepSize: 0.02; value: root.cfg_CircleX; onMoved: root.cfg_CircleX = value }
-            QQC2.Slider { Layout.fillWidth: true; from: 0.10; to: 0.90; stepSize: 0.02; value: root.cfg_CircleY; onMoved: root.cfg_CircleY = value }
+            FitSlider { from: 0.10; to: 0.90; stepSize: 0.02; value: root.cfg_CircleX; onMoved: root.cfg_CircleX = value }
+            FitSlider { from: 0.10; to: 0.90; stepSize: 0.02; value: root.cfg_CircleY; onMoved: root.cfg_CircleY = value }
             QQC2.Button { text: "Центр"; onClicked: { root.cfg_CircleX = 0.5; root.cfg_CircleY = 0.5 } }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Сила деформації / хвиль:"
-            Layout.fillWidth: true
             enabled: root.hasEffect(32768)
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.2; to: 2.5; stepSize: 0.05; value: root.cfg_CircleAmp; onMoved: root.cfg_CircleAmp = value }
+            FitSlider { from: 0.2; to: 2.5; stepSize: 0.05; value: root.cfg_CircleAmp; onMoved: root.cfg_CircleAmp = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleAmp * 100) + "%" }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Швидкість обертання:"
-            Layout.fillWidth: true
             enabled: root.hasEffect(32768)
 
-            QQC2.Slider { Layout.fillWidth: true; from: -2.0; to: 2.0; stepSize: 0.05; value: root.cfg_CircleRotSpeed; onMoved: root.cfg_CircleRotSpeed = value }
+            FitSlider { from: -2.0; to: 2.0; stepSize: 0.05; value: root.cfg_CircleRotSpeed; onMoved: root.cfg_CircleRotSpeed = value }
             QQC2.Label {
                 Layout.minimumWidth: Kirigami.Units.gridUnit * 3
                 horizontalAlignment: Text.AlignRight
@@ -1772,21 +1825,19 @@ ColumnLayout {
             QQC2.Button { text: "0"; onClicked: root.cfg_CircleRotSpeed = 0.0 }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Товщина ліній / променів:"
-            Layout.fillWidth: true
             enabled: root.hasEffect(32768)
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.4; to: 2.2; stepSize: 0.05; value: root.cfg_CircleThickness; onMoved: root.cfg_CircleThickness = value }
+            FitSlider { from: 0.4; to: 2.2; stepSize: 0.05; value: root.cfg_CircleThickness; onMoved: root.cfg_CircleThickness = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleThickness * 100) + "%" }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Світіння (Glow):"
-            Layout.fillWidth: true
             enabled: root.hasEffect(32768)
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.0; to: 2.2; stepSize: 0.1; value: root.cfg_CircleGlow; onMoved: root.cfg_CircleGlow = value }
+            FitSlider { from: 0.0; to: 2.2; stepSize: 0.1; value: root.cfg_CircleGlow; onMoved: root.cfg_CircleGlow = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleGlow * 100) + "%" }
         }
 
@@ -1795,17 +1846,16 @@ ColumnLayout {
             Kirigami.FormData.label: "Медіаплеєр (MPRIS)"
         }
 
-        QQC2.CheckBox { Kirigami.FormData.label: "Обкладинка:"; text: "Показувати обкладинку треку всередині аудіо-круга"; checked: root.cfg_ShowMprisArt; onToggled: root.cfg_ShowMprisArt = checked }
-        QQC2.CheckBox { Kirigami.FormData.label: "Назва треку:"; text: "Показувати назву та виконавця під аудіо-кругом"; checked: root.cfg_ShowMprisTrack; onToggled: root.cfg_ShowMprisTrack = checked }
-        QQC2.CheckBox { Kirigami.FormData.label: "Ефект вінілу:"; text: "Плавне обертання обкладинки треку як платівки"; enabled: root.cfg_ShowMprisArt; checked: root.cfg_MprisVinylSpin; onToggled: root.cfg_MprisVinylSpin = checked }
-        QQC2.CheckBox { Kirigami.FormData.label: "Колір з обкладинки:"; text: "У режимі «Авто» брати акцент із обкладинки треку, коли грає музика"; checked: root.cfg_MprisArtColor; onToggled: root.cfg_MprisArtColor = checked }
+        WrapCheckBox { Kirigami.FormData.label: "Обкладинка:"; text: "Показувати обкладинку треку всередині аудіо-круга"; checked: root.cfg_ShowMprisArt; onToggled: root.cfg_ShowMprisArt = checked }
+        WrapCheckBox { Kirigami.FormData.label: "Назва треку:"; text: "Показувати назву та виконавця під аудіо-кругом"; checked: root.cfg_ShowMprisTrack; onToggled: root.cfg_ShowMprisTrack = checked }
+        WrapCheckBox { Kirigami.FormData.label: "Ефект вінілу:"; text: "Плавне обертання обкладинки треку як платівки"; enabled: root.cfg_ShowMprisArt; checked: root.cfg_MprisVinylSpin; onToggled: root.cfg_MprisVinylSpin = checked }
+        WrapCheckBox { Kirigami.FormData.label: "Колір з обкладинки:"; text: "У режимі «Авто» брати акцент із обкладинки треку, коли грає музика"; checked: root.cfg_MprisArtColor; onToggled: root.cfg_MprisArtColor = checked }
     }
 
     // =========================================================================
     // TAB 3: ВІДЖЕТИ (Годинник, Системний монітор, Жива погода Open-Meteo)
     // =========================================================================
-    Kirigami.FormLayout {
-        Layout.fillWidth: true
+    FitForm {
         visible: tabBar.currentIndex === 3
 
         // ─── Годинник ─────────────────────────────────────────────────────────
@@ -1814,14 +1864,14 @@ ColumnLayout {
             Kirigami.FormData.label: "Годинник поверх шпалер (позаду іконок)"
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Годинник:"
             text: "Показувати годинник поверх шпалери"
             checked: root.cfg_ClockEnabled
             onToggled: root.cfg_ClockEnabled = checked
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Стиль:"
             enabled: root.cfg_ClockEnabled
             model: root.clockStyles; textRole: "label"
@@ -1829,7 +1879,7 @@ ColumnLayout {
             onActivated: root.cfg_ClockStyle = root.clockStyles[currentIndex].value
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Ефект годинника:"
             enabled: root.cfg_ClockEnabled
             model: root.clockEffects; textRole: "label"
@@ -1837,13 +1887,11 @@ ColumnLayout {
             onActivated: root.cfg_ClockEffect = root.clockEffects[currentIndex].value
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Шрифт:"
-            Layout.fillWidth: true
             enabled: root.cfg_ClockEnabled
 
-            QQC2.ComboBox {
-                Layout.fillWidth: true
+            FitComboBox {
                 model: root.quickClockFonts
                 textRole: "label"
                 currentIndex: root.optionIndex(root.quickClockFonts, root.cfg_ClockFont)
@@ -1851,7 +1899,7 @@ ColumnLayout {
             }
 
             QQC2.Button {
-                text: "Всі шрифти…"
+                text: "Шрифти…"
                 onClicked: {
                     clockFontDialog.selectedFont = Qt.font({ family: root.cfg_ClockFont || "sans-serif", pointSize: 16 })
                     clockFontDialog.open()
@@ -1867,7 +1915,7 @@ ColumnLayout {
             }
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Товщина шрифту:"
             enabled: root.cfg_ClockEnabled
             model: root.clockFontWeights; textRole: "label"
@@ -1875,7 +1923,7 @@ ColumnLayout {
             onActivated: root.cfg_ClockFontWeight = root.clockFontWeights[currentIndex].value
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Позиція:"
             enabled: root.cfg_ClockEnabled
             model: root.widgetPositions; textRole: "label"
@@ -1883,25 +1931,23 @@ ColumnLayout {
             onActivated: root.cfg_ClockPosition = root.widgetPositions[currentIndex].value
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Масштаб годинника:"
-            Layout.fillWidth: true
             enabled: root.cfg_ClockEnabled
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.5; to: 2.0; stepSize: 0.05; value: root.cfg_ClockScale; onMoved: root.cfg_ClockScale = value }
+            FitSlider { from: 0.5; to: 2.0; stepSize: 0.05; value: root.cfg_ClockScale; onMoved: root.cfg_ClockScale = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_ClockScale * 100) + "%" }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Прозорість годинника:"
-            Layout.fillWidth: true
             enabled: root.cfg_ClockEnabled
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_ClockOpacity; onMoved: root.cfg_ClockOpacity = value }
+            FitSlider { from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_ClockOpacity; onMoved: root.cfg_ClockOpacity = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_ClockOpacity * 100) + "%" }
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Колір годинника:"
             enabled: root.cfg_ClockEnabled
             model: root.widgetColorModes; textRole: "label"
@@ -1909,19 +1955,20 @@ ColumnLayout {
             onActivated: root.cfg_ClockColorMode = root.widgetColorModes[currentIndex].value
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Колір (#HEX):"
             visible: root.cfg_ClockEnabled && root.cfg_ClockColorMode === "custom"
-            Layout.fillWidth: true
 
             Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_ClockCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
-            QQC2.TextField { Layout.fillWidth: true; text: root.cfg_ClockCustomColor; onEditingFinished: root.cfg_ClockCustomColor = text }
+            FitTextField { text: root.cfg_ClockCustomColor; onEditingFinished: root.cfg_ClockCustomColor = text }
             QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("clock", root.cfg_ClockCustomColor) }
         }
 
         Flow {
             Kirigami.FormData.label: "Формат:"
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
             enabled: root.cfg_ClockEnabled
             spacing: Kirigami.Units.largeSpacing
 
@@ -1930,7 +1977,7 @@ ColumnLayout {
             QQC2.CheckBox { text: "Дата";    checked: root.cfg_ClockShowDate;    onToggled: root.cfg_ClockShowDate = checked }
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "🎵 Реакція на музику:"
             enabled: root.cfg_ClockEnabled
             text: "Пульсація та неонове світіння годинника в такт кіку (незалежно від ефектів)"
@@ -1941,12 +1988,11 @@ ColumnLayout {
             }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Сила реакції годинника:"
-            Layout.fillWidth: true
             visible: root.cfg_ClockEnabled && root.cfg_ClockAudioReact
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_ClockAudioStrength; onMoved: root.cfg_ClockAudioStrength = value }
+            FitSlider { from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_ClockAudioStrength; onMoved: root.cfg_ClockAudioStrength = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_ClockAudioStrength * 100) + "%" }
         }
 
@@ -1956,14 +2002,14 @@ ColumnLayout {
             Kirigami.FormData.label: "Системний монітор (CPU / RAM / GPU / Температура)"
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Системний монітор:"
             text: "Показувати завантаження CPU, RAM, GPU, VRAM та температури"
             checked: root.cfg_SysMonEnabled
             onToggled: root.cfg_SysMonEnabled = checked
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Стиль:"
             enabled: root.cfg_SysMonEnabled
             model: root.widgetStyles; textRole: "label"
@@ -1971,7 +2017,7 @@ ColumnLayout {
             onActivated: root.cfg_SysMonStyle = root.widgetStyles[currentIndex].value
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Позиція:"
             enabled: root.cfg_SysMonEnabled
             model: root.widgetPositions; textRole: "label"
@@ -1979,25 +2025,23 @@ ColumnLayout {
             onActivated: root.cfg_SysMonPosition = root.widgetPositions[currentIndex].value
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Масштаб монітора:"
-            Layout.fillWidth: true
             enabled: root.cfg_SysMonEnabled
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.6; to: 1.8; stepSize: 0.05; value: root.cfg_SysMonScale; onMoved: root.cfg_SysMonScale = value }
+            FitSlider { from: 0.6; to: 1.8; stepSize: 0.05; value: root.cfg_SysMonScale; onMoved: root.cfg_SysMonScale = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_SysMonScale * 100) + "%" }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Прозорість монітора:"
-            Layout.fillWidth: true
             enabled: root.cfg_SysMonEnabled
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_SysMonOpacity; onMoved: root.cfg_SysMonOpacity = value }
+            FitSlider { from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_SysMonOpacity; onMoved: root.cfg_SysMonOpacity = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_SysMonOpacity * 100) + "%" }
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Колір:"
             enabled: root.cfg_SysMonEnabled
             model: root.widgetColorModes; textRole: "label"
@@ -2005,19 +2049,20 @@ ColumnLayout {
             onActivated: root.cfg_SysMonColorMode = root.widgetColorModes[currentIndex].value
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Колір (#HEX):"
             visible: root.cfg_SysMonEnabled && root.cfg_SysMonColorMode === "custom"
-            Layout.fillWidth: true
 
             Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_SysMonCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
-            QQC2.TextField { Layout.fillWidth: true; text: root.cfg_SysMonCustomColor; onEditingFinished: root.cfg_SysMonCustomColor = text }
+            FitTextField { text: root.cfg_SysMonCustomColor; onEditingFinished: root.cfg_SysMonCustomColor = text }
             QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("sysmon", root.cfg_SysMonCustomColor) }
         }
 
         Flow {
             Kirigami.FormData.label: "Метрики:"
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
             enabled: root.cfg_SysMonEnabled
             spacing: Kirigami.Units.largeSpacing
 
@@ -2025,7 +2070,7 @@ ColumnLayout {
             QQC2.CheckBox { text: "Температура °C"; checked: root.cfg_SysMonShowTemp; onToggled: root.cfg_SysMonShowTemp = checked }
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "🎵 Реакція на музику:"
             enabled: root.cfg_SysMonEnabled
             text: "Пульсація та неонове світіння монітора в такт кіку (незалежно від ефектів)"
@@ -2036,12 +2081,11 @@ ColumnLayout {
             }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Сила реакції монітора:"
-            Layout.fillWidth: true
             visible: root.cfg_SysMonEnabled && root.cfg_SysMonAudioReact
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_SysMonAudioStrength; onMoved: root.cfg_SysMonAudioStrength = value }
+            FitSlider { from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_SysMonAudioStrength; onMoved: root.cfg_SysMonAudioStrength = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_SysMonAudioStrength * 100) + "%" }
         }
 
@@ -2051,23 +2095,22 @@ ColumnLayout {
             Kirigami.FormData.label: "Жива погода (Open-Meteo, без API-ключів)"
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Віджет погоди:"
             text: "Показувати поточну температуру, вітер і вологість на шпалері"
             checked: root.cfg_WeatherEnabled
             onToggled: root.cfg_WeatherEnabled = checked
         }
 
-        QQC2.TextField {
+        FitTextField {
             Kirigami.FormData.label: "Місто (або lat, lon):"
-            Layout.fillWidth: true
             enabled: root.cfg_WeatherEnabled || root.cfg_WeatherEffectMode === "auto" || root.cfg_WeatherAutoRain || root.cfg_WeatherNightDim
             text: root.cfg_WeatherCity
             placeholderText: "Kyiv, Lviv, Odesa або 50.45, 30.52"
             onTextEdited: root.cfg_WeatherCity = text
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Стиль віджета:"
             enabled: root.cfg_WeatherEnabled
             model: root.weatherWidgetStyles; textRole: "label"
@@ -2075,7 +2118,7 @@ ColumnLayout {
             onActivated: root.cfg_WeatherStyle = root.weatherWidgetStyles[currentIndex].value
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Позиція віджета:"
             enabled: root.cfg_WeatherEnabled
             model: root.widgetPositions; textRole: "label"
@@ -2083,25 +2126,23 @@ ColumnLayout {
             onActivated: root.cfg_WeatherPosition = root.widgetPositions[currentIndex].value
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Масштаб віджета:"
-            Layout.fillWidth: true
             enabled: root.cfg_WeatherEnabled
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.6; to: 1.8; stepSize: 0.05; value: root.cfg_WeatherScale; onMoved: root.cfg_WeatherScale = value }
+            FitSlider { from: 0.6; to: 1.8; stepSize: 0.05; value: root.cfg_WeatherScale; onMoved: root.cfg_WeatherScale = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_WeatherScale * 100) + "%" }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Прозорість віджета:"
-            Layout.fillWidth: true
             enabled: root.cfg_WeatherEnabled
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_WeatherOpacity; onMoved: root.cfg_WeatherOpacity = value }
+            FitSlider { from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_WeatherOpacity; onMoved: root.cfg_WeatherOpacity = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_WeatherOpacity * 100) + "%" }
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Колір віджета:"
             enabled: root.cfg_WeatherEnabled
             model: root.widgetColorModes; textRole: "label"
@@ -2109,17 +2150,16 @@ ColumnLayout {
             onActivated: root.cfg_WeatherColorMode = root.widgetColorModes[currentIndex].value
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Колір (#HEX):"
             visible: root.cfg_WeatherEnabled && root.cfg_WeatherColorMode === "custom"
-            Layout.fillWidth: true
 
             Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_WeatherCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
-            QQC2.TextField { Layout.fillWidth: true; text: root.cfg_WeatherCustomColor; onEditingFinished: root.cfg_WeatherCustomColor = text }
+            FitTextField { text: root.cfg_WeatherCustomColor; onEditingFinished: root.cfg_WeatherCustomColor = text }
             QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("weather", root.cfg_WeatherCustomColor) }
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "🎵 Реакція на музику:"
             enabled: root.cfg_WeatherEnabled
             text: "Пульсація та неонове світіння погоди в такт кіку (незалежно від ефектів)"
@@ -2130,16 +2170,15 @@ ColumnLayout {
             }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Сила реакції погоди:"
-            Layout.fillWidth: true
             visible: root.cfg_WeatherEnabled && root.cfg_WeatherAudioReact
 
-            QQC2.Slider { Layout.fillWidth: true; from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_WeatherAudioStrength; onMoved: root.cfg_WeatherAudioStrength = value }
+            FitSlider { from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_WeatherAudioStrength; onMoved: root.cfg_WeatherAudioStrength = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_WeatherAudioStrength * 100) + "%" }
         }
 
-        QQC2.ComboBox {
+        FitComboBox {
             Kirigami.FormData.label: "Погодні GPU-ефекти:"
             model: root.weatherEffectModes
             textRole: "label"
@@ -2147,13 +2186,11 @@ ColumnLayout {
             onActivated: root.cfg_WeatherEffectMode = root.weatherEffectModes[currentIndex].value
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Інтенсивність / густота:"
-            Layout.fillWidth: true
             enabled: root.cfg_WeatherEffectMode !== "off"
 
-            QQC2.Slider {
-                Layout.fillWidth: true
+            FitSlider {
                 from: 0.05
                 to: 1.00
                 stepSize: 0.05
@@ -2168,13 +2205,11 @@ ColumnLayout {
             }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Прозорість ефекту:"
-            Layout.fillWidth: true
             enabled: root.cfg_WeatherEffectMode !== "off"
 
-            QQC2.Slider {
-                Layout.fillWidth: true
+            FitSlider {
                 from: 0.05
                 to: 1.00
                 stepSize: 0.05
@@ -2189,14 +2224,14 @@ ColumnLayout {
             }
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Краплі на склі:"
             text: "Додавати ефект крапель дощу на склі під час дощу або грози"
             checked: root.cfg_WeatherAutoRain
             onToggled: root.cfg_WeatherAutoRain = checked
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Нічне приглушення:"
             text: "М'яко приглушувати яскравість шпалери вночі (за даними Open-Meteo)"
             checked: root.cfg_WeatherNightDim
@@ -2207,8 +2242,7 @@ ColumnLayout {
     // =========================================================================
     // TAB 4: ПРОФІЛІ ТА ТЕМИ (Профілі в UI, День/Ніч, .rwall Експорт / Імпорт)
     // =========================================================================
-    Kirigami.FormLayout {
-        Layout.fillWidth: true
+    FitForm {
         visible: tabBar.currentIndex === 4
 
         Kirigami.Separator {
@@ -2216,18 +2250,16 @@ ColumnLayout {
             Kirigami.FormData.label: "Збережені профілі (шпалера + ефекти + аудіо + віджети)"
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Новий профіль:"
-            Layout.fillWidth: true
 
-            QQC2.TextField {
+            FitTextField {
                 id: newProfileName
-                Layout.fillWidth: true
                 placeholderText: "Наприклад: Робота, Музика, Ніч, Кіберпанк…"
             }
 
             QQC2.Button {
-                text: "Зберегти поточний"
+                text: "Зберегти"
                 enabled: newProfileName.text.trim().length > 0
                 onClicked: {
                     const nm = newProfileName.text.trim()
@@ -2246,6 +2278,8 @@ ColumnLayout {
         QQC2.Frame {
             Kirigami.FormData.label: "Список профілів:"
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
             Layout.preferredHeight: Kirigami.Units.gridUnit * 8
             padding: 2
 
@@ -2264,6 +2298,7 @@ ColumnLayout {
 
                             QQC2.Label {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: modelData
                                 font.bold: true
                                 elide: Text.ElideRight
@@ -2305,6 +2340,9 @@ ColumnLayout {
 
             QQC2.Label {
                 anchors.centerIn: parent
+                width: parent.width - 16
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
                 visible: root.profileNames.length === 0
                 text: "Ще немає збережених профілів — створіть перший вище"
                 opacity: 0.65
@@ -2316,7 +2354,7 @@ ColumnLayout {
             Kirigami.FormData.label: "Автоматичний розклад «День / Ніч»"
         }
 
-        QQC2.CheckBox {
+        WrapCheckBox {
             Kirigami.FormData.label: "Розклад:"
             text: "Автоматично перемикати профілі залежно від часу доби"
             checked: root.dnEnabled
@@ -2326,56 +2364,48 @@ ColumnLayout {
             }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Ранок (з год):"
-            Layout.fillWidth: true
             enabled: root.dnEnabled
 
             QQC2.SpinBox { from: 0; to: 23; value: root.dnMorningHour; onValueModified: root.dnMorningHour = value }
-            QQC2.ComboBox {
-                Layout.fillWidth: true
+            FitComboBox {
                 model: root.profileSlotOptions()
                 currentIndex: root.profileSlotIndex(root.dnMorning)
                 onActivated: root.dnMorning = currentIndex === 0 ? "" : root.profileNames[currentIndex - 1]
             }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "День (з год):"
-            Layout.fillWidth: true
             enabled: root.dnEnabled
 
             QQC2.SpinBox { from: 0; to: 23; value: root.dnDayHour; onValueModified: root.dnDayHour = value }
-            QQC2.ComboBox {
-                Layout.fillWidth: true
+            FitComboBox {
                 model: root.profileSlotOptions()
                 currentIndex: root.profileSlotIndex(root.dnDay)
                 onActivated: root.dnDay = currentIndex === 0 ? "" : root.profileNames[currentIndex - 1]
             }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Вечір (з год):"
-            Layout.fillWidth: true
             enabled: root.dnEnabled
 
             QQC2.SpinBox { from: 0; to: 23; value: root.dnEveningHour; onValueModified: root.dnEveningHour = value }
-            QQC2.ComboBox {
-                Layout.fillWidth: true
+            FitComboBox {
                 model: root.profileSlotOptions()
                 currentIndex: root.profileSlotIndex(root.dnEvening)
                 onActivated: root.dnEvening = currentIndex === 0 ? "" : root.profileNames[currentIndex - 1]
             }
         }
 
-        RowLayout {
+        FitRow {
             Kirigami.FormData.label: "Ніч (з год):"
-            Layout.fillWidth: true
             enabled: root.dnEnabled
 
             QQC2.SpinBox { from: 0; to: 23; value: root.dnNightHour; onValueModified: root.dnNightHour = value }
-            QQC2.ComboBox {
-                Layout.fillWidth: true
+            FitComboBox {
                 model: root.profileSlotOptions()
                 currentIndex: root.profileSlotIndex(root.dnNight)
                 onActivated: root.dnNight = currentIndex === 0 ? "" : root.profileNames[currentIndex - 1]
@@ -2393,18 +2423,20 @@ ColumnLayout {
             Kirigami.FormData.label: "Переносимі пакети тем (.rwall)"
         }
 
-        RowLayout {
+        Flow {
             Kirigami.FormData.label: "Пакет .rwall:"
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Button {
-                text: "Експортувати тему (.rwall)…"
+                text: "Експортувати (.rwall)…"
                 onClicked: packExportDialog.open()
             }
 
             QQC2.Button {
-                text: "Імпортувати тему (.rwall)…"
+                text: "Імпортувати (.rwall)…"
                 onClicked: packImportDialog.open()
             }
         }
@@ -2415,24 +2447,25 @@ ColumnLayout {
             font.bold: true
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
         }
     }
 
     // =========================================================================
-    // TAB 5: ЕНЕРГІЯ ТА CLI (VA-API, Автопауза, Довідка команд)
+    // TAB 5: ЕНЕРГІЯ ТА CLI (VA-API / NVDEC, Автопауза, Довідка команд)
     // =========================================================================
-    Kirigami.FormLayout {
-        Layout.fillWidth: true
+    FitForm {
         visible: tabBar.currentIndex === 5
 
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
-            Kirigami.FormData.label: "Продуктивність відео (VA-API)"
+            Kirigami.FormData.label: "Продуктивність відео (VA-API / NVDEC)"
         }
 
-        QQC2.CheckBox {
-            Kirigami.FormData.label: "VA-API декодування:"
-            text: "Апаратне GPU-декодування відео (рекомендовано для 4K 60fps; авто-fallback на CPU)"
+        WrapCheckBox {
+            Kirigami.FormData.label: "GPU-декодування:"
+            text: "Апаратне GPU-декодування відео (VA-API / NVIDIA NVDEC; авто-fallback на CPU)"
             checked: root.cfg_HwAccel
             onToggled: {
                 root.cfg_HwAccel = checked
@@ -2445,21 +2478,21 @@ ColumnLayout {
             Kirigami.FormData.label: "Ігровий режим та енергозбереження (0% CPU / GPU)"
         }
 
-        QQC2.CheckBox { Kirigami.FormData.label: "GameMode:";         text: "Автопауза при запуску ігор (Feral gamemoded / gamemoderun)"; checked: root.cfg_GameModeAutoPause; onToggled: root.cfg_GameModeAutoPause = checked }
-        QQC2.CheckBox { Kirigami.FormData.label: "Повний екран:";     text: "Автопауза, коли відкрите повноекранне вікно"; checked: root.cfg_PauseOnFullscreen; onToggled: root.cfg_PauseOnFullscreen = checked }
-        QQC2.CheckBox { Kirigami.FormData.label: "Розгорнуті вікна:"; text: "Автопауза, коли будь-яке вікно розгорнуте на весь екран"; checked: root.cfg_PauseOnMaximized; onToggled: root.cfg_PauseOnMaximized = checked }
-        QQC2.CheckBox { Kirigami.FormData.label: "Блокування:";       text: "Автопауза робочого столу, коли екран заблоковано"; checked: root.cfg_PauseOnLockScreen; onToggled: root.cfg_PauseOnLockScreen = checked }
-        QQC2.CheckBox { Kirigami.FormData.label: "Батарея (UPower):"; text: "Автопауза при роботі ноутбука від акумулятора"; checked: root.cfg_PauseOnBattery; onToggled: root.cfg_PauseOnBattery = checked }
+        WrapCheckBox { Kirigami.FormData.label: "GameMode:";         text: "Автопауза при запуску ігор (Feral gamemoded / gamemoderun)"; checked: root.cfg_GameModeAutoPause; onToggled: root.cfg_GameModeAutoPause = checked }
+        WrapCheckBox { Kirigami.FormData.label: "Повний екран:";     text: "Автопауза, коли відкрите повноекранне вікно"; checked: root.cfg_PauseOnFullscreen; onToggled: root.cfg_PauseOnFullscreen = checked }
+        WrapCheckBox { Kirigami.FormData.label: "Розгорнуті вікна:"; text: "Автопауза, коли будь-яке вікно розгорнуте на весь екран"; checked: root.cfg_PauseOnMaximized; onToggled: root.cfg_PauseOnMaximized = checked }
+        WrapCheckBox { Kirigami.FormData.label: "Блокування:";       text: "Автопауза робочого столу, коли екран заблоковано"; checked: root.cfg_PauseOnLockScreen; onToggled: root.cfg_PauseOnLockScreen = checked }
+        WrapCheckBox { Kirigami.FormData.label: "Батарея (UPower):"; text: "Автопауза при роботі ноутбука від акумулятора"; checked: root.cfg_PauseOnBattery; onToggled: root.cfg_PauseOnBattery = checked }
 
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: "Керування з терміналу (rwall CLI)"
         }
 
-        QQC2.Label { Kirigami.FormData.label: "Шпалера:";     text: "rwall img <file> -t wave -d 0.8"; opacity: 0.8; font.family: "monospace"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-        QQC2.Label { Kirigami.FormData.label: "Візуалізатор:"; text: "rwall viz --color auto --eq-color \"#FF00AA\" --eq-style led"; opacity: 0.8; font.family: "monospace"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-        QQC2.Label { Kirigami.FormData.label: "Профілі:";     text: "rwall profile save chill | rwall day-night on"; opacity: 0.8; font.family: "monospace"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-        QQC2.Label { Kirigami.FormData.label: "Теми .rwall:"; text: "rwall pack export mytheme.rwall | rwall pack import mytheme.rwall"; opacity: 0.8; font.family: "monospace"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+        QQC2.Label { Kirigami.FormData.label: "Шпалера:";     text: "rwall img <file> -t wave -d 0.8"; opacity: 0.8; font.family: "monospace"; wrapMode: Text.WrapAnywhere; Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0 }
+        QQC2.Label { Kirigami.FormData.label: "Візуалізатор:"; text: "rwall viz --color auto --eq-color \"#FF00AA\" --eq-style led"; opacity: 0.8; font.family: "monospace"; wrapMode: Text.WrapAnywhere; Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0 }
+        QQC2.Label { Kirigami.FormData.label: "Профілі:";     text: "rwall profile save chill | rwall day-night on"; opacity: 0.8; font.family: "monospace"; wrapMode: Text.WrapAnywhere; Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0 }
+        QQC2.Label { Kirigami.FormData.label: "Теми .rwall:"; text: "rwall pack export mytheme.rwall | rwall pack import mytheme.rwall"; opacity: 0.8; font.family: "monospace"; wrapMode: Text.WrapAnywhere; Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0 }
     }
 
     // ─── Dialogs ───────────────────────────────────────────────────────────────
