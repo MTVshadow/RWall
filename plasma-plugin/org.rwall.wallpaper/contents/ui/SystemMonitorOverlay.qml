@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Effects
-import "./org/rwall"
+import org.rwall 1.0
 
 Item {
     id: sysRoot

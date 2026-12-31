@@ -4,6 +4,7 @@
 #include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
+#include <memory>
 
 class RWallDevicesStats : public QObject {
     Q_OBJECT
@@ -38,10 +39,13 @@ private Q_SLOTS:
 private:
     void updateTimerState();
     void ensureDbusSignals();
+    void commitDevices(const QVariantList &list);
+    QVariantList readSysfsPowerSupplies() const;
 
     QTimer m_timer;
     bool m_active = false;
     bool m_paused = false;
     bool m_dbusConnected = false;
+    uint64_t m_requestSeq = 0;
     QVariantList m_devices;
 };
