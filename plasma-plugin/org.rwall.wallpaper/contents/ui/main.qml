@@ -164,6 +164,7 @@ WallpaperItem {
             ? root.configuration.PaletteSyncPlasma
             : false)
         customShader: root.configuration.CustomShader || ""
+        customShaderParamsJson: root.configuration.CustomShaderParamsJson || ""
         hwAccel: root.configuration.HwAccel !== undefined ? root.configuration.HwAccel : true
         fpsLimit: root.configuration.FpsLimit !== undefined ? root.configuration.FpsLimit : 0
         antiAliasing: root.configuration.AntiAliasing !== undefined ? root.configuration.AntiAliasing : 0
@@ -383,5 +384,34 @@ WallpaperItem {
         audioReactEnabled: root.audioActiveForWidgets && root.configuration.DevAudioReact === true
         audioKick: root.devKickValue
         paused: engineView.paused
+    }
+
+    // Shared reactive API object exposed to user QML/JS widgets (~/.config/rwall/widgets/*.qml)
+    QtObject {
+        id: rwallScriptApi
+        readonly property double audioBass: engineView.audioBass
+        readonly property double audioKick: engineView.audioKick
+        readonly property var audioBands: engineView.audioBands
+        readonly property color accentColor: engineView.accentColor
+        readonly property color accentColor2: engineView.accentColor2
+        readonly property double mouseX: engineView.mouseX
+        readonly property double mouseY: engineView.mouseY
+        readonly property bool mprisPlaying: engineView.mprisPlaying
+        readonly property string mprisTitle: engineView.mprisTitle
+        readonly property string mprisArtist: engineView.mprisArtist
+        readonly property string mprisArtUrl: engineView.mprisArtUrl
+        readonly property var weather: weatherWatcher
+        readonly property string outputName: engineView.outputName
+        readonly property bool paused: engineView.paused
+        readonly property real width: root.width
+        readonly property real height: root.height
+    }
+
+    // Opt-in Custom QML/JS User Widgets
+    UserWidgetsOverlay {
+        anchors.fill: parent
+        active: !root.isLockScreen && !root.isPreviewSurface && (root.configuration.CustomWidgetsEnabled === true)
+        widgetPathsJson: root.configuration.CustomWidgetsJson || "[]"
+        rwallApi: rwallScriptApi
     }
 }

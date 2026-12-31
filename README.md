@@ -33,7 +33,7 @@
   - **Post-Processing:** `Off`, **Standard** (ACES Filmic tone mapping + vibrance + subtle vignette), or **Ultra** (+ Contrast-Adaptive Sharpening **CAS** + HDR highlight bloom).
   - **Lighting:** `Off`, **Studio** (2.5D normal-mapped key light & specular relief), or **Dynamic** (cursor spotlight + audio-reactive edge rim lighting).
   - **Reflections:** `Off`, **Glossy/Wet Floor** (animated Fresnel reflection along the lower screen), or **Screen Glass + Floor** (+ cursor-parallax glass sheen).
-  - **Background Blur & Customizable Vignette:** **General uniform blur** or **13-tap 2D Gaussian blur** (keeps visualizers & widgets sharp on top) with strength & radius sliders, plus a dedicated **Vignette** with strength, radius, softness, and `#HEX` color picker.
+  - **Background Blur & Customizable Vignette:** **5 blur modes** (General uniform blur, 13-tap 2D Gaussian blur, plus **Horizontal, Vertical & Cross X+Y fluted-glass striped blur** — keeping visualizers & widgets sharp on top) with strength & radius sliders, plus **6 Vignette shapes** (Classic radial, Horizontal cinema bands, Vertical curtains, Rectangular frame, Horizontal stripes, Vertical stripes) with strength, radius, softness, and `#HEX` color picker.
 - **Shared Media Pool:** multiple monitors or settings previews displaying the same video/GIF decode it **once** (no duplicate RAM or hardware-decoder sessions).
 - **Live GPU transitions:** `fade`, `wipe`, `grow`, `wave`, `pixelate`, `none` (with configurable duration & angle) — smoothly crossfade between images ↔ GIFs ↔ videos.
 - **Per-monitor independence & GPU transforms:** independent settings per display plus zero-cost horizontal/vertical flip and 90°/180°/270° rotation.
@@ -42,7 +42,9 @@
 - **15 combinable post-processing effects** — each with **4 dedicated fine-tuning sliders** and an individual **`🎵` kick/bass/hi-hat music-reaction toggle** (plus a `0–200%` global reaction slider):
   `bw`, `glitch`, `film`, `stereo` (3D anaglyph), `crt` (edge-to-edge convex glass CRT, no black bars), `bloom`, `pixel`, `sepia`, `neon` (with kick-reactive edge glow great for Ambilight/LED strips), `vaporwave`, `rain`, `matrix`, `thermal`, `ripple` (kick-driven shockwaves + cursor waves), and **`glints`** (4-point diamond starbursts, bokeh & cursor/beat-reactive anamorphic lens flares).
 - **Interactive 3D Mouse Parallax:** smooth cursor-driven depth shift & zoom (accessible in both *Wallpaper* and *Effects* tabs), with exact shader-locked alignment for the MPRIS vinyl cover and track label.
-- **Custom user GLSL shaders:** load your own `.frag` / `.qsb` shaders from `~/.config/rwall/shaders/`.
+- **User Scripting Engine ([SCRIPTING.md](SCRIPTING.md)):**
+  - **ShaderToy-style GLSL scripts (`~/.config/rwall/shaders/*.glsl`):** write a short `vec3 rwallMain(vec2 uv, vec3 bg)` with live 16-band FFT (`rwallBand`/`rwallPeak`), `iBass`, `iKick`, `iMouse`, `iAccent1`, and up to 4 `// @param` directives — RWall auto-compiles via `qsb` and generates live UI sliders automatically.
+  - **Custom QML / JavaScript User Widgets (`~/.config/rwall/widgets/*.qml`):** opt-in desktop widgets receiving a clean reactive `rwall` API object (audio spectrum, MPRIS, weather, palette, pause state) — works identically on Plasma 6 and `rwall-daemon`, with **one-click starter examples** built right into Settings!
 - **5 procedural GPU weather shaders:** `snow`, `fog`, `rain`, `storm` (with sheet lightning), and `sun` (sunbeams / twinkling night stars) — synced automatically with real-world weather via Open-Meteo, plus optional night dimming.
 - **Media Overlay Layer:** composite animated `GIF`, `WebP`, `MP4`, `WebM`, or transparent `PNG` effects on top of your wallpaper (`screen`, `add`, `alpha`, `multiply`, `overlay`).
 

@@ -68,6 +68,14 @@ ColumnLayout {
     property bool cfg_MprisArtColor: false
     property bool cfg_PaletteSyncPlasma: false
     property string cfg_CustomShader: ""
+    property string cfg_CustomShaderParamsJson: ""
+    property bool cfg_CustomWidgetsEnabled: false
+    property string cfg_CustomWidgetsJson: "[]"
+    property var userShadersList: []
+    property var userWidgetsList: []
+    property var activeShaderMeta: ({ name: "", description: "", params: [], isSimpleScript: false })
+    property var activeShaderParamValues: [0.5, 0.5, 0.5, 0.5]
+    property string scriptStatusMsg: ""
     property bool cfg_ClockEnabled: false
     property string cfg_ClockStyle: "minimal"
     property string cfg_ClockEffect: "none"
@@ -471,6 +479,132 @@ ColumnLayout {
     Component.onCompleted: {
         syncFxParamsFromJson()
         reloadProfiles()
+        reloadUserScripts()
+    }
+
+    onCfg_CustomShaderChanged: {
+        refreshActiveShaderMeta(false)
+    }
+
+    onCfg_CustomShaderParamsJsonChanged: {
+        refreshActiveShaderMeta(false)
+    }
+
+    function reloadUserScripts() {
+        try {
+            root.userShadersList = rwallTools.listUserShaders() || []
+            root.userWidgetsList = rwallTools.listUserWidgets() || []
+        } catch (e) {
+            root.userShadersList = []
+            root.userWidgetsList = []
+        }
+        refreshActiveShaderMeta(false)
+    }
+
+    function refreshActiveShaderMeta(resetToDefaults) {
+        if (!root.cfg_CustomShader || root.cfg_CustomShader.trim().length === 0) {
+            root.activeShaderMeta = { name: "", description: "", params: [], isSimpleScript: false }
+            root.activeShaderParamValues = [0.5, 0.5, 0.5, 0.5]
+            return
+        }
+        const meta = rwallTools.parseShaderMetadata(root.cfg_CustomShader) || { name: "", description: "", params: [], isSimpleScript: false }
+        root.activeShaderMeta = meta
+        const params = meta.params || []
+        const vals = [0.5, 0.5, 0.5, 0.5]
+        for (let i = 0; i < 4 && i < params.length; ++i) {
+            vals[i] = Number(params[i].def)
+        }
+        if (!resetToDefaults && root.cfg_CustomShaderParamsJson && root.cfg_CustomShaderParamsJson.trim().length > 0) {
+            try {
+                const parsed = JSON.parse(root.cfg_CustomShaderParamsJson)
+                if (Array.isArray(parsed)) {
+                    for (let i = 0; i < 4 && i < parsed.length; ++i) {
+                        const num = Number(parsed[i])
+                        if (!isNaN(num)) {
+                            if (i < params.length) {
+                                vals[i] = Math.max(Number(params[i].min), Math.min(Number(params[i].max), num))
+                            } else {
+                                vals[i] = num
+                            }
+                        }
+                    }
+                }
+            } catch (e) {}
+        }
+        root.activeShaderParamValues = vals
+        if (resetToDefaults) {
+            root.cfg_CustomShaderParamsJson = params.length > 0 ? JSON.stringify(vals) : ""
+        }
+    }
+
+    function selectUserShaderPath(path) {
+        const clean = (path || "").trim()
+        root.cfg_CustomShader = clean
+        root.refreshActiveShaderMeta(true)
+    }
+
+    function setCustomShaderParam(idx, val) {
+        const arr = [
+            Number(root.activeShaderParamValues[0] !== undefined ? root.activeShaderParamValues[0] : 0.5),
+            Number(root.activeShaderParamValues[1] !== undefined ? root.activeShaderParamValues[1] : 0.5),
+            Number(root.activeShaderParamValues[2] !== undefined ? root.activeShaderParamValues[2] : 0.5),
+            Number(root.activeShaderParamValues[3] !== undefined ? root.activeShaderParamValues[3] : 0.5)
+        ]
+        arr[idx] = Math.round(Number(val) * 10000) / 10000
+        root.activeShaderParamValues = arr
+        root.cfg_CustomShaderParamsJson = JSON.stringify(arr)
+    }
+
+    function shaderDropdownModel() {
+        const items = ["(Вбудований шейдер RWall)"]
+        for (let i = 0; i < root.userShadersList.length; ++i) {
+            const s = root.userShadersList[i]
+            items.push(s.name + " (" + s.fileName + ")")
+        }
+        return items
+    }
+
+    function shaderDropdownIndex() {
+        if (!root.cfg_CustomShader) return 0
+        for (let i = 0; i < root.userShadersList.length; ++i) {
+            if (root.userShadersList[i].path === root.cfg_CustomShader) {
+                return i + 1
+            }
+        }
+        return 0
+    }
+
+    function enabledCustomWidgetsArray() {
+        try {
+            const parsed = JSON.parse(root.cfg_CustomWidgetsJson || "[]")
+            return Array.isArray(parsed) ? parsed : []
+        } catch (e) {
+            return []
+        }
+    }
+
+    function isCustomWidgetEnabled(path) {
+        return enabledCustomWidgetsArray().indexOf(path) !== -1
+    }
+
+    function toggleCustomWidget(path, checked) {
+        const arr = enabledCustomWidgetsArray().slice()
+        const idx = arr.indexOf(path)
+        if (checked && idx === -1) {
+            arr.push(path)
+        } else if (!checked && idx !== -1) {
+            arr.splice(idx, 1)
+        }
+        root.cfg_CustomWidgetsJson = JSON.stringify(arr)
+    }
+
+    function installStarterScripts() {
+        if (rwallTools.installExampleScripts()) {
+            root.reloadUserScripts()
+            root.scriptStatusMsg = "Встановлено 3 приклади: 2 GLSL-шейдери (коло та еквалайзер) і 1 QML-віджет!"
+        } else {
+            root.scriptStatusMsg = "Не вдалося записати файли прикладів у ~/.config/rwall/"
+        }
     }
 
     onCfg_EffectParamsJsonChanged: {
@@ -637,6 +771,9 @@ ColumnLayout {
             OverlayBlend: root.cfg_OverlayBlend,
             OverlayOpacity: root.cfg_OverlayOpacity,
             CustomShader: root.cfg_CustomShader,
+            CustomShaderParamsJson: root.cfg_CustomShaderParamsJson,
+            CustomWidgetsEnabled: root.cfg_CustomWidgetsEnabled,
+            CustomWidgetsJson: root.cfg_CustomWidgetsJson,
             AudioReactive: root.cfg_AudioReactive,
             AudioSensitivity: root.cfg_AudioSensitivity,
             AudioAlsaMode: root.cfg_AudioAlsaMode,
@@ -1937,19 +2074,145 @@ ColumnLayout {
 
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
-            Kirigami.FormData.label: "Власний GLSL-шейдер (для просунутих)"
+            Kirigami.FormData.label: "Користувацькі скрипти-шейдери (GLSL / ShaderToy)"
         }
 
         FitRow {
-            Kirigami.FormData.label: "Шейдер (.frag / .qsb):"
+            Kirigami.FormData.label: "Скрипт із папки:"
+
+            FitComboBox {
+                model: root.shaderDropdownModel()
+                currentIndex: root.shaderDropdownIndex()
+                onActivated: {
+                    if (currentIndex === 0) {
+                        root.selectUserShaderPath("")
+                    } else if (currentIndex - 1 < root.userShadersList.length) {
+                        root.selectUserShaderPath(root.userShadersList[currentIndex - 1].path)
+                    }
+                }
+            }
+            QQC2.Button {
+                text: "✕"
+                enabled: root.cfg_CustomShader.length > 0
+                onClicked: root.selectUserShaderPath("")
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: "Повернутися до вбудованого шейдера RWall"
+            }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Файл (.glsl/.frag/.qsb):"
 
             FitTextField {
                 text: root.cfg_CustomShader
-                placeholderText: "Порожньо = вбудований (~/.config/rwall/shaders/*.frag)"
-                onEditingFinished: root.cfg_CustomShader = text
+                placeholderText: "Порожньо = вбудований (~/.config/rwall/shaders/*.glsl)"
+                onEditingFinished: root.selectUserShaderPath(text)
             }
             QQC2.Button { text: "Обрати…"; onClicked: shaderFileDialog.open() }
-            QQC2.Button { text: "✕"; enabled: root.cfg_CustomShader.length > 0; onClicked: root.cfg_CustomShader = "" }
+        }
+
+        Flow {
+            Kirigami.FormData.label: "Скрипти:"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC2.Button {
+                text: "Встановити приклади"
+                onClicked: root.installStarterScripts()
+            }
+            QQC2.Button {
+                text: "Папка shaders/"
+                onClicked: rwallTools.openFolderInFileManager(rwallTools.userShadersDir())
+            }
+            QQC2.Button {
+                text: "Оновити список"
+                onClicked: root.reloadUserScripts()
+            }
+        }
+
+        QQC2.Label {
+            Kirigami.FormData.label: ""
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            wrapMode: Text.WordWrap
+            visible: root.scriptStatusMsg.length > 0
+            font.pixelSize: Math.max(10, Kirigami.Theme.smallFont.pixelSize)
+            color: Kirigami.Theme.positiveTextColor
+            text: root.scriptStatusMsg
+        }
+
+        QQC2.Label {
+            Kirigami.FormData.label: ""
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            wrapMode: Text.WordWrap
+            visible: root.cfg_CustomShader.length > 0 && root.activeShaderMeta.description && root.activeShaderMeta.description.length > 0
+            opacity: 0.80
+            font.pixelSize: Math.max(10, Kirigami.Theme.smallFont.pixelSize)
+            text: root.activeShaderMeta.description || ""
+        }
+
+        ColumnLayout {
+            Kirigami.FormData.label: "Параметри скрипта:"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
+            spacing: Kirigami.Units.smallSpacing
+            visible: root.cfg_CustomShader.length > 0 && root.activeShaderMeta.params && root.activeShaderMeta.params.length > 0
+
+            Repeater {
+                model: root.activeShaderMeta.params || []
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: Kirigami.Units.smallSpacing
+
+                    QQC2.Label {
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 8
+                        elide: Text.ElideRight
+                        text: modelData.label + ":"
+                    }
+
+                    FitSlider {
+                        from: Number(modelData.min)
+                        to: Number(modelData.max)
+                        stepSize: Math.max(0.01, (Number(modelData.max) - Number(modelData.min)) / 100.0)
+                        value: root.activeShaderParamValues[index] !== undefined
+                            ? Number(root.activeShaderParamValues[index])
+                            : Number(modelData.def)
+                        onMoved: root.setCustomShaderParam(index, value)
+                    }
+
+                    QQC2.Label {
+                        Layout.minimumWidth: 44
+                        horizontalAlignment: Text.AlignRight
+                        text: Number(
+                            root.activeShaderParamValues[index] !== undefined
+                                ? root.activeShaderParamValues[index]
+                                : modelData.def
+                        ).toFixed(2)
+                    }
+                }
+            }
+
+            QQC2.Button {
+                flat: true
+                text: "Скинути параметри скрипта за замовчуванням"
+                onClicked: root.refreshActiveShaderMeta(true)
+            }
+        }
+
+        QQC2.Label {
+            Kirigami.FormData.label: ""
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            wrapMode: Text.WordWrap
+            opacity: 0.72
+            font.pixelSize: Math.max(10, Kirigami.Theme.smallFont.pixelSize)
+            text: "Підказка: створіть .glsl файл із функцією vec3 rwallMain(vec2 uv, vec3 bg) та коментарями // @param — повзунки з'являться автоматично (див. SCRIPTING.md)."
         }
     }
 
@@ -3247,6 +3510,78 @@ ColumnLayout {
             FitSlider { from: -1; to: 5; stepSize: 1; value: root.cfg_DevBorderWidth; onMoved: root.cfg_DevBorderWidth = Math.round(value) }
             QQC2.Label { Layout.minimumWidth: 44; horizontalAlignment: Text.AlignRight; text: root.cfg_DevBorderWidth < 0 ? "Авто" : root.cfg_DevBorderWidth + " px" }
         }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Користувацькі скрипти-віджети (QML / JS)"
+        }
+
+        WrapCheckBox {
+            Kirigami.FormData.label: "Скрипти-віджети:"
+            text: "Дозволити користувацькі QML/JS-віджети (~/.config/rwall/widgets/*.qml)"
+            checked: root.cfg_CustomWidgetsEnabled
+            onToggled: root.cfg_CustomWidgetsEnabled = checked
+        }
+
+        QQC2.Label {
+            Kirigami.FormData.label: ""
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            wrapMode: Text.WordWrap
+            opacity: 0.72
+            font.pixelSize: Math.max(10, Kirigami.Theme.smallFont.pixelSize)
+            text: "Безпека: вмикайте лише власні або перевірені QML-скрипти. Кожен скрипт отримує об'єкт rwall (audioBands, audioKick, accentColor, MPRIS, weather, paused) та працює у Plasma 6 і rwall-daemon."
+        }
+
+        Flow {
+            Kirigami.FormData.label: "Керування:"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC2.Button {
+                text: "Встановити приклади"
+                onClicked: root.installStarterScripts()
+            }
+            QQC2.Button {
+                text: "Папка widgets/"
+                onClicked: rwallTools.openFolderInFileManager(rwallTools.userWidgetsDir())
+            }
+            QQC2.Button {
+                text: "Оновити список"
+                onClicked: root.reloadUserScripts()
+            }
+        }
+
+        ColumnLayout {
+            Kirigami.FormData.label: "Знайдені віджети:"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
+            spacing: 4
+
+            Repeater {
+                model: root.userWidgetsList
+
+                WrapCheckBox {
+                    enabled: root.cfg_CustomWidgetsEnabled
+                    checked: root.isCustomWidgetEnabled(modelData.path)
+                    text: modelData.name + (modelData.description ? (" — " + modelData.description) : (" (" + modelData.fileName + ")"))
+                    onToggled: root.toggleCustomWidget(modelData.path, checked)
+                }
+            }
+
+            QQC2.Label {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.WordWrap
+                visible: root.userWidgetsList.length === 0
+                opacity: 0.65
+                font.pixelSize: Math.max(10, Kirigami.Theme.smallFont.pixelSize)
+                text: "Поки немає .qml скриптів у ~/.config/rwall/widgets/ — натисніть «Встановити приклади», щоб додати готовий Audio Greeting HUD."
+            }
+        }
     }
 
     // =========================================================================
@@ -3607,9 +3942,9 @@ ColumnLayout {
 
     FileDialog {
         id: shaderFileDialog
-        title: "Оберіть власний GLSL-шейдер (.frag або .qsb)"
-        nameFilters: ["RWall Shaders (*.frag *.qsb)", "All files (*)"]
-        onAccepted: root.cfg_CustomShader = root.urlToLocalPath(selectedFile)
+        title: "Оберіть користувацький GLSL-шейдер (.glsl, .frag або .qsb)"
+        nameFilters: ["RWall Shaders (*.glsl *.frag *.qsb)", "All files (*)"]
+        onAccepted: root.selectUserShaderPath(root.urlToLocalPath(selectedFile))
     }
 
     FileDialog {

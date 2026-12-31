@@ -6,6 +6,7 @@
 #include <QQuickItem>
 #include <QString>
 #include <QTimer>
+#include <QVariantList>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -70,6 +71,8 @@ class RWallItem : public QQuickItem {
     Q_PROPERTY(QString eqCustomColor READ eqCustomColor WRITE setEqCustomColor NOTIFY eqCustomColorChanged)
     Q_PROPERTY(bool mprisArtColor READ mprisArtColor WRITE setMprisArtColor NOTIFY mprisArtColorChanged)
     Q_PROPERTY(QString customShader READ customShader WRITE setCustomShader NOTIFY customShaderChanged)
+    Q_PROPERTY(QString customShaderParamsJson READ customShaderParamsJson WRITE setCustomShaderParamsJson NOTIFY customShaderParamsJsonChanged)
+    Q_PROPERTY(QString customShaderError READ customShaderError NOTIFY customShaderErrorChanged)
     Q_PROPERTY(double nightDim READ nightDim WRITE setNightDim NOTIFY nightDimChanged)
     Q_PROPERTY(int weatherEffectsMask READ weatherEffectsMask WRITE setWeatherEffectsMask NOTIFY weatherEffectsMaskChanged)
     Q_PROPERTY(QString weatherEffect READ weatherEffect WRITE setWeatherEffect NOTIFY weatherEffectChanged)
@@ -97,6 +100,7 @@ class RWallItem : public QQuickItem {
     Q_PROPERTY(QColor accentColor2 READ accentColor2 NOTIFY accentColorChanged)
     Q_PROPERTY(double audioBass READ audioBass NOTIFY audioBassChanged)
     Q_PROPERTY(double audioKick READ audioKick NOTIFY audioKickChanged)
+    Q_PROPERTY(QVariantList audioBands READ audioBands NOTIFY audioBandsChanged)
     Q_PROPERTY(double mouseX READ mouseX NOTIFY mousePosChanged)
     Q_PROPERTY(double mouseY READ mouseY NOTIFY mousePosChanged)
     Q_PROPERTY(double crtBulge READ crtBulge NOTIFY crtBulgeChanged)
@@ -282,6 +286,12 @@ public:
     QString customShader() const { return m_customShader; }
     void setCustomShader(const QString &path);
 
+    QString customShaderParamsJson() const { return m_customShaderParamsJson; }
+    void setCustomShaderParamsJson(const QString &json);
+
+    QString customShaderError() const { return m_customShaderError; }
+    Q_INVOKABLE void reloadCustomShader();
+
     double nightDim() const { return m_nightDim; }
     void setNightDim(double dim);
 
@@ -355,6 +365,7 @@ public:
     QColor accentColor2() const;
     double audioBass() const { return m_audioBass; }
     double audioKick() const { return m_audioKick; }
+    QVariantList audioBands() const { return m_audioBandsQml; }
 
     Q_INVOKABLE void setMprisPalette(const QColor &primary, const QColor &secondary);
     Q_INVOKABLE void clearMprisPalette();
@@ -445,6 +456,8 @@ Q_SIGNALS:
     void eqCustomColorChanged();
     void mprisArtColorChanged();
     void customShaderChanged();
+    void customShaderParamsJsonChanged();
+    void customShaderErrorChanged();
     void nightDimChanged();
     void weatherEffectsMaskChanged();
     void weatherEffectChanged();
@@ -471,6 +484,7 @@ Q_SIGNALS:
     void accentColorChanged();
     void audioBassChanged();
     void audioKickChanged();
+    void audioBandsChanged();
     void mousePosChanged();
     void crtBulgeChanged();
     void mprisChanged();
@@ -496,7 +510,8 @@ private:
     void applyVizStyle();
     void resetDefaultEffectParams();
     void parseEffectParamsJson();
-    void resolveCustomShader();
+    void parseCustomShaderParamsJson();
+    void resolveCustomShader(bool forceRebuild = false);
     void updateMousePolling();
     void pollMouseCursor();
     void requestPacedUpdate();
@@ -584,8 +599,12 @@ private:
     QColor m_mprisAccent2;
     double m_audioBass = 0.0;
     double m_audioKick = 0.0;
+    QVariantList m_audioBandsQml;
     bool m_vizStyleConfigured = false;
     QString m_customShader;
+    QString m_customShaderParamsJson;
+    float m_userParams[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    QString m_customShaderError;
     QString m_resolvedCustomQsb;
     double m_nightDim = 0.0;
     int m_weatherEffectsMask = 0;

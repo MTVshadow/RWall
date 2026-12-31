@@ -129,6 +129,7 @@ Item {
         mprisArtColor: root.cfgBool("MprisArtColor", false)
         paletteSyncPlasma: false
         customShader: root.cfgStr("CustomShader", "")
+        customShaderParamsJson: root.cfgStr("CustomShaderParamsJson", "")
         hwAccel: root.cfgBool("HwAccel", true)
         fpsLimit: Math.round(root.cfgNum("FpsLimit", 0))
         antiAliasing: Math.round(root.cfgNum("AntiAliasing", 0))
@@ -374,6 +375,38 @@ Item {
             item.audioReactEnabled = Qt.binding(() => root.audioActiveForWidgets && root.cfgBool("DevAudioReact", false))
             item.audioKick = Qt.binding(() => root.devKickValue)
             item.paused = Qt.binding(() => engineView.paused)
+        }
+    }
+
+    // Shared reactive API object exposed to user QML/JS widgets (~/.config/rwall/widgets/*.qml)
+    QtObject {
+        id: rwallScriptApi
+        readonly property double audioBass: engineView.audioBass
+        readonly property double audioKick: engineView.audioKick
+        readonly property var audioBands: engineView.audioBands
+        readonly property color accentColor: engineView.accentColor
+        readonly property color accentColor2: engineView.accentColor2
+        readonly property double mouseX: engineView.mouseX
+        readonly property double mouseY: engineView.mouseY
+        readonly property bool mprisPlaying: engineView.mprisPlaying
+        readonly property string mprisTitle: engineView.mprisTitle
+        readonly property string mprisArtist: engineView.mprisArtist
+        readonly property string mprisArtUrl: engineView.mprisArtUrl
+        readonly property var weather: weatherWatcher
+        readonly property string outputName: engineView.outputName
+        readonly property bool paused: engineView.paused
+        readonly property real width: root.width
+        readonly property real height: root.height
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.cfgBool("CustomWidgetsEnabled", false)
+        source: rwallUiUrl + "/UserWidgetsOverlay.qml"
+        onLoaded: {
+            item.active = Qt.binding(() => root.cfgBool("CustomWidgetsEnabled", false))
+            item.widgetPathsJson = Qt.binding(() => root.cfgStr("CustomWidgetsJson", "[]"))
+            item.rwallApi = rwallScriptApi
         }
     }
 }

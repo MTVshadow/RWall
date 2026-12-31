@@ -105,6 +105,9 @@ QVariantMap DaemonConfig::defaultMonitorConfig() {
     m.insert(QStringLiteral("MprisArtColor"), false);
     m.insert(QStringLiteral("PaletteSyncPlasma"), false);
     m.insert(QStringLiteral("CustomShader"), QString());
+    m.insert(QStringLiteral("CustomShaderParamsJson"), QString());
+    m.insert(QStringLiteral("CustomWidgetsEnabled"), false);
+    m.insert(QStringLiteral("CustomWidgetsJson"), QStringLiteral("[]"));
     m.insert(QStringLiteral("ClockEnabled"), false);
     m.insert(QStringLiteral("ClockStyle"), QStringLiteral("minimal"));
     m.insert(QStringLiteral("ClockEffect"), QStringLiteral("none"));

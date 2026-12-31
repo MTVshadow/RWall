@@ -2,6 +2,8 @@
 
 #include <QObject>
 #include <QString>
+#include <QVariantList>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 class RWallTools : public QObject {
@@ -28,4 +30,13 @@ public:
 
     Q_INVOKABLE void setHwAccel(bool enabled);
     Q_INVOKABLE QString defaultWallpapersDir() const;
+
+    // User Scripting System (~/.config/rwall/shaders & ~/.config/rwall/widgets)
+    Q_INVOKABLE QString userShadersDir() const;
+    Q_INVOKABLE QString userWidgetsDir() const;
+    Q_INVOKABLE QVariantMap parseShaderMetadata(const QString &path) const;
+    Q_INVOKABLE QVariantList listUserShaders() const;
+    Q_INVOKABLE QVariantList listUserWidgets() const;
+    Q_INVOKABLE bool installExampleScripts() const;
+    Q_INVOKABLE void openFolderInFileManager(const QString &dirPath) const;
 };

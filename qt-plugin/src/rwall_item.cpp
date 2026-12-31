@@ -68,9 +68,10 @@ struct alignas(16) WallpaperUbo {
     float gfx1[4];      // graphicsStrength (0.1..1.5), reserved...
     float blurCfg[4];   // blurMode (0..2), blurStrength (0..1), blurRadius (0.5..3.0), reserved
     float vigCfg[4];    // vignetteEnabled (0/1), vignetteStrength (0..1), vignetteRadius (0.1..1.2), vignetteSoftness (0.03..1.0)
-    float vigColor[4];  // vignetteColor.rgb, reserved
+    float vigColor[4];  // vignetteColor.rgb, vignetteMode (0..5)
+    float userParams[4]; // Custom GLSL script @param slots 0..3
 };
-static_assert(sizeof(WallpaperUbo) == 816, "WallpaperUbo must match std140 layout");
+static_assert(sizeof(WallpaperUbo) == 832, "WallpaperUbo must match std140 layout");
 
 QSGMaterialType *materialTypeForShader(const QString &qsbPath) {
     static QSGMaterialType builtinType;
@@ -370,7 +371,8 @@ public:
     float gfx1[4] = {0.75f, 0.0f, 0.0f, 0.0f};
     float blurCfg[4] = {0.0f, 0.65f, 1.0f, 0.0f};
     float vigCfg[4] = {0.0f, 0.55f, 0.62f, 0.45f};
-    float vigColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    float vigColor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float userParams[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     QString customFragQsb;
     bool hasOverlay = false;
     bool hasPrev = false;
@@ -514,6 +516,7 @@ public:
         std::memcpy(ubo.blurCfg, mat->blurCfg, sizeof(ubo.blurCfg));
         std::memcpy(ubo.vigCfg, mat->vigCfg, sizeof(ubo.vigCfg));
         std::memcpy(ubo.vigColor, mat->vigColor, sizeof(ubo.vigColor));
+        std::memcpy(ubo.userParams, mat->userParams, sizeof(ubo.userParams));
 
         std::memcpy(buf->data(), &ubo, sizeof(ubo));
         return true;
@@ -666,6 +669,10 @@ RWallItem::RWallItem(QQuickItem *parent)
     : QQuickItem(parent),
       m_token(std::make_shared<AliveToken>()) {
     m_token->item = this;
+    m_audioBandsQml.reserve(16);
+    for (int i = 0; i < 16; ++i) {
+        m_audioBandsQml.append(0.0);
+    }
     resetDefaultEffectParams();
     setFlag(ItemHasContents, true);
     setAcceptHoverEvents(true);
@@ -2097,11 +2104,49 @@ void RWallItem::setCustomShader(const QString &path) {
     }
     m_customShader = local;
     Q_EMIT customShaderChanged();
-    resolveCustomShader();
+    resolveCustomShader(false);
 }
 
-void RWallItem::resolveCustomShader() {
+void RWallItem::setCustomShaderParamsJson(const QString &json) {
+    if (m_customShaderParamsJson == json) {
+        return;
+    }
+    m_customShaderParamsJson = json;
+    parseCustomShaderParamsJson();
+    Q_EMIT customShaderParamsJsonChanged();
+    update();
+}
+
+void RWallItem::parseCustomShaderParamsJson() {
+    if (m_customShaderParamsJson.trimmed().isEmpty()) {
+        return;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(m_customShaderParamsJson.toUtf8());
+    if (!doc.isArray()) {
+        return;
+    }
+    const QJsonArray arr = doc.array();
+    for (int i = 0; i < 4 && i < arr.size(); ++i) {
+        if (arr[i].isDouble()) {
+            m_userParams[i] = static_cast<float>(arr[i].toDouble());
+        }
+    }
+}
+
+void RWallItem::reloadCustomShader() {
+    resolveCustomShader(true);
+}
+
+void RWallItem::resolveCustomShader(bool forceRebuild) {
+    auto setErr = [this](const QString &err) {
+        if (m_customShaderError != err) {
+            m_customShaderError = err;
+            Q_EMIT customShaderErrorChanged();
+        }
+    };
+
     if (m_customShader.isEmpty()) {
+        setErr(QString());
         if (!m_resolvedCustomQsb.isEmpty()) {
             m_resolvedCustomQsb.clear();
             update();
@@ -2111,23 +2156,27 @@ void RWallItem::resolveCustomShader() {
 
     const QFileInfo fi(m_customShader);
     if (!fi.exists() || !fi.isFile()) {
-        m_resolvedCustomQsb.clear();
-        update();
+        setErr(QStringLiteral("Файл шейдера не знайдено: ") + m_customShader);
+        if (!m_resolvedCustomQsb.isEmpty()) {
+            m_resolvedCustomQsb.clear();
+            update();
+        }
         return;
     }
 
     if (m_customShader.endsWith(QStringLiteral(".qsb"), Qt::CaseInsensitive)) {
+        setErr(QString());
         m_resolvedCustomQsb = fi.absoluteFilePath();
         update();
         return;
     }
 
-    // Compile custom GLSL .frag into ~/.cache/rwall/shaders/<hash>.qsb using Qt's qsb tool.
     QString qsbBin = QStandardPaths::findExecutable(QStringLiteral("qsb"));
     if (qsbBin.isEmpty() && QFileInfo::exists(QStringLiteral("/usr/lib/qt6/bin/qsb"))) {
         qsbBin = QStringLiteral("/usr/lib/qt6/bin/qsb");
     }
     if (qsbBin.isEmpty()) {
+        setErr(QStringLiteral("Не знайдено утиліту Qt6 `qsb` (пакет qt6-shadertools)"));
         m_resolvedCustomQsb.clear();
         update();
         return;
@@ -2135,26 +2184,259 @@ void RWallItem::resolveCustomShader() {
 
     QFile f(fi.absoluteFilePath());
     if (!f.open(QIODevice::ReadOnly)) {
+        setErr(QStringLiteral("Не вдалося прочитати файл шейдера"));
         return;
     }
-    const QByteArray hash = QCryptographicHash::hash(f.readAll(), QCryptographicHash::Sha1).toHex().left(16);
+    const QByteArray rawSrc = f.readAll();
+    const QString srcText = QString::fromUtf8(rawSrc);
+
+    // Detect simple ShaderToy-style RWall script (`vec3 rwallMain(vec2 uv, vec3 bg)` without `#version`)
+    // and wrap it cleanly with the full 832-byte UBO, live wallpaper sampler, 16-band FFT & @param macros!
+    QByteArray compileSource = rawSrc;
+    const bool isSimpleScript = !srcText.contains(QStringLiteral("#version"))
+        && srcText.contains(QStringLiteral("rwallMain"));
+
+    if (isSimpleScript) {
+        static const char *const kSwizzles[4] = {"x", "y", "z", "w"};
+        QString paramDefines;
+        int paramIdx = 0;
+        const QStringList lines = srcText.split(QLatin1Char('\n'));
+        for (const QString &line : lines) {
+            const QString t = line.trimmed();
+            if (!t.startsWith(QLatin1String("//")) || !t.contains(QLatin1String("@param"))) {
+                continue;
+            }
+            const int at = t.indexOf(QLatin1String("@param"));
+            const QStringList parts = t.mid(at + 6).trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            if (parts.size() >= 4 && paramIdx < 4) {
+                QString key;
+                for (QChar ch : parts[0]) {
+                    if (ch.isLetterOrNumber() || ch == QLatin1Char('_')) key.append(ch);
+                }
+                if (!key.isEmpty()) {
+                    if (m_customShaderParamsJson.trimmed().isEmpty()) {
+                        bool okDef = false;
+                        const float defVal = parts[3].toFloat(&okDef);
+                        if (okDef) {
+                            m_userParams[paramIdx] = defVal;
+                        }
+                    }
+                    paramDefines += QStringLiteral("#define p_%1 ubuf.userParams.%2\n")
+                        .arg(key, QLatin1String(kSwizzles[paramIdx]));
+                    ++paramIdx;
+                }
+            }
+        }
+
+        const QString wrapperHeader = QStringLiteral(R"GLSL(#version 440
+layout(location = 0) in vec2 vTexCoord;
+layout(location = 0) out vec4 fragColor;
+layout(std140, binding = 0) uniform buf {
+    mat4 qt_Matrix;
+    vec4 params0;
+    vec4 sizes0;
+    vec4 sizes1;
+    vec4 flags;
+    vec4 fx;
+    vec4 audio0;
+    vec4 audio1;
+    vec4 audio2;
+    vec4 audio3;
+    vec4 peaks0;
+    vec4 peaks1;
+    vec4 peaks2;
+    vec4 peaks3;
+    vec4 mouse;
+    vec4 ovParams;
+    vec4 ovSizes;
+    vec4 viz;
+    vec4 pal0;
+    vec4 pal1;
+    vec4 pal2;
+    vec4 pal3;
+    vec4 eqParams;
+    vec4 eqColor;
+    vec4 weather;
+    vec4 fxP[15];
+    vec4 vizTune0;
+    vec4 vizTune1;
+    vec4 fxAudio;
+    vec4 gfx0;
+    vec4 gfx1;
+    vec4 blurCfg;
+    vec4 vigCfg;
+    vec4 vigColor;
+    vec4 userParams;
+} ubuf;
+
+layout(binding = 1) uniform sampler2D texCurr0;
+layout(binding = 2) uniform sampler2D texPrev0;
+layout(binding = 3) uniform sampler2D texCurrU;
+layout(binding = 4) uniform sampler2D texCurrV;
+layout(binding = 5) uniform sampler2D texPrevU;
+layout(binding = 6) uniform sampler2D texPrevV;
+layout(binding = 7) uniform sampler2D texOv0;
+layout(binding = 8) uniform sampler2D texOvU;
+layout(binding = 9) uniform sampler2D texOvV;
+
+#define iTime          (ubuf.fx.z)
+#define iResolution    (max(ubuf.sizes0.xy, vec2(1.0)))
+#define iAspect        (iResolution.x / iResolution.y)
+#define iMouse         (ubuf.mouse.xy)
+#define iMouseVel      (ubuf.mouse.z)
+#define iIntensity     (clamp(ubuf.fx.y, 0.0, 1.0))
+#define iAudioPresence (clamp(ubuf.fx.w, 0.0, 1.0))
+#define iBass          ((ubuf.audio0.x * 0.30 + ubuf.audio0.y * 0.35 + ubuf.audio0.z * 0.25 + ubuf.audio0.w * 0.10) * iAudioPresence)
+#define iMid           ((ubuf.audio1.x + ubuf.audio1.y + ubuf.audio1.z + ubuf.audio1.w + ubuf.audio2.x + ubuf.audio2.y) * 0.1667 * iAudioPresence)
+#define iHigh          ((ubuf.audio2.z + ubuf.audio2.w + ubuf.audio3.x + ubuf.audio3.y + ubuf.audio3.z + ubuf.audio3.w) * 0.1667 * iAudioPresence)
+#define iKick          (clamp(ubuf.fxAudio.z, 0.0, 1.5))
+#define iHighPulse     (clamp(ubuf.fxAudio.w, 0.0, 1.5))
+#define iAccent1       (ubuf.pal0.rgb)
+#define iAccent2       (ubuf.pal1.rgb)
+#define iParam0        (ubuf.userParams.x)
+#define iParam1        (ubuf.userParams.y)
+#define iParam2        (ubuf.userParams.z)
+#define iParam3        (ubuf.userParams.w)
+)GLSL") + paramDefines + QStringLiteral(R"GLSL(
+float rwallHash(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+vec3 rwallHue(float h) {
+    vec3 k = fract(vec3(h) + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0));
+    return clamp(abs(k * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+}
+
+float _rwSample16(vec4 v0, vec4 v1, vec4 v2, vec4 v3, float pos01) {
+    float idx = clamp(pos01, 0.0, 1.0) * 15.0;
+    float i0 = floor(idx);
+    float f = fract(idx);
+    float s = f * f * (3.0 - 2.0 * f);
+    if (i0 < 7.5) {
+        if (i0 < 3.5) {
+            if (i0 < 1.5) return (i0 < 0.5) ? mix(v0.x, v0.y, s) : mix(v0.y, v0.z, s);
+            return (i0 < 2.5) ? mix(v0.z, v0.w, s) : mix(v0.w, v1.x, s);
+        }
+        if (i0 < 5.5) return (i0 < 4.5) ? mix(v1.x, v1.y, s) : mix(v1.y, v1.z, s);
+        return (i0 < 6.5) ? mix(v1.z, v1.w, s) : mix(v1.w, v2.x, s);
+    }
+    if (i0 < 11.5) {
+        if (i0 < 9.5) return (i0 < 8.5) ? mix(v2.x, v2.y, s) : mix(v2.y, v2.z, s);
+        return (i0 < 10.5) ? mix(v2.z, v2.w, s) : mix(v2.w, v3.x, s);
+    }
+    if (i0 < 13.5) return (i0 < 12.5) ? mix(v3.x, v3.y, s) : mix(v3.y, v3.z, s);
+    return mix(v3.z, v3.w, s);
+}
+
+float rwallBand(float x01) {
+    return _rwSample16(ubuf.audio0, ubuf.audio1, ubuf.audio2, ubuf.audio3, x01) * iAudioPresence;
+}
+
+float rwallPeak(float x01) {
+    return _rwSample16(ubuf.peaks0, ubuf.peaks1, ubuf.peaks2, ubuf.peaks3, x01) * iAudioPresence;
+}
+
+vec3 _rwYuvToRgb(float yRaw, float uRaw, float vRaw, float colorFlags) {
+    float fullRange = mod(colorFlags, 2.0);
+    float bt601 = mod(floor(colorFlags / 2.0), 2.0);
+    float y = (fullRange > 0.5) ? yRaw : (yRaw - 0.0627451) * 1.1643836;
+    float u = (fullRange > 0.5) ? (uRaw - 0.5) : (uRaw - 0.5019608) * 1.1383929;
+    float v = (fullRange > 0.5) ? (vRaw - 0.5) : (vRaw - 0.5019608) * 1.1383929;
+    vec3 rgb = (bt601 > 0.5)
+        ? vec3(y + 1.402 * v, y - 0.344136 * u - 0.714136 * v, y + 1.772 * u)
+        : vec3(y + 1.5748 * v, y - 0.187324 * u - 0.468124 * v, y + 1.8556 * u);
+    return clamp(rgb, 0.0, 1.0);
+}
+
+vec3 rwallBg(vec2 uv) {
+    vec2 dst = iResolution;
+    vec2 src = max(ubuf.sizes0.zw, vec2(1.0));
+    float fitMode = ubuf.sizes1.z;
+    float dstA = dst.x / dst.y;
+    float srcA = src.x / src.y;
+    vec2 fuv = uv;
+    if (fitMode < 0.5) {
+        vec2 sc = srcA > dstA ? vec2(dstA / srcA, 1.0) : vec2(1.0, srcA / dstA);
+        fuv = (uv - 0.5) * sc + 0.5;
+    } else if (fitMode < 1.5) {
+        vec2 sc = srcA > dstA ? vec2(1.0, srcA / dstA) : vec2(dstA / srcA, 1.0);
+        fuv = (uv - 0.5) * sc + 0.5;
+    } else if (fitMode > 2.5) {
+        fuv = (uv - 0.5) * (dst / src) + 0.5;
+    }
+    if (fuv.x < 0.0 || fuv.x > 1.0 || fuv.y < 0.0 || fuv.y > 1.0) {
+        return vec3(0.05, 0.05, 0.07);
+    }
+    float fmt = ubuf.flags.y;
+    float cFlags = mod(ubuf.flags.w, 16.0);
+    if (fmt > 1.5) {
+        float y = texture(texCurr0, fuv).r;
+        vec2 uvc = texture(texCurrU, fuv).rg;
+        return _rwYuvToRgb(y, uvc.x, uvc.y, cFlags);
+    }
+    if (fmt > 0.5) {
+        return _rwYuvToRgb(texture(texCurr0, fuv).r, texture(texCurrU, fuv).r, texture(texCurrV, fuv).r, cFlags);
+    }
+    return texture(texCurr0, fuv).rgb;
+}
+
+)GLSL");
+
+        const QString wrapperFooter = QStringLiteral(R"GLSL(
+
+void main() {
+    float opacity = ubuf.params0.x;
+    vec3 bg = rwallBg(vTexCoord);
+    vec3 outRgb = clamp(rwallMain(vTexCoord, bg), 0.0, 1.0);
+    fragColor = vec4(outRgb * opacity, opacity);
+}
+)GLSL");
+
+        compileSource = (wrapperHeader + srcText + wrapperFooter).toUtf8();
+    }
+
+    const QByteArray hashInput = QByteArrayLiteral("rwall-glsl-v1:") + compileSource;
+    const QByteArray hash = QCryptographicHash::hash(hashInput, QCryptographicHash::Sha1).toHex().left(16);
     const QString cacheDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/rwall-shaders");
     QDir().mkpath(cacheDir);
     const QString outQsb = cacheDir + QStringLiteral("/") + QString::fromLatin1(hash) + QStringLiteral(".qsb");
-    if (QFileInfo::exists(outQsb)) {
+    if (!forceRebuild && QFileInfo::exists(outQsb)) {
+        setErr(QString());
         m_resolvedCustomQsb = outQsb;
         update();
         return;
+    }
+
+    QString inputFragPath = fi.absoluteFilePath();
+    if (isSimpleScript) {
+        inputFragPath = cacheDir + QStringLiteral("/") + QString::fromLatin1(hash) + QStringLiteral(".frag");
+        QFile wf(inputFragPath);
+        if (wf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            wf.write(compileSource);
+            wf.close();
+        }
     }
 
     auto token = m_token;
     auto *proc = new QProcess(this);
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
         [token, outQsb, proc](int exitCode, QProcess::ExitStatus status) {
-            if (status == QProcess::NormalExit && exitCode == 0 && QFileInfo::exists(outQsb)) {
-                if (token->alive.load(std::memory_order_acquire) && token->item) {
+            if (token->alive.load(std::memory_order_acquire) && token->item) {
+                if (status == QProcess::NormalExit && exitCode == 0 && QFileInfo::exists(outQsb)) {
+                    if (!token->item->m_customShaderError.isEmpty()) {
+                        token->item->m_customShaderError.clear();
+                        Q_EMIT token->item->customShaderErrorChanged();
+                    }
                     token->item->m_resolvedCustomQsb = outQsb;
                     token->item->update();
+                } else {
+                    const QString errOut = QString::fromUtf8(proc->readAllStandardError()).trimmed();
+                    token->item->m_customShaderError = errOut.isEmpty()
+                        ? QStringLiteral("Помилка компіляції GLSL шейдера (код %1)").arg(exitCode)
+                        : errOut.left(420);
+                    Q_EMIT token->item->customShaderErrorChanged();
                 }
             }
             proc->deleteLater();
@@ -2165,7 +2447,7 @@ void RWallItem::resolveCustomShader() {
         QStringLiteral("100 es,120,150,300 es,330,410"),
         QStringLiteral("-o"),
         outQsb,
-        fi.absoluteFilePath()
+        inputFragPath
     });
 }
 
@@ -2335,6 +2617,7 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
     mat->vigColor[1] = static_cast<float>(vc.greenF());
     mat->vigColor[2] = static_cast<float>(vc.blueF());
     mat->vigColor[3] = static_cast<float>(m_vignetteMode);
+    std::memcpy(mat->userParams, m_userParams, sizeof(mat->userParams));
 
     RWallRenderState state{};
     if (m_viewId != 0 && rwall_acquire_frame(m_viewId, &state) != 0) {
@@ -2529,11 +2812,16 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
         if (bassChanged || kickChanged) {
             const double nextBass = liveBass < 0.002f ? 0.0 : static_cast<double>(liveBass);
             const double nextKick = kickPulse < 0.002f ? 0.0 : static_cast<double>(kickPulse);
+            QVariantList bandsCopy;
+            bandsCopy.reserve(16);
+            for (int i = 0; i < 16; ++i) {
+                bandsCopy.append(static_cast<double>(mat->audioBands[i] * mat->audioPresence));
+            }
             auto token = m_token;
             if (QCoreApplication *app = QCoreApplication::instance()) {
                 QMetaObject::invokeMethod(
                     app,
-                    [token, nextBass, nextKick, bassChanged, kickChanged]() {
+                    [token, nextBass, nextKick, bassChanged, kickChanged, bandsCopy]() {
                         if (token->alive.load(std::memory_order_acquire) && token->item) {
                             if (bassChanged) {
                                 token->item->m_audioBass = nextBass;
@@ -2543,6 +2831,8 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
                                 token->item->m_audioKick = nextKick;
                                 Q_EMIT token->item->audioKickChanged();
                             }
+                            token->item->m_audioBandsQml = bandsCopy;
+                            Q_EMIT token->item->audioBandsChanged();
                         }
                     },
                     Qt::QueuedConnection
@@ -2586,7 +2876,7 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
         constexpr uint32_t kAudioAnimFxMask = (1u << 14) | (1u << 15);
         const bool hasAlwaysAnim = (state.effect_mask & kAlwaysAnimFxMask) != 0u && state.effect_intensity > 0.001f;
         const bool hasWeatherAnim = mat->weatherMode > 0.5f && mat->weatherIntensity > 0.005f && mat->weatherOpacity > 0.005f;
-        const bool hasGfxAnim = (m_reflectionMode >= 1);
+        const bool hasGfxAnim = (m_reflectionMode >= 1) || !m_resolvedCustomQsb.isEmpty();
         const bool hasFxAudioAnim = ((state.effect_mask & state.fx_audio_mask & 0x13FFFu) != 0u)
             && state.fx_audio_strength > 0.005f
             && mat->audioPresence > 0.002f;

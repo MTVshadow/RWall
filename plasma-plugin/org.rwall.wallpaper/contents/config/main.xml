@@ -167,6 +167,15 @@
         <entry name="CustomShader" type="String">
             <default></default>
         </entry>
+        <entry name="CustomShaderParamsJson" type="String">
+            <default></default>
+        </entry>
+        <entry name="CustomWidgetsEnabled" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="CustomWidgetsJson" type="String">
+            <default>[]</default>
+        </entry>
         <entry name="ClockEnabled" type="Bool">
             <default>false</default>
         </entry>

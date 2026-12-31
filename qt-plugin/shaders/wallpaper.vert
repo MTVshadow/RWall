@@ -37,8 +37,9 @@ layout(std140, binding = 0) uniform buf {
     vec4 gfx0;     // x = antiAliasing (0..2), y = postProcessing (0..2), z = lightingMode (0..2), w = reflectionMode (0..2)
     vec4 gfx1;     // x = graphicsStrength (0.1..1.5), yzw = reserved
     vec4 blurCfg;  // x = blurMode (0..2), y = blurStrength (0..1), z = blurRadius (0.4..3.0), w = reserved
-    vec4 vigCfg;   // x = vignetteEnabled (0/1), y = vignetteStrength, z = vignetteRadius, w = vignetteSoftness
-    vec4 vigColor; // rgb = vignetteColor, w = reserved
+    vec4 vigCfg;     // x = vignetteEnabled (0/1), y = vignetteStrength, z = vignetteRadius, w = vignetteSoftness
+    vec4 vigColor;   // rgb = vignetteColor, w = vignetteMode (0..5)
+    vec4 userParams; // Custom GLSL script @param slots 0..3
 } ubuf;
 
 void main() {
