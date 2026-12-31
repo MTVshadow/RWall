@@ -2,12 +2,18 @@
 
 <p align="center">
   <b>Native KDE Plasma 6 Wallpaper Plugin &amp; Multi-WM Wayland / X11 Daemon (Hyprland · Sway · Niri · i3 · bspwm · River · Wayfire)</b><br/>
-  <sub><a href="README.uk.md">🇺🇦 Українська версія</a></sub>
+  <sub>
+    <a href="LICENSE">GPL-3.0-or-later</a> ·
+    Rust + Qt6 RHI / GLSL ·
+    AMD / Intel / NVIDIA ·
+    PipeWire / PulseAudio / ALSA ·
+    <a href="README.uk.md">🇺🇦 Українська версія</a>
+  </sub>
 </p>
 
 <p align="center">
   <img src="assets/demo.webp" alt="RWall Live Wallpaper Demo — Audio Visualizers, GPU Effects, Weather &amp; Clock Widgets" width="860"/><br/>
-  <sub>Real-time capture on Linux: PipeWire FFT visualizers, music-reactive shaders, live snow &amp; weather, spinning MPRIS vinyl cover, 3D parallax &amp; clock styles · <a href="assets/demo.mp4">Download 720p MP4</a></sub>
+  <sub>Real-time capture on Linux: FFT audio visualizers, music-reactive shaders, live snow &amp; weather, spinning MPRIS vinyl cover, 3D parallax &amp; clock styles · <a href="assets/demo.mp4">Download 720p MP4</a></sub>
 </p>
 
 **RWall** is a fast, lightweight GPU live wallpaper engine built with **Rust + Qt6 RHI/GLSL**. It brings hardware-accelerated video wallpapers, music-reactive shaders, 25 real-time audio visualizers, live desktop widgets, and a full GUI studio — while using a fraction of the RAM/VRAM of Wallpaper Engine and dropping to **`0% CPU / 0% GPU`** during games, fullscreen windows, screen lock, or silence.
@@ -20,32 +26,33 @@
 - **Every format out of the box:**
   - **Images:** `PNG`, `JPEG` (`zune-jpeg`), `WebP`, `BMP`, `QOI` — scaled directly on the GPU.
   - **Streaming animations:** `GIF`, animated `WebP`, `APNG` — instant 1st-frame start without unpacking all frames into RAM.
-  - **Hardware-decoded video:** `MP4`, `WebM`, `MKV`, `MOV`, `AVI` via system **FFmpeg + VA-API (AMD / Intel) & NVDEC CUDA / VDPAU (NVIDIA)** with automatic CPU fallback and a **GPU YUV420P → RGB shader** (zero `swscale` overhead).
-- **Shared Media Pool:** multiple monitors or settings previews displaying the same video/GIF decode it **once** (no duplicate RAM or VA-API sessions).
-- **Live GPU transitions:** `fade`, `wipe`, `grow`, `wave`, `pixelate`, `none` — smoothly crossfade between images ↔ GIFs ↔ videos.
+  - **Hardware-decoded video:** `MP4`, `WebM`, `MKV`, `MOV`, `AVI` via system **FFmpeg** with automatic GPU cascade: **VA-API (AMD / Intel)** → **NVDEC CUDA (NVIDIA)** → **VDPAU (legacy NVIDIA)** → multi-threaded CPU fallback, plus a **GPU YUV420P → RGB shader** (zero `swscale` overhead).
+- **Shared Media Pool:** multiple monitors or settings previews displaying the same video/GIF decode it **once** (no duplicate RAM or hardware-decoder sessions).
+- **Live GPU transitions:** `fade`, `wipe`, `grow`, `wave`, `pixelate`, `none` (with configurable duration & angle) — smoothly crossfade between images ↔ GIFs ↔ videos.
 - **Per-monitor independence & GPU transforms:** independent settings per display plus zero-cost horizontal/vertical flip and 90°/180°/270° rotation.
 
 ### 14 Music-Reactive GPU Effects + 5 Live Weather Shaders
 - **14 combinable post-processing effects** — each with **4 dedicated fine-tuning sliders** and an individual **`🎵` kick/bass music-reaction toggle** (plus a `0–200%` global reaction slider):
   `bw`, `glitch`, `film`, `stereo` (3D anaglyph), `crt` (edge-to-edge convex glass CRT, no black bars), `bloom`, `pixel`, `sepia`, `neon` (with kick-reactive edge glow great for Ambilight/LED strips), `vaporwave`, `rain`, `matrix`, `thermal`, `ripple` (kick-driven shockwaves + cursor waves).
+- **Interactive 3D Mouse Parallax:** smooth cursor-driven depth shift & zoom (accessible in both *Wallpaper* and *Effects* tabs), with exact shader-locked alignment for the MPRIS vinyl cover and track label.
 - **Custom user GLSL shaders:** load your own `.frag` / `.qsb` shaders from `~/.config/rwall/shaders/`.
 - **5 procedural GPU weather shaders:** `snow`, `fog`, `rain`, `storm` (with sheet lightning), and `sun` (sunbeams / twinkling night stars) — synced automatically with real-world weather via Open-Meteo, plus optional night dimming.
 - **Media Overlay Layer:** composite animated `GIF`, `WebP`, `MP4`, `WebM`, or transparent `PNG` effects on top of your wallpaper (`screen`, `add`, `alpha`, `multiply`, `overlay`).
 
 ### PipeWire / PulseAudio / ALSA Audio Reactivity (512-pt FFT) & MPRIS
 - **512-point Radix-2 FFT + Auto-Gain + Kick/Hi-Hat Transient Detector** (`0% CPU / 0% GPU` in silence):
-  - **Default chain (PipeWire / PulseAudio):** automatic `parec` → `pw-record` capture.
-  - **Dedicated ALSA Architecture mode (opt-in toggle in UI or `rwall audio --alsa=true`):** clean ALSA-only chain via `arecord` (`snd-aloop` loopback auto-detection → `default`) or direct raw PCM FIFO (`/tmp/mpd.fifo`) with zero PipeWire/PulseAudio dependencies.
+  - **Default chain (PipeWire / PulseAudio):** clean `parec` → `pw-record` capture (works on PipeWire, `pipewire-pulse`, and classic PulseAudio).
+  - **Dedicated ALSA Architecture mode (opt-in toggle in UI or `rwall audio --alsa=true`):** completely isolated ALSA-only chain via `arecord` (auto-detects `snd-aloop` Loopback → `default`, or custom PCM device) and direct raw PCM FIFO (`/tmp/mpd.fifo`) — zero PipeWire/PulseAudio dependencies.
 - **25 built-in audio visualizer styles:**
   - **13 Equalizer styles:** `bars`, `classic`, `led`, `wave`, `reflection`, `dots`, `mountain`, `blocks`, `cyber_grid`, `oscilloscope`, `flame`, `needles`, and **`horizon`** (center plasma pulse line `—^—O—^—` that cleanly breaks around the audio circle). Includes independent color, opacity, height, taskbar offset, mirror mode, density, width, glow, and peak-hold controls.
   - **12 360° Audio Circle styles:** `wave`, `bars`, `shockwave`, `dual_bars`, `led_ring`, `dots_orbit`, `sunburst`, `polygon`, `helix`, `radar`, `eclipse`, `needles` — with X/Y position, scale, rotation speed, amplitude, line thickness, and glow tuning.
 - **Optional FX routing:** pass equalizers and circles through active GPU shaders (e.g. CRT, 3D Stereo, Glitch, Bloom).
-- **MPRIS Integration** (Spotify, browsers, MPV, Tauon, etc.): spinning vinyl album art right inside the audio circle, track title & artist, and optional live palette extraction from album covers.
+- **MPRIS Integration** (Spotify, browsers, MPV, Tauon, etc.): spinning vinyl album art & track label synced pixel-for-pixel with the audio circle (including 3D parallax, bass zoom, and CRT curvature), plus optional live palette extraction from album covers.
 
 ### Desktop Widgets (Rendered Behind Desktop Icons)
 - **Clock (9 styles):** Minimal, Glass, Neon, Analog Dial, Cyberpunk HUD, Glitch, Retro LED, Aurora, and **3D Mechanical Flip Clock** (split-flap hours/minutes/seconds with real X-axis folding animation) — plus 5 combinable effects, custom font & weight picker, and independent music pulse.
 - **Live Weather (Open-Meteo, no API key):** 7 widget styles including true GPU Gaussian Neon glow, temperature, feels-like, wind, humidity, auto-synced GPU weather effects, and independent music pulse.
-- **System Monitor:** lightweight CPU, RAM, GPU, VRAM, and temperature HUD (native AMD `amdgpu`, NVIDIA **NVML** via runtime `dlopen`, Intel `i915`/`xe`, Ryzen/Core/ARM thermal sensors) with independent music pulse.
+- **System Monitor:** lightweight CPU, RAM, GPU, VRAM, and temperature HUD with native multi-vendor telemetry and independent music pulse.
 
 ### Gallery, Profiles, Theme Packs & Zero-Cost Game Mode
 - **Built-in Wallpaper Gallery:** async thumbnail cache (`~/.cache/rwall/thumbs/`), Drag & Drop, Favorites, and **one-click Steam Workshop (Wallpaper Engine) video/image importer**.
@@ -59,7 +66,9 @@
 
 ---
 
-## Supported Desktops & Window Managers
+## Hardware, Audio & Desktop Support
+
+### Desktops & Window Managers
 
 | Environment | Integration | Auto-Pause on Fullscreen | Accent Sync |
 |---|---|---|---|
@@ -67,6 +76,16 @@
 | **Hyprland** | `rwall-daemon` (`wlr-layer-shell`) + `rwall gui` | Direct Hyprland IPC socket | `col.active_border` |
 | **Sway / Niri / River / Wayfire** | `rwall-daemon` (`wlr-layer-shell`) + `rwall gui` | `swaymsg` / `niri` IPC | Palette widgets |
 | **i3 / bspwm / Awesome / Openbox / X11** | `rwall-daemon` (`_NET_WM_WINDOW_TYPE_DESKTOP` via XCB) | `i3-msg` / `bspc` IPC | Palette widgets |
+
+### GPU, CPU & Audio Backends
+
+| Subsystem | Supported Backends | Notes |
+|---|---|---|
+| **AMD GPU** | FFmpeg **VA-API** + native `amdgpu` sysfs telemetry | Zero extra deps |
+| **Intel GPU** | FFmpeg **VA-API** + `i915` / `xe` hwmon telemetry | Integrated & Arc GPUs |
+| **NVIDIA GPU** | FFmpeg **NVDEC CUDA** / **VDPAU** + runtime **NVML** (`dlopen`) | Zero link-time CUDA/NVIDIA build deps |
+| **CPU & Arch** | `x86_64` & `aarch64` (`k10temp`, `zenpower`, `coretemp`, `acpitz`, `thinkpad`, `dell_smm`, `cpu_thermal`) | Multi-threaded CPU video fallback |
+| **Audio** | **PipeWire / PulseAudio** (`parec` → `pw-record`) · opt-in **ALSA Architecture** (`arecord` / `snd-aloop` / FIFO) | Switch cleanly in Settings → Audio or CLI |
 
 ---
 
@@ -79,8 +98,8 @@
   sudo pacman -S --needed libplasma
   # For Hyprland / Sway / Niri (Wayland wlr-layer-shell):
   sudo pacman -S --needed layer-shell-qt qt6-wayland
-  # Optional (PipeWire audio reactivity & Game Mode):
-  sudo pacman -S --needed pipewire-pulse gamemode
+  # Optional (PipeWire/Pulse audio reactivity, legacy ALSA capture, & Game Mode):
+  sudo pacman -S --needed pipewire-pulse alsa-utils gamemode
   ```
 - **Fedora:**
   ```bash
@@ -129,7 +148,7 @@ cd RWall
   All changes are saved per monitor in `~/.config/rwall/daemon.json` and applied live to `rwall-daemon` without restarting.
 
 ### 2. Arch Linux Package (`PKGBUILD`)
-Installs `rwall`, `rwall-daemon`, `rwall-gui`, `rwall-daemon.service`, shell completions (`bash`/`zsh`/`fish`), and the KDE Plasma 6 plugin system-wide:
+Installs `rwall`, `rwall-daemon`, `rwall-gui`, `rwall-daemon.service`, shell completions (`bash`/`zsh`/`fish`), and the KDE Plasma 6 plugin system-wide (`x86_64` and `aarch64`):
 ```bash
 makepkg -si
 ```
@@ -140,7 +159,7 @@ makepkg -si
 
 ```bash
 # Set wallpaper (image, GIF, WebP, MP4, WebM) with live GPU transition
-rwall img ~/Wallpapers/cyber.mp4 --transition wave --duration 0.8 --fill cover
+rwall img ~/Wallpapers/cyber.mp4 --transition wave --duration 0.8 --angle 45 --fill cover
 rwall img ~/Wallpapers/scene.mp4 --speed 0.5 -o HDMI-A-1
 rwall speed 1.25
 
@@ -160,13 +179,16 @@ rwall effect none
 rwall overlay ~/Effects/snow.mp4 --blend screen --opacity 0.85
 rwall overlay --clear
 
-# PipeWire audio reactivity (visualizers + kick/bass reaction for all 14 GPU effects)
+# Audio reactivity (PipeWire/PulseAudio by default, or opt-in ALSA Architecture)
 rwall audio on --sensitivity 1.2 --fx-react 1.0 --fx-react-mask neon+bloom+glitch
 rwall audio on --eq-opacity 0.85 --circle-opacity 0.9 --apply-effects true
+rwall audio on --alsa=true                                      # ALSA auto (snd-aloop -> default)
+rwall audio on --alsa=true --alsa-device plughw:Loopback,1,0    # specific ALSA PCM device
+rwall audio on --alsa=true --alsa-device /tmp/mpd.fifo          # raw PCM FIFO (e.g. mpd)
 rwall viz --color auto --circle-style dual_bars --circle-x 0.5 --circle-y 0.5 --circle-scale 1.1
 rwall viz --eq-style horizon --eq-color rainbow --eq-scale 1.15 --eq-mirror true
 rwall viz --color "#FF44CC"
-rwall palette on                                     # sync Plasma / Hyprland accent color
+rwall palette on                                                # sync Plasma / Hyprland accent color
 
 # Saved profiles & Day/Night schedule
 rwall profile save chill
