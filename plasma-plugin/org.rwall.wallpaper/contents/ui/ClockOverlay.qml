@@ -11,6 +11,12 @@ Item {
     property double clockScale: 1.0
     property double clockOpacity: 0.92
     property bool showSeconds: false
+    onShowSecondsChanged: {
+        clockRoot.now = new Date()
+        if (clockRoot.isAnalog) {
+            analogCanvas.requestPaint()
+        }
+    }
     property bool showDate: true
     property bool use24Hour: true
     property string colorMode: "white"       // white | auto | custom
@@ -151,7 +157,7 @@ Item {
 
     Timer {
         id: clockTimer
-        interval: (clockRoot.showSeconds || clockRoot.isAnalog || clockRoot.isFlip) ? 1000 : 15000
+        interval: 1000
         running: clockRoot.visible && !clockRoot.paused
         repeat: true
         triggeredOnStart: true

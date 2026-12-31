@@ -44,7 +44,7 @@ ColumnLayout {
     property double cfg_AudioSensitivity: 1.0
     property bool cfg_AudioAlsaMode: false
     property string cfg_AudioAlsaDevice: ""
-    property int cfg_FxAudioMask: 16383
+    property int cfg_FxAudioMask: 81919
     property double cfg_FxAudioStrength: 0.85
     property bool cfg_WidgetAudioPulse: true
     property double cfg_EqOpacity: 0.85
@@ -453,7 +453,7 @@ ColumnLayout {
     }
 
     function toggleFxAudio(bit) {
-        root.cfg_FxAudioMask = (root.cfg_FxAudioMask ^ bit) & 16383
+        root.cfg_FxAudioMask = (root.cfg_FxAudioMask ^ bit) & 81919
     }
 
     function applyVisualPreset(visualMask) {
@@ -868,6 +868,16 @@ ColumnLayout {
                 { label: "Швидкість:", min: 0.2, max: 2.5, step: 0.1,  def: 1.0, unit: "x" },
                 { label: "Частота:",   min: 0.4, max: 2.5, step: 0.1,  def: 1.0, unit: "x" },
                 { label: "Каустики:",  min: 0.0, max: 2.0, step: 0.1,  def: 1.0, unit: "x" }
+            ]
+        },
+        {
+            bit: 65536, key: "glints", title: "Бліки (Оптичні спалахи / Lens Flare)",
+            subtitle: "Іскристі зоряні бліки, боке та анаморфні оптичні відблиски (анімація + курсор)",
+            params: [
+                { label: "Сила:",           min: 0.0, max: 1.0, step: 0.05, def: 1.0,  unit: "%" },
+                { label: "Кількість:",      min: 0.3, max: 2.5, step: 0.1,  def: 1.0,  unit: "x" },
+                { label: "Розмір ореолу:",  min: 0.4, max: 2.2, step: 0.1,  def: 1.0,  unit: "x" },
+                { label: "Кольоровий блік:", min: 0.0, max: 1.0, step: 0.05, def: 0.35, unit: "%" }
             ]
         }
     ]
@@ -1335,9 +1345,9 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredWidth: 0
-                text: root.activeVisualSummary() + ((root.cfg_EffectsMask & 16383) !== 0 ? "  (параметри розкрито нижче)" : "")
-                font.bold: (root.cfg_EffectsMask & 16383) !== 0
-                opacity: (root.cfg_EffectsMask & 16383) !== 0 ? 1.0 : 0.7
+                text: root.activeVisualSummary() + ((root.cfg_EffectsMask & 81919) !== 0 ? "  (параметри розкрито нижче)" : "")
+                font.bold: (root.cfg_EffectsMask & 81919) !== 0
+                opacity: (root.cfg_EffectsMask & 81919) !== 0 ? 1.0 : 0.7
                 wrapMode: Text.WordWrap
             }
 
@@ -1347,13 +1357,13 @@ ColumnLayout {
                 Layout.preferredWidth: 0
                 spacing: Kirigami.Units.smallSpacing
 
-                QQC2.Button { text: "Скинути ефекти"; enabled: (root.cfg_EffectsMask & 16383) !== 0; onClicked: root.applyVisualPreset(0) }
-                QQC2.Button { text: "Нуар";       checked: (root.cfg_EffectsMask & 16383) === 5;    onClicked: root.applyVisualPreset(5) }
-                QQC2.Button { text: "VHS";        checked: (root.cfg_EffectsMask & 16383) === 22;   onClicked: root.applyVisualPreset(22) }
-                QQC2.Button { text: "3D Глітч";   checked: (root.cfg_EffectsMask & 16383) === 10;   onClicked: root.applyVisualPreset(10) }
-                QQC2.Button { text: "Кіберпанк";  checked: (root.cfg_EffectsMask & 16383) === 290;  onClicked: root.applyVisualPreset(290) }
-                QQC2.Button { text: "Ретро CRT";  checked: (root.cfg_EffectsMask & 16383) === 80;   onClicked: root.applyVisualPreset(80) }
-                QQC2.Button { text: "Дощова ніч"; checked: (root.cfg_EffectsMask & 16383) === 1056; onClicked: root.applyVisualPreset(1056) }
+                QQC2.Button { text: "Скинути ефекти"; enabled: (root.cfg_EffectsMask & 81919) !== 0; onClicked: root.applyVisualPreset(0) }
+                QQC2.Button { text: "Нуар";       checked: (root.cfg_EffectsMask & 81919) === 5;    onClicked: root.applyVisualPreset(5) }
+                QQC2.Button { text: "VHS";        checked: (root.cfg_EffectsMask & 81919) === 22;   onClicked: root.applyVisualPreset(22) }
+                QQC2.Button { text: "3D Глітч";   checked: (root.cfg_EffectsMask & 81919) === 10;   onClicked: root.applyVisualPreset(10) }
+                QQC2.Button { text: "Кіберпанк";  checked: (root.cfg_EffectsMask & 81919) === 290;  onClicked: root.applyVisualPreset(290) }
+                QQC2.Button { text: "Ретро CRT";  checked: (root.cfg_EffectsMask & 81919) === 80;   onClicked: root.applyVisualPreset(80) }
+                QQC2.Button { text: "Дощова ніч"; checked: (root.cfg_EffectsMask & 81919) === 1056; onClicked: root.applyVisualPreset(1056) }
             }
 
             ColumnLayout {
@@ -1590,14 +1600,14 @@ ColumnLayout {
             enabled: root.cfg_AudioReactive
 
             QQC2.Button {
-                text: "Усі 14"
-                checked: root.cfg_FxAudioMask === 16383
-                onClicked: root.cfg_FxAudioMask = 16383
+                text: "Усі 15"
+                checked: root.cfg_FxAudioMask === 81919
+                onClicked: root.cfg_FxAudioMask = 81919
             }
             QQC2.Button {
-                text: "Світло (Неон + Сяйво)"
-                checked: root.cfg_FxAudioMask === 288
-                onClicked: root.cfg_FxAudioMask = 288
+                text: "Світло (Неон + Сяйво + Бліки)"
+                checked: root.cfg_FxAudioMask === 65824
+                onClicked: root.cfg_FxAudioMask = 65824
             }
             QQC2.Button {
                 text: "Клуб (Неон + Сяйво + Глітч + 3D)"
@@ -1994,6 +2004,14 @@ ColumnLayout {
         }
 
         FitComboBox {
+            Kirigami.FormData.label: "Секунди:"
+            enabled: root.cfg_ClockEnabled
+            model: ["Без секунд (ЧЧ:ХХ)", "Із секундами (ЧЧ:ХХ:СС)"]
+            currentIndex: root.cfg_ClockShowSeconds ? 1 : 0
+            onActivated: root.cfg_ClockShowSeconds = (currentIndex === 1)
+        }
+
+        FitComboBox {
             Kirigami.FormData.label: "Ефект годинника:"
             enabled: root.cfg_ClockEnabled
             model: root.clockEffects; textRole: "label"
@@ -2021,7 +2039,7 @@ ColumnLayout {
             }
 
             QQC2.Label {
-                text: "12:45"
+                text: root.cfg_ClockShowSeconds ? "12:45:30" : "12:45"
                 font.family: root.cfg_ClockFont
                 font.pixelSize: 16
                 font.bold: root.cfg_ClockFontWeight === "bold" || root.cfg_ClockFontWeight === "demibold"

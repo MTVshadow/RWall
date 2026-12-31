@@ -480,7 +480,7 @@ private:
     int m_effectsMask = 0;
     double m_effectIntensity = 0.75;
     QString m_effectParamsJson;
-    float m_fxParams[14][4] = {};
+    float m_fxParams[15][4] = {};
     double m_circleAmp = 1.0;
     double m_circleRotSpeed = 0.0;
     double m_circleThickness = 1.0;
@@ -502,7 +502,7 @@ private:
     bool m_audioAlsaMode = false;
     QString m_audioAlsaDevice;
     bool m_audioBackendConfigured = false;
-    int m_fxAudioMask = 0x3FFF;
+    int m_fxAudioMask = 0x13FFF;
     double m_fxAudioStrength = 0.85;
     bool m_fxAudioConfigured = false;
     double m_eqOpacity = 0.85;

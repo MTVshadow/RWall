@@ -862,7 +862,7 @@ impl Engine {
         strength: f32,
         persist: bool,
     ) {
-        let clean_mask = mask & 0x3FFF;
+        let clean_mask = mask & 0x13FFF;
         let clean_str = strength.clamp(0.0, 2.0);
         if target_view_id.is_none() {
             self.audio.set_fx_audio_config(clean_mask, clean_str);
@@ -2017,7 +2017,7 @@ impl Engine {
                 let new_apply_fx = apply_effects.unwrap_or_else(|| self.audio.viz_apply_effects());
                 let new_fx_mask = fx_audio_mask
                     .unwrap_or_else(|| self.audio.fx_audio_mask())
-                    & 0x3FFF;
+                    & 0x13FFF;
                 let new_fx_str = fx_audio_strength
                     .unwrap_or_else(|| self.audio.fx_audio_strength())
                     .clamp(0.0, 2.0);

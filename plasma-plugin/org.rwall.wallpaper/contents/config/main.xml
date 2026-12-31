@@ -72,7 +72,7 @@
             <default></default>
         </entry>
         <entry name="FxAudioMask" type="Int">
-            <default>16383</default>
+            <default>81919</default>
         </entry>
         <entry name="FxAudioStrength" type="Double">
             <default>0.85</default>

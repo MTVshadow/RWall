@@ -45,7 +45,7 @@ fn default_custom_color() -> [f32; 3] {
 }
 
 fn default_fx_audio_mask() -> u32 {
-    0x3FFF // all 14 visual effects enabled for audio reactivity by default
+    0x13FFF // all 15 visual effects enabled for audio reactivity by default
 }
 
 fn default_fx_audio_strength() -> f32 {

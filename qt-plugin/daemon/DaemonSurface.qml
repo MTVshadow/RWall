@@ -95,7 +95,7 @@ Item {
         audioSensitivity: root.cfgNum("AudioSensitivity", 1.0)
         audioAlsaMode: root.cfgBool("AudioAlsaMode", false)
         audioAlsaDevice: root.cfgStr("AudioAlsaDevice", "")
-        fxAudioMask: Math.round(root.cfgNum("FxAudioMask", 16383))
+        fxAudioMask: Math.round(root.cfgNum("FxAudioMask", 81919))
         fxAudioStrength: root.cfgNum("FxAudioStrength", 0.85)
         eqOpacity: root.cfgNum("EqOpacity", 0.85)
         circleOpacity: root.cfgNum("CircleOpacity", 0.90)

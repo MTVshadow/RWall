@@ -29,7 +29,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 eqParams; // x = eqStyle, y = eqMirror, z = nightDim, w = weatherOpacity
     vec4 eqColor;  // rgb = eqCustomColor, w = eqColorMode
     vec4 weather;  // x = weatherMode (0..5), y = weatherIntensity, z = windNorm, w = isDay
-    vec4 fxP[14];  // Per-effect 4-parameter blocks for the 14 visual GPU effects
+    vec4 fxP[15];  // Per-effect 4-parameter blocks for the 15 visual GPU effects
     vec4 vizTune0; // x = circleAmp, y = circleRotSpeed, z = circleThickness, w = circleGlow
     vec4 vizTune1; // x = eqDensity, y = eqBarWidth, z = eqGlow, w = eqShowPeaks
     vec4 fxAudio;  // x = fxAudioMask (bits 0..13), y = fxAudioStrength (0..2), z = kickPulse, w = highPulse
@@ -1089,6 +1089,7 @@ void main() {
     float rMatrix    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 2048.0)) ? fxAudioStr : 0.0;
     float rThermal   = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 4096.0)) ? fxAudioStr : 0.0;
     float rRipple    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 8192.0)) ? fxAudioStr : 0.0;
+    float rGlints    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 65536.0)) ? fxAudioStr : 0.0;
 
     vec2 mousePos = ubuf.mouse.xy;
     float mouseVel = ubuf.mouse.z;
@@ -1130,6 +1131,7 @@ void main() {
     bool fxRipple     = hasAnyFx && hasEffectBit(effectMask, 8192.0);
     bool fxVisualizer = hasAnyFx && hasEffectBit(effectMask, 16384.0);
     bool fxCircle     = hasAnyFx && hasEffectBit(effectMask, 32768.0);
+    bool fxGlints     = hasAnyFx && hasEffectBit(effectMask, 65536.0);
 
     // Per-effect intensities (global master intensity * per-effect strength)
     float iBw        = clamp(intensity * ubuf.fxP[0].x,  0.0, 1.0);
@@ -1146,6 +1148,7 @@ void main() {
     float iMatrix    = clamp(intensity * ubuf.fxP[11].x, 0.0, 1.0);
     float iThermal   = clamp(intensity * ubuf.fxP[12].x, 0.0, 1.0);
     float iRipple    = clamp(intensity * ubuf.fxP[13].x, 0.0, 1.0);
+    float iGlints    = clamp(intensity * ubuf.fxP[14].x, 0.0, 1.0);
 
     vec2 uv = vTexCoord;
 
@@ -1604,6 +1607,91 @@ void main() {
         vec2 vigUv = (vTexCoord - 0.5) * 2.0;
         float vig = 1.0 - dot(vigUv, vigUv) * (0.28 * iFilm * flVig);
         rgb *= clamp(vig, 0.25, 1.0);
+    }
+
+    // 15b. Optical Glints, 4-Point Diamond Starbursts & Cinematic Anamorphic Lens Flares (audio-reactive!)
+    if (fxGlints && iGlints > 0.001) {
+        float glDens  = clamp(ubuf.fxP[14].y, 0.3, 2.5);
+        float glSize  = clamp(ubuf.fxP[14].z, 0.4, 2.2);
+        float glColor = clamp(ubuf.fxP[14].w, 0.0, 1.0);
+        float glBeat  = (kickPulse * 0.85 + audioBass * 0.45) * rGlints;
+        float glSpark = (highPulse * 1.15 + audioHigh * 0.55) * rGlints;
+
+        vec3 glintAcc = vec3(0.0);
+        float sceneLuma = toLuma(rgb);
+        // Glints catch extra brightness over luminous areas of the wallpaper while still twinkling in dark sky
+        float lumaCatch = mix(0.55, 1.45, smoothstep(0.18, 0.85, sceneLuma));
+
+        // Layer A & B: Parallax floating 4-point diamond starburst glints + soft bokeh orbs
+        for (int l = 0; l < 2; ++l) {
+            float fl = float(l);
+            float gridScale = mix(11.0, 19.0, fl) * sqrt(glDens);
+            vec2 drift = vec2(timeSec * mix(0.018, -0.026, fl), -timeSec * mix(0.014, 0.022, fl));
+            vec2 parallaxOff = (mousePos - 0.5) * mix(0.035, 0.075, fl);
+            vec2 p = vec2((vTexCoord.x + drift.x + parallaxOff.x) * aspect, vTexCoord.y + drift.y + parallaxOff.y) * gridScale;
+            vec2 cell = floor(p);
+            vec2 gv = fract(p) - 0.5;
+
+            float r1 = hash12(cell * 1.37 + fl * 41.7 + 3.1);
+            float thresh = clamp(0.86 - 0.14 * glDens, 0.45, 0.94);
+            if (r1 > thresh) {
+                float r2 = hash12(cell * 2.91 + fl * 17.3 + 9.4);
+                float r3 = hash12(cell * 4.13 + fl * 29.1 + 1.7);
+                vec2 center = (vec2(r2, r3) - 0.5) * 0.56;
+                vec2 d = (gv - center) / (glSize * (0.65 + 0.55 * r2));
+                float dist = length(d);
+
+                float twinkle = pow(0.5 + 0.5 * sin(timeSec * (1.8 + r2 * 3.4) + r3 * 6.28318), 2.2);
+                float flash = twinkle * (0.65 + glSpark * 1.15);
+
+                // Crisp diamond core + 4-point diffraction cross rays + soft bokeh halo
+                float core = exp(-dist * 11.5);
+                float rayH = exp(-abs(d.y) * 32.0) * exp(-abs(d.x) * 4.2);
+                float rayV = exp(-abs(d.x) * 32.0) * exp(-abs(d.y) * 4.2);
+                float bokeh = smoothstep(0.42, 0.14, dist) * 0.18;
+                float shape = (core * 0.85 + (rayH + rayV) * 0.62 + bokeh) * flash * mix(0.85, 0.55, fl);
+
+                vec3 warmWhite = mix(vec3(1.0, 0.97, 0.90), vec3(0.82, 0.94, 1.0), r2);
+                vec3 prismCol  = mix(ubuf.pal0.rgb, hueToRgb(fract(r3 + timeSec * 0.04)), 0.55);
+                vec3 gCol = mix(warmWhite, prismCol, glColor * 0.72);
+                glintAcc += gCol * shape * lumaCatch;
+            }
+        }
+
+        // Layer C: Cinematic optical lens flare & opposing prismatic ghost discs along optical axis
+        vec2 flareSrc = vec2(
+            0.22 + 0.12 * sin(timeSec * 0.24) + (mousePos.x - 0.5) * 0.36,
+            0.24 + 0.08 * cos(timeSec * 0.19) + (mousePos.y - 0.5) * 0.28
+        );
+        vec2 dSrc = (vTexCoord - flareSrc) * vec2(aspect, 1.0);
+        float rSrc = length(dSrc);
+        float flareScale = glSize * (1.0 + glBeat * 0.45);
+
+        // Horizontal anamorphic cinema streak + soft sun/light halo
+        float anamStreak = exp(-abs(dSrc.y) * (58.0 / flareScale)) * exp(-abs(dSrc.x) * (2.6 / flareScale));
+        float srcHalo = exp(-rSrc * (6.5 / flareScale)) * 0.42;
+        vec3 anamCol = mix(vec3(0.96, 0.98, 1.0), mix(vec3(0.28, 0.84, 1.0), ubuf.pal0.rgb, 0.45), glColor);
+        glintAcc += anamCol * (anamStreak * 0.48 + srcHalo) * (0.55 + glBeat * 0.85);
+
+        // 3 opposing lens-element ghost discs projected across screen center
+        vec2 axis = vec2(0.5) - flareSrc;
+        for (int g = 0; g < 3; ++g) {
+            float fg = float(g);
+            float t = mix(0.65, 1.75, fg * 0.5);
+            vec2 gPos = flareSrc + axis * t;
+            vec2 gd = (vTexCoord - gPos) * vec2(aspect, 1.0);
+            float gDist = length(gd);
+            float gRad = mix(0.032, 0.072, fg * 0.5) * flareScale;
+            float disc = smoothstep(gRad, gRad * 0.55, gDist) * (0.28 + 0.72 * smoothstep(gRad * 0.35, gRad * 0.92, gDist));
+            vec3 ghostCol = mix(
+                vec3(0.95, 0.92, 0.88),
+                hueToRgb(fract(0.52 + fg * 0.16 + glColor * 0.2)),
+                0.25 + 0.65 * glColor
+            );
+            glintAcc += ghostCol * disc * (0.14 + glBeat * 0.16);
+        }
+
+        rgb += glintAcc * (0.78 * iGlints);
     }
 
     // 16 & 17. Default clean overlay path (when vizApplyFx is disabled)

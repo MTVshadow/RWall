@@ -178,7 +178,7 @@ enum Commands {
     },
     /// Configure GPU post-processing effects (can combine with ',' or '+')
     Effect {
-        /// Effects: none, bw, glitch, film, stereo, crt, bloom, pixel, sepia, neon, vaporwave, rain, matrix, thermal, ripple, eq, circle | Presets: noir, vhs, 3dglitch, cyberpunk, retro, rainynight, music
+        /// Effects: none, bw, glitch, film, stereo, crt, bloom, pixel, sepia, neon, vaporwave, rain, matrix, thermal, ripple, glints, eq, circle | Presets: noir, vhs, 3dglitch, cyberpunk, retro, rainynight, music
         effects: String,
 
         /// Effect intensity from 0.0 to 1.0
@@ -340,7 +340,7 @@ fn print_completions(shell: &str) -> Result<(), String> {
     fi
     case "${{COMP_WORDS[1]}}" in
         effect)
-            COMPREPLY=( $(compgen -W "none bw glitch film stereo crt bloom pixel sepia neon vaporwave rain matrix thermal ripple eq circle noir vhs 3dglitch cyberpunk retro rainynight music" -- "$cur") )
+            COMPREPLY=( $(compgen -W "none bw glitch film stereo crt bloom pixel sepia neon vaporwave rain matrix thermal ripple glints eq circle noir vhs 3dglitch cyberpunk retro rainynight music" -- "$cur") )
             ;;
         profile)
             COMPREPLY=( $(compgen -W "save load list delete" -- "$cur") )
@@ -395,7 +395,7 @@ _rwall() {{
             case $words[1] in
                 img|overlay) _files ;;
                 playlist) _files -/ ;;
-                effect) _values 'effect' none bw glitch film stereo crt bloom pixel sepia neon vaporwave rain matrix thermal ripple eq circle noir vhs 3dglitch cyberpunk retro rainynight music ;;
+                effect) _values 'effect' none bw glitch film stereo crt bloom pixel sepia neon vaporwave rain matrix thermal ripple glints eq circle noir vhs 3dglitch cyberpunk retro rainynight music ;;
                 profile) _values 'action' save load list delete ;;
                 completions) _values 'shell' bash zsh fish ;;
                 audio|palette|day-night) _values 'state' on off ;;
@@ -413,7 +413,7 @@ _rwall "$@"
                 r#"complete -c rwall -f
 complete -c rwall -n __fish_use_subcommand -a "img speed audio viz palette effect overlay playlist next prev profile day-night pause resume status clear completions"
 complete -c rwall -n "__fish_seen_subcommand_from img overlay" -F
-complete -c rwall -n "__fish_seen_subcommand_from effect" -a "none bw glitch film stereo crt bloom pixel sepia neon vaporwave rain matrix thermal ripple eq circle noir vhs 3dglitch cyberpunk retro rainynight music"
+complete -c rwall -n "__fish_seen_subcommand_from effect" -a "none bw glitch film stereo crt bloom pixel sepia neon vaporwave rain matrix thermal ripple glints eq circle noir vhs 3dglitch cyberpunk retro rainynight music"
 complete -c rwall -n "__fish_seen_subcommand_from profile" -a "save load list delete"
 complete -c rwall -n "__fish_seen_subcommand_from completions" -a "bash zsh fish"
 complete -c rwall -n "__fish_seen_subcommand_from audio palette day-night" -a "on off"
@@ -548,9 +548,9 @@ fn main() -> ExitCode {
             };
             let parsed_fx_mask = match fx_react_mask.as_deref() {
                 None => None,
-                Some(s) if s.eq_ignore_ascii_case("all") => Some(0x3FFFu32),
+                Some(s) if s.eq_ignore_ascii_case("all") => Some(0x13FFFu32),
                 Some(s) => match effects::parse_spec(s) {
-                    Ok(m) => Some(m & 0x3FFF),
+                    Ok(m) => Some(m & 0x13FFF),
                     Err(e) => {
                         eprintln!("error: {e}");
                         return ExitCode::FAILURE;

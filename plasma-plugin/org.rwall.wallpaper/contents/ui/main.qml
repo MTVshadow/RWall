@@ -120,7 +120,7 @@ WallpaperItem {
         audioAlsaDevice: root.configuration.AudioAlsaDevice || ""
         fxAudioMask: root.configuration.FxAudioMask !== undefined
             ? root.configuration.FxAudioMask
-            : 16383
+            : 81919
         fxAudioStrength: root.configuration.FxAudioStrength !== undefined
             ? root.configuration.FxAudioStrength
             : 0.85

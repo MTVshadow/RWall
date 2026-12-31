@@ -20,9 +20,14 @@ pub mod effects {
     pub const RIPPLE: u32 = 1 << 13;
     pub const VISUALIZER: u32 = 1 << 14;
     pub const CIRCLE: u32 = 1 << 15;
+    pub const GLINTS: u32 = 1 << 16;
+
+    /// Bitmask of all non-visualizer visual GPU effects (bits 0..13 + bit 16).
+    pub const VISUAL_MASK: u32 = 0x13FFF;
 
     /// Effects that require continuous time-driven GPU animation.
-    pub const ANIMATED_MASK: u32 = GLITCH | FILM | RAIN | MATRIX | RIPPLE | VISUALIZER | CIRCLE;
+    pub const ANIMATED_MASK: u32 =
+        GLITCH | FILM | RAIN | MATRIX | RIPPLE | VISUALIZER | CIRCLE | GLINTS;
 
     pub fn is_animated(mask: u32) -> bool {
         (mask & ANIMATED_MASK) != 0
@@ -59,6 +64,7 @@ pub mod effects {
                 "ripple" | "water" | "wave" => mask |= RIPPLE,
                 "visualizer" | "spectrum" | "bars" | "eq" | "equalizer" => mask |= VISUALIZER,
                 "circle" | "ring" | "pulse" => mask |= CIRCLE,
+                "glints" | "glint" | "flare" | "flares" | "lensflare" | "bokeh" => mask |= GLINTS,
                 // Built-in presets (combinations)
                 "noir" => mask |= BW | FILM,
                 "vhs" => mask |= FILM | GLITCH | CRT,
@@ -69,7 +75,7 @@ pub mod effects {
                 "music" => mask |= VISUALIZER | CIRCLE | BLOOM,
                 other => {
                     return Err(format!(
-                        "unknown effect '{other}'\nAvailable: none, bw, glitch, film, stereo, crt, bloom, pixel, sepia, neon, vaporwave, rain, matrix, thermal, ripple, eq (visualizer), circle\nPresets: noir, vhs, 3dglitch, cyberpunk, retro, rainynight, music (combine with '+' or ',')"
+                        "unknown effect '{other}'\nAvailable: none, bw, glitch, film, stereo, crt, bloom, pixel, sepia, neon, vaporwave, rain, matrix, thermal, ripple, glints, eq (visualizer), circle\nPresets: noir, vhs, 3dglitch, cyberpunk, retro, rainynight, music (combine with '+' or ',')"
                     ));
                 }
             }
@@ -98,6 +104,7 @@ pub mod effects {
             (RIPPLE, "ripple"),
             (VISUALIZER, "eq"),
             (CIRCLE, "circle"),
+            (GLINTS, "glints"),
         ];
         let parts: Vec<&str> = entries
             .iter()

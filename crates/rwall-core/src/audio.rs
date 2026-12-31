@@ -74,7 +74,7 @@ impl AudioState {
                 AtomicU32::new(0.85_f32.to_bits()),
                 AtomicU32::new(1.0_f32.to_bits()),
             ],
-            fx_audio_mask: AtomicU32::new(0x3FFF),
+            fx_audio_mask: AtomicU32::new(0x13FFF),
             fx_audio_strength_bits: AtomicU32::new(0.85_f32.to_bits()),
             alsa_mode: AtomicBool::new(false),
             alsa_device: Mutex::new(String::new()),
@@ -146,7 +146,7 @@ impl AudioState {
     }
 
     pub fn set_fx_audio_config(&self, mask: u32, strength: f32) {
-        self.fx_audio_mask.store(mask & 0x3FFF, Ordering::Relaxed);
+        self.fx_audio_mask.store(mask & 0x13FFF, Ordering::Relaxed);
         self.fx_audio_strength_bits
             .store(strength.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
     }

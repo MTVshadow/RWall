@@ -30,7 +30,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 eqParams; // x = eqStyle, y = eqMirror, z = nightDim, w = weatherOpacity
     vec4 eqColor;  // rgb = eqCustomColor, w = eqColorMode
     vec4 weather;  // x = weatherMode (0..5), y = weatherIntensity, z = windNorm, w = isDay
-    vec4 fxP[14];  // Per-effect 4-parameter blocks for the 14 visual GPU effects
+    vec4 fxP[15];  // Per-effect 4-parameter blocks for the 15 visual GPU effects
     vec4 vizTune0; // x = circleAmp, y = circleRotSpeed, z = circleThickness, w = circleGlow
     vec4 vizTune1; // x = eqDensity, y = eqBarWidth, z = eqGlow, w = eqShowPeaks
     vec4 fxAudio;  // x = fxAudioMask (bits 0..13), y = fxAudioStrength (0..2), z = kickPulse, w = highPulse

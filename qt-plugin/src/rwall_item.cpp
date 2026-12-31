@@ -60,14 +60,14 @@ struct alignas(16) WallpaperUbo {
     float eqParams[4];  // eqStyle, eqMirror, nightDim, weatherOpacity
     float eqColor[4];   // eqCustomColor.rgb, eqColorMode
     float weather[4];   // weatherMode (0..5), weatherIntensity, windNorm, isDay
-    float fxP[14][4];   // Per-effect 4-param blocks for the 14 visual GPU effects
+    float fxP[15][4];   // Per-effect 4-param blocks for the 15 visual GPU effects
     float vizTune0[4];  // circleAmp, circleRotSpeed, circleThickness, circleGlow
     float vizTune1[4];  // eqDensity, eqBarWidth, eqGlow, eqShowPeaks
     float fxAudio[4];   // fxAudioMask, fxAudioStrength, kickPulse, highPulse
     float gfx0[4];      // antiAliasing (0..2), postProcessing (0..2), lightingMode (0..2), reflectionMode (0..2)
     float gfx1[4];      // graphicsStrength (0.1..1.5), reserved...
 };
-static_assert(sizeof(WallpaperUbo) == 752, "WallpaperUbo must match std140 layout");
+static_assert(sizeof(WallpaperUbo) == 768, "WallpaperUbo must match std140 layout");
 
 QSGMaterialType *materialTypeForShader(const QString &qsbPath) {
     static QSGMaterialType builtinType;
@@ -359,10 +359,10 @@ public:
     float weatherOpacity = 0.80f;
     float weatherWindNorm = 0.25f;
     float weatherIsDay = 1.0f;
-    float fxP[14][4] = {};
+    float fxP[15][4] = {};
     float vizTune0[4] = {1.0f, 0.0f, 1.0f, 1.0f};
     float vizTune1[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-    float fxAudio[4] = {16383.0f, 0.85f, 0.0f, 0.0f};
+    float fxAudio[4] = {81919.0f, 0.85f, 0.0f, 0.0f};
     float gfx0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     float gfx1[4] = {0.75f, 0.0f, 0.0f, 0.0f};
     QString customFragQsb;
@@ -857,7 +857,7 @@ void RWallItem::hoverMoveEvent(QHoverEvent *event) {
         );
         m_mouseIdleTicks = 0;
         const bool needsMouse = m_mouseParallax > 0.001
-            || (m_effectsMask & ((1 << 13) | (1 << 3))) != 0
+            || (m_effectsMask & ((1 << 13) | (1 << 3) | (1 << 16))) != 0
             || m_lightingMode >= 2
             || m_reflectionMode >= 2;
         if (needsMouse) {
@@ -896,7 +896,7 @@ void RWallItem::updateMousePolling() {
         && !m_isPreview
         && !enginePaused
         && (m_mouseParallax > 0.001
-            || (m_effectsMask & ((1 << 13) | (1 << 3))) != 0
+            || (m_effectsMask & ((1 << 13) | (1 << 3) | (1 << 16))) != 0
             || m_lightingMode >= 2
             || m_reflectionMode >= 2);
     if (wantMouse) {
@@ -1236,7 +1236,7 @@ void RWallItem::setGraphicsStrength(double strength) {
 }
 
 void RWallItem::resetDefaultEffectParams() {
-    static constexpr float kDefaults[14][4] = {
+    static constexpr float kDefaults[15][4] = {
         {1.00f, 1.15f, 1.00f, 0.00f}, // 0: bw       (strength, contrast, brightness, tint)
         {1.00f, 1.00f, 1.00f, 1.00f}, // 1: glitch   (strength, frequency, rgbSplit, sliceSize)
         {1.00f, 1.00f, 1.00f, 1.00f}, // 2: film     (strength, grain, scratches, vignette)
@@ -1251,6 +1251,7 @@ void RWallItem::resetDefaultEffectParams() {
         {1.00f, 1.00f, 1.00f, 0.33f}, // 11: matrix  (strength, speed, density, hue)
         {1.00f, 1.00f, 0.00f, 0.00f}, // 12: thermal (strength, contrast, bias, invert)
         {1.00f, 1.00f, 1.00f, 1.00f}, // 13: ripple  (strength, speed, frequency, caustics)
+        {1.00f, 1.00f, 1.00f, 0.35f}, // 14: glints  (strength, density, size, anamorphicColor)
     };
     std::memcpy(m_fxParams, kDefaults, sizeof(m_fxParams));
 }
@@ -1264,12 +1265,12 @@ void RWallItem::parseEffectParamsJson() {
     if (!doc.isObject()) {
         return;
     }
-    static const char *const kKeys[14] = {
+    static const char *const kKeys[15] = {
         "bw", "glitch", "film", "stereo", "crt", "bloom", "pixel",
-        "sepia", "neon", "vaporwave", "rain", "matrix", "thermal", "ripple"
+        "sepia", "neon", "vaporwave", "rain", "matrix", "thermal", "ripple", "glints"
     };
     const QJsonObject obj = doc.object();
-    for (int i = 0; i < 14; ++i) {
+    for (int i = 0; i < 15; ++i) {
         const QJsonValue val = obj.value(QLatin1String(kKeys[i]));
         if (!val.isArray()) {
             continue;
@@ -1492,7 +1493,7 @@ void RWallItem::setAudioAlsaDevice(const QString &device) {
 }
 
 void RWallItem::setFxAudioMask(int mask) {
-    const int clean = mask & 0x3FFF;
+    const int clean = mask & 0x13FFF;
     if (m_fxAudioMask == clean && !isComponentComplete()) {
         m_fxAudioConfigured = true;
         return;
@@ -2411,7 +2412,7 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
 
         const float kickPulse = std::clamp(node->kickEnv + liveKick * 0.35f, 0.0f, 1.5f);
         const float highPulse = std::clamp(node->highEnv + liveHigh * 0.30f, 0.0f, 1.5f);
-        mat->fxAudio[0] = static_cast<float>(state.fx_audio_mask & 0x3FFFu);
+        mat->fxAudio[0] = static_cast<float>(state.fx_audio_mask & 0x13FFFu);
         mat->fxAudio[1] = std::clamp(state.fx_audio_strength, 0.0f, 2.0f);
         mat->fxAudio[2] = kickPulse;
         mat->fxAudio[3] = highPulse;
@@ -2488,12 +2489,12 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
         // Audio visualizers are already pushed at 30 Hz by `rwall-audio`, so only always-animated
         // shaders need the local m_fxRepaintTimer (avoids double-pumping QSGRenderThread to 60+ FPS).
         constexpr uint32_t kAlwaysAnimFxMask =
-            (1u << 1) | (1u << 2) | (1u << 10) | (1u << 11) | (1u << 13);
+            (1u << 1) | (1u << 2) | (1u << 10) | (1u << 11) | (1u << 13) | (1u << 16);
         constexpr uint32_t kAudioAnimFxMask = (1u << 14) | (1u << 15);
         const bool hasAlwaysAnim = (state.effect_mask & kAlwaysAnimFxMask) != 0u && state.effect_intensity > 0.001f;
         const bool hasWeatherAnim = mat->weatherMode > 0.5f && mat->weatherIntensity > 0.005f && mat->weatherOpacity > 0.005f;
         const bool hasGfxAnim = (m_reflectionMode >= 1);
-        const bool hasFxAudioAnim = ((state.effect_mask & state.fx_audio_mask & 0x3FFFu) != 0u)
+        const bool hasFxAudioAnim = ((state.effect_mask & state.fx_audio_mask & 0x13FFFu) != 0u)
             && state.fx_audio_strength > 0.005f
             && mat->audioPresence > 0.002f;
         const bool hasAudioAnim = (((state.effect_mask & kAudioAnimFxMask) != 0u) && mat->audioPresence > 0.002f)
