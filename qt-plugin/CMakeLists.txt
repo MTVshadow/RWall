@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Quick Qml ShaderTools DBus Network)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Quick Qml ShaderTools DBus Network Multimedia)
 find_package(LayerShellQt QUIET)
 qt_policy(SET QTP0001 NEW)
 
@@ -36,6 +36,8 @@ qt_add_qml_module(rwallqml
         src/devices_watcher.cpp
         src/weather_watcher.h
         src/weather_watcher.cpp
+        src/ambient_player.h
+        src/ambient_player.cpp
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/org/rwall"
 )
 
@@ -61,6 +63,7 @@ target_link_libraries(rwallqml PRIVATE
     Qt6::Qml
     Qt6::DBus
     Qt6::Network
+    Qt6::Multimedia
     "${RWALL_CORE_LIB}"
     avformat
     avcodec

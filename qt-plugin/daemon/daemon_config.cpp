@@ -73,6 +73,11 @@ QVariantMap DaemonConfig::defaultMonitorConfig() {
     m.insert(QStringLiteral("AudioSensitivity"), 1.0);
     m.insert(QStringLiteral("AudioAlsaMode"), false);
     m.insert(QStringLiteral("AudioAlsaDevice"), QString());
+    m.insert(QStringLiteral("AmbientEnabled"), false);
+    m.insert(QStringLiteral("AmbientSource"), QString());
+    m.insert(QStringLiteral("AmbientVolume"), 0.35);
+    m.insert(QStringLiteral("AmbientPauseOnWallpaperPause"), true);
+    m.insert(QStringLiteral("AmbientMediaBehavior"), QStringLiteral("duck"));
     m.insert(QStringLiteral("FxAudioMask"), 81919);
     m.insert(QStringLiteral("FxAudioStrength"), 0.85);
     m.insert(QStringLiteral("WidgetAudioPulse"), false);

@@ -44,6 +44,17 @@ ColumnLayout {
     property double cfg_AudioSensitivity: 1.0
     property bool cfg_AudioAlsaMode: false
     property string cfg_AudioAlsaDevice: ""
+    property bool cfg_AmbientEnabled: false
+    property string cfg_AmbientSource: ""
+    property double cfg_AmbientVolume: 0.35
+    property bool cfg_AmbientPauseOnWallpaperPause: true
+    property string cfg_AmbientMediaBehavior: "duck"
+    property var userAmbientTracksList: []
+    readonly property var ambientMediaBehaviorOptions: [
+        { value: "duck",  label: "Приглушувати до 25% під час музики / відео" },
+        { value: "pause", label: "Ставити на паузу, коли грає музика / відео" },
+        { value: "keep",  label: "Грати разом (не змінювати гучність)" }
+    ]
     property int cfg_FxAudioMask: 81919
     property double cfg_FxAudioStrength: 0.85
     property bool cfg_WidgetAudioPulse: true
@@ -494,11 +505,32 @@ ColumnLayout {
         try {
             root.userShadersList = rwallTools.listUserShaders() || []
             root.userWidgetsList = rwallTools.listUserWidgets() || []
+            root.userAmbientTracksList = rwallTools.listUserAmbientTracks() || []
         } catch (e) {
             root.userShadersList = []
             root.userWidgetsList = []
+            root.userAmbientTracksList = []
         }
         refreshActiveShaderMeta(false)
+    }
+
+    function ambientDropdownModel() {
+        const items = ["(Оберіть трек з папки ambient/ або файлу нижче)"]
+        for (let i = 0; i < root.userAmbientTracksList.length; ++i) {
+            const t = root.userAmbientTracksList[i]
+            items.push(t.name + " (" + t.fileName + ")")
+        }
+        return items
+    }
+
+    function ambientDropdownIndex() {
+        if (!root.cfg_AmbientSource) return 0
+        for (let i = 0; i < root.userAmbientTracksList.length; ++i) {
+            if (root.userAmbientTracksList[i].path === root.cfg_AmbientSource) {
+                return i + 1
+            }
+        }
+        return 0
     }
 
     function refreshActiveShaderMeta(resetToDefaults) {
@@ -778,6 +810,11 @@ ColumnLayout {
             AudioSensitivity: root.cfg_AudioSensitivity,
             AudioAlsaMode: root.cfg_AudioAlsaMode,
             AudioAlsaDevice: root.cfg_AudioAlsaDevice,
+            AmbientEnabled: root.cfg_AmbientEnabled,
+            AmbientSource: root.cfg_AmbientSource,
+            AmbientVolume: root.cfg_AmbientVolume,
+            AmbientPauseOnWallpaperPause: root.cfg_AmbientPauseOnWallpaperPause,
+            AmbientMediaBehavior: root.cfg_AmbientMediaBehavior,
             FxAudioMask: root.cfg_FxAudioMask,
             FxAudioStrength: root.cfg_FxAudioStrength,
             ClockAudioReact: root.cfg_ClockAudioReact,
@@ -2221,6 +2258,112 @@ ColumnLayout {
     // =========================================================================
     FitForm {
         visible: tabBar.currentIndex === 2
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Атмосферний аудіо-трек (дощ, ліс, вогонь, фонові звуки)"
+        }
+
+        WrapCheckBox {
+            Kirigami.FormData.label: "Атмосфера:"
+            text: "Відтворювати зациклений фоновий трек атмосфери поверх робочого столу"
+            checked: root.cfg_AmbientEnabled
+            onToggled: root.cfg_AmbientEnabled = checked
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Трек із папки:"
+            visible: root.cfg_AmbientEnabled || root.cfg_AmbientSource.length > 0
+
+            FitComboBox {
+                model: root.ambientDropdownModel()
+                currentIndex: root.ambientDropdownIndex()
+                onActivated: {
+                    if (currentIndex === 0) {
+                        root.cfg_AmbientSource = ""
+                    } else if (currentIndex - 1 < root.userAmbientTracksList.length) {
+                        root.cfg_AmbientSource = root.userAmbientTracksList[currentIndex - 1].path
+                        root.cfg_AmbientEnabled = true
+                    }
+                }
+            }
+            QQC2.Button {
+                text: "✕"
+                enabled: root.cfg_AmbientSource.length > 0
+                onClicked: {
+                    root.cfg_AmbientSource = ""
+                    root.cfg_AmbientEnabled = false
+                }
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: "Прибрати атмосферний трек"
+            }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Аудіофайл:"
+            visible: root.cfg_AmbientEnabled || root.cfg_AmbientSource.length > 0
+
+            FitTextField {
+                text: root.cfg_AmbientSource
+                placeholderText: "Оберіть .mp3 / .ogg / .opus / .flac / .wav (~/.config/rwall/ambient/)"
+                onEditingFinished: root.cfg_AmbientSource = text
+            }
+            QQC2.Button {
+                text: "Обрати…"
+                onClicked: ambientFileDialog.open()
+            }
+        }
+
+        Flow {
+            Kirigami.FormData.label: "Керування:"
+            visible: root.cfg_AmbientEnabled || root.cfg_AmbientSource.length > 0
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC2.Button {
+                text: "Папка ambient/"
+                onClicked: rwallTools.openFolderInFileManager(rwallTools.userAmbientDir())
+            }
+            QQC2.Button {
+                text: "Оновити список"
+                onClicked: root.reloadUserScripts()
+            }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Гучність:"
+            visible: root.cfg_AmbientEnabled
+
+            FitSlider {
+                from: 0.0; to: 1.0; stepSize: 0.02
+                value: root.cfg_AmbientVolume
+                onMoved: root.cfg_AmbientVolume = value
+            }
+            QQC2.Label {
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(root.cfg_AmbientVolume * 100) + "%"
+            }
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Під час музики / відео:"
+            visible: root.cfg_AmbientEnabled
+            model: root.ambientMediaBehaviorOptions
+            textRole: "label"
+            currentIndex: root.optionIndex(root.ambientMediaBehaviorOptions, root.cfg_AmbientMediaBehavior)
+            onActivated: root.cfg_AmbientMediaBehavior = root.ambientMediaBehaviorOptions[currentIndex].value
+        }
+
+        WrapCheckBox {
+            Kirigami.FormData.label: "Автопауза:"
+            visible: root.cfg_AmbientEnabled
+            text: "Ставити атмосферу на паузу разом зі шпалерами (ігри, повноекранний режим, блокування)"
+            checked: root.cfg_AmbientPauseOnWallpaperPause
+            onToggled: root.cfg_AmbientPauseOnWallpaperPause = checked
+        }
 
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
@@ -3945,6 +4088,19 @@ ColumnLayout {
         title: "Оберіть користувацький GLSL-шейдер (.glsl, .frag або .qsb)"
         nameFilters: ["RWall Shaders (*.glsl *.frag *.qsb)", "All files (*)"]
         onAccepted: root.selectUserShaderPath(root.urlToLocalPath(selectedFile))
+    }
+
+    FileDialog {
+        id: ambientFileDialog
+        title: "Оберіть аудіофайл атмосфери (дощ, ліс, вогонь тощо)"
+        nameFilters: [
+            "Audio files (*.mp3 *.ogg *.opus *.flac *.wav *.m4a *.aac *.webm *.mp4)",
+            "All files (*)"
+        ]
+        onAccepted: {
+            root.cfg_AmbientSource = root.urlToLocalPath(selectedFile)
+            root.cfg_AmbientEnabled = true
+        }
     }
 
     FileDialog {

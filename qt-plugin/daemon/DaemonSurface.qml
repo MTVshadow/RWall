@@ -409,4 +409,18 @@ Item {
             item.rwallApi = rwallScriptApi
         }
     }
+
+    // Background Ambient / Atmosphere Audio Track (rain, forest, fireplace, etc.)
+    RWallAmbientPlayer {
+        id: ambientPlayer
+        readonly property string mediaBehavior: root.cfgStr("AmbientMediaBehavior", "duck")
+        readonly property bool pauseWithWallpaper: root.cfgBool("AmbientPauseOnWallpaperPause", true)
+        active: root.cfgBool("AmbientEnabled", false)
+        source: root.cfgStr("AmbientSource", "")
+        volume: root.cfgNum("AmbientVolume", 0.35)
+        loop: true
+        paused: (pauseWithWallpaper && engineView.paused)
+                || (mediaBehavior === "pause" && engineView.mprisPlaying)
+        ducked: (mediaBehavior === "duck" && engineView.mprisPlaying)
+    }
 }

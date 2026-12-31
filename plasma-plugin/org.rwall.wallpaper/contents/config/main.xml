@@ -71,6 +71,21 @@
         <entry name="AudioAlsaDevice" type="String">
             <default></default>
         </entry>
+        <entry name="AmbientEnabled" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="AmbientSource" type="String">
+            <default></default>
+        </entry>
+        <entry name="AmbientVolume" type="Double">
+            <default>0.35</default>
+        </entry>
+        <entry name="AmbientPauseOnWallpaperPause" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="AmbientMediaBehavior" type="String">
+            <default>duck</default>
+        </entry>
         <entry name="FxAudioMask" type="Int">
             <default>81919</default>
         </entry>

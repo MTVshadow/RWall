@@ -414,4 +414,20 @@ WallpaperItem {
         widgetPathsJson: root.configuration.CustomWidgetsJson || "[]"
         rwallApi: rwallScriptApi
     }
+
+    // Background Ambient / Atmosphere Audio Track (rain, forest, fireplace, etc.)
+    RWallAmbientPlayer {
+        id: ambientPlayer
+        readonly property string mediaBehavior: root.configuration.AmbientMediaBehavior || "duck"
+        readonly property bool pauseWithWallpaper: root.configuration.AmbientPauseOnWallpaperPause !== undefined
+            ? root.configuration.AmbientPauseOnWallpaperPause
+            : true
+        active: !root.isLockScreen && !root.isPreviewSurface && (root.configuration.AmbientEnabled === true)
+        source: root.configuration.AmbientSource || ""
+        volume: root.configuration.AmbientVolume !== undefined ? root.configuration.AmbientVolume : 0.35
+        loop: true
+        paused: (pauseWithWallpaper && engineView.paused)
+                || (mediaBehavior === "pause" && engineView.mprisPlaying)
+        ducked: (mediaBehavior === "duck" && engineView.mprisPlaying)
+    }
 }

@@ -57,6 +57,7 @@
   - **12 360° Audio Circle styles:** `wave`, `bars`, `shockwave`, `dual_bars`, `led_ring`, `dots_orbit`, `sunburst`, `polygon`, `helix`, `radar`, `eclipse`, `needles` — with X/Y position, scale, rotation speed, amplitude, line thickness, and glow tuning.
 - **Optional FX routing:** pass equalizers and circles through active GPU shaders (e.g. CRT, 3D Stereo, Glitch, Bloom).
 - **MPRIS Integration** (Spotify, browsers, MPV, Tauon, etc.): spinning vinyl album art & track label synced pixel-for-pixel with the audio circle (including 3D parallax, bass zoom, and CRT curvature), plus optional live palette extraction from album covers.
+- **Ambient / Atmosphere Audio Track:** loop any custom `.mp3`, `.ogg`, `.opus`, `.flac`, `.wav`, `.m4a`, or `.webm` soundscape (rain, forest, fireplace, etc.) from `~/.config/rwall/ambient/` or any folder — with smooth fade-in/out, multi-monitor echo prevention, automatic pause during fullscreen/games/lockscreen, and smart **MPRIS ducking (25%) / auto-pause** when music or videos play.
 
 ### Desktop Widgets (Rendered Behind Desktop Icons — 100% Cross-WM Compatible)
 All 6 desktop widgets have **zero KDE Plasma runtime dependencies** (work identically on KDE Plasma 6, Hyprland, Sway, Niri, i3, bspwm, X11, and GNOME) and include **extended per-widget customization** (fine X/Y screen offset, custom system font picker, card backdrop opacity & `#HEX` color, corner radius, border thickness, and independent audio kick reactivity):

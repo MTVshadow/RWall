@@ -527,3 +527,37 @@ void RWallTools::openFolderInFileManager(const QString &dirPath) const {
     QDir().mkpath(local);
     QDesktopServices::openUrl(QUrl::fromLocalFile(local));
 }
+
+QString RWallTools::userAmbientDir() const {
+    const QString dir = rwallConfigBaseDir() + QStringLiteral("/ambient");
+    QDir().mkpath(dir);
+    return dir;
+}
+
+QVariantList RWallTools::listUserAmbientTracks() const {
+    QVariantList result;
+    const QDir dir(userAmbientDir());
+    const QStringList filters = {
+        QStringLiteral("*.mp3"),
+        QStringLiteral("*.ogg"),
+        QStringLiteral("*.opus"),
+        QStringLiteral("*.flac"),
+        QStringLiteral("*.wav"),
+        QStringLiteral("*.m4a"),
+        QStringLiteral("*.aac"),
+        QStringLiteral("*.webm"),
+        QStringLiteral("*.mp4")
+    };
+    const QFileInfoList files = dir.entryInfoList(filters, QDir::Files | QDir::Readable, QDir::Name);
+    for (const QFileInfo &fi : files) {
+        QVariantMap item;
+        item.insert(QStringLiteral("path"), fi.absoluteFilePath());
+        item.insert(QStringLiteral("fileName"), fi.fileName());
+        QString niceName = fi.completeBaseName();
+        niceName.replace(QLatin1Char('_'), QLatin1Char(' '));
+        niceName.replace(QLatin1Char('-'), QLatin1Char(' '));
+        item.insert(QStringLiteral("name"), niceName.trimmed());
+        result.append(item);
+    }
+    return result;
+}
