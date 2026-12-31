@@ -271,6 +271,29 @@ pub extern "C" fn rwall_set_audio_backend(alsa_mode: u8, alsa_device: *const c_c
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rwall_set_ambient_active(active: u8) {
+    let _ = catch_unwind(|| {
+        Engine::global().set_ambient_active(active != 0);
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rwall_push_ambient_audio(
+    mono_samples: *const f32,
+    sample_count: u32,
+    volume: f32,
+) {
+    let _ = catch_unwind(|| {
+        if mono_samples.is_null() || sample_count == 0 {
+            return;
+        }
+        let len = (sample_count as usize).min(65536);
+        let slice = unsafe { std::slice::from_raw_parts(mono_samples, len) };
+        Engine::global().push_ambient_pcm(slice, volume);
+    });
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rwall_set_fx_audio(view_id: u64, mask: u32, strength: f32) {
     let _ = catch_unwind(|| {
         let target_view = if view_id == 0 { None } else { Some(view_id) };

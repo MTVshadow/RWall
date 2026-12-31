@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::f32::consts::PI;
 use std::fs::OpenOptions;
 use std::io::{self, Read};
@@ -11,8 +12,37 @@ use std::time::{Duration, Instant};
 
 const SAMPLE_RATE: f32 = 22050.0;
 const WINDOW_SAMPLES: usize = 512;
+const AMBIENT_HOP_SAMPLES: usize = 256;
+const AMBIENT_WINDOW_MS: u64 = 550;
 
-/// Lock-free 8-band FFT levels + smooth music presence (`0.0..1.0`) shared with the GPU thread.
+struct AmbientReference {
+    active: bool,
+    pcm_accum: Vec<f32>,
+    history: VecDeque<(Instant, [f32; 16], f32)>,
+}
+
+impl AmbientReference {
+    fn new() -> Self {
+        Self {
+            active: false,
+            pcm_accum: Vec::with_capacity(WINDOW_SAMPLES * 2),
+            history: VecDeque::with_capacity(64),
+        }
+    }
+
+    fn prune(&mut self, now: Instant) {
+        let max_age = Duration::from_millis(AMBIENT_WINDOW_MS);
+        while let Some((ts, _, _)) = self.history.front() {
+            if now.saturating_duration_since(*ts) > max_age {
+                self.history.pop_front();
+            } else {
+                break;
+            }
+        }
+    }
+}
+
+/// Lock-free 16-band FFT levels + smooth music presence (`0.0..1.0`) shared with the GPU thread.
 pub struct AudioState {
     enabled: AtomicBool,
     paused: AtomicBool,
@@ -41,6 +71,7 @@ pub struct AudioState {
     peaks_bits: [AtomicU32; 16],
     presence_bits: AtomicU32,
     active_child: Mutex<Option<Child>>,
+    ambient_ref: Mutex<AmbientReference>,
     wake_lock: Mutex<()>,
     wake_cv: Condvar,
 }
@@ -83,6 +114,7 @@ impl AudioState {
             peaks_bits: std::array::from_fn(|_| AtomicU32::new(0.0_f32.to_bits())),
             presence_bits: AtomicU32::new(0.0_f32.to_bits()),
             active_child: Mutex::new(None),
+            ambient_ref: Mutex::new(AmbientReference::new()),
             wake_lock: Mutex::new(()),
             wake_cv: Condvar::new(),
         })
@@ -292,6 +324,68 @@ impl AudioState {
             let _g = self.wake_lock.lock().unwrap();
             self.wake_cv.notify_all();
         }
+    }
+
+    /// Marks whether RWall's own ambient audio player is actively outputting sound.
+    pub fn set_ambient_active(&self, active: bool) {
+        if let Ok(mut amb) = self.ambient_ref.lock() {
+            amb.active = active;
+            if !active {
+                amb.pcm_accum.clear();
+            }
+        }
+    }
+
+    /// Feeds 22050 Hz mono float PCM from `RWallAmbientPlayer` (pre-volume) together with its
+    /// linear playback volume so the visualizer FFT subtracts ambient sound cleanly.
+    pub fn push_ambient_pcm(&self, mono_samples: &[f32], volume: f32) {
+        if mono_samples.is_empty() {
+            return;
+        }
+        let vol = volume.clamp(0.0, 1.5);
+        if let Ok(mut amb) = self.ambient_ref.lock() {
+            amb.active = true;
+            let now = Instant::now();
+            amb.pcm_accum.extend(mono_samples.iter().map(|&s| s * vol));
+            // Bound accumulator in case a huge buffer arrives at once
+            if amb.pcm_accum.len() > WINDOW_SAMPLES * 8 {
+                let excess = amb.pcm_accum.len() - WINDOW_SAMPLES * 4;
+                amb.pcm_accum.drain(..excess);
+            }
+            while amb.pcm_accum.len() >= WINDOW_SAMPLES {
+                let (bands, rms) = analyze_bands_raw(&amb.pcm_accum[..WINDOW_SAMPLES]);
+                amb.history.push_back((now, bands, rms));
+                amb.pcm_accum.drain(..AMBIENT_HOP_SAMPLES);
+            }
+            amb.prune(now);
+            while amb.history.len() > 64 {
+                amb.history.pop_front();
+            }
+        }
+    }
+
+    fn ambient_envelope(&self) -> (bool, [f32; 16], f32) {
+        if let Ok(mut amb) = self.ambient_ref.lock() {
+            let now = Instant::now();
+            amb.prune(now);
+            if amb.history.is_empty() {
+                return (false, [0.0; 16], 0.0);
+            }
+            let mut max_bands = [0.0_f32; 16];
+            let mut max_rms = 0.0_f32;
+            for (_, b, r) in &amb.history {
+                if *r > max_rms {
+                    max_rms = *r;
+                }
+                for i in 0..16 {
+                    if b[i] > max_bands[i] {
+                        max_bands[i] = b[i];
+                    }
+                }
+            }
+            return (true, max_bands, max_rms);
+        }
+        (false, [0.0; 16], 0.0)
     }
 
     /// Terminates any active `parec`/`pw-record` subprocess immediately so `read_exact`
@@ -779,9 +873,30 @@ pub fn spawn_audio_worker(state: Arc<AudioState>, on_audio_active: impl Fn() + S
                     }
 
                     let (raw_bands, rms) = analyze_bands_raw(&samples);
+                    let (amb_present, amb_bands, amb_rms) = state.ambient_envelope();
 
-                    // Detect audible music vs silence (noise gate ~ -58 dBFS)
-                    let is_audible = has_data && rms > 0.0012;
+                    let (eff_bands, is_audible) = if amb_present && amb_rms > 0.0002 {
+                        // Margin 1.55 covers stereo->mono phase correlation (up to sqrt(2) = 1.414)
+                        // plus PipeWire/FFmpeg buffering jitter so rain/forest ambient never moves EQ/Circle.
+                        const AMBIENT_MARGIN: f32 = 1.55;
+                        let mut clean = [0.0_f32; 16];
+                        let mut clean_max = 0.0_f32;
+                        for i in 0..16 {
+                            let v = (raw_bands[i] - amb_bands[i] * AMBIENT_MARGIN).max(0.0);
+                            clean[i] = v;
+                            if v > clean_max {
+                                clean_max = v;
+                            }
+                        }
+                        let amb_sq = (amb_rms * AMBIENT_MARGIN) * (amb_rms * AMBIENT_MARGIN);
+                        let clean_rms = (rms * rms - amb_sq).max(0.0).sqrt();
+                        let audible = has_data && clean_rms > 0.0018 && clean_max > 0.015;
+                        (clean, audible)
+                    } else {
+                        // Detect audible music vs silence (noise gate ~ -58 dBFS)
+                        (raw_bands, has_data && rms > 0.0012)
+                    };
+
                     if is_audible {
                         silent_frames = 0;
                         // Smooth fast fade-in (~0.25s at 43 Hz)
@@ -795,7 +910,7 @@ pub fn spawn_audio_worker(state: Arc<AudioState>, on_audio_active: impl Fn() + S
                     }
 
                     // Dynamic Auto-Gain Control (AGC) so both quiet Spotify/YouTube and loud tracks punch cleanly!
-                    let frame_max = raw_bands.iter().copied().fold(0.0_f32, f32::max);
+                    let frame_max = eff_bands.iter().copied().fold(0.0_f32, f32::max);
                     if frame_max > agc_peak {
                         agc_peak = agc_peak * 0.75 + frame_max * 0.25;
                     } else {
@@ -805,7 +920,7 @@ pub fn spawn_audio_worker(state: Arc<AudioState>, on_audio_active: impl Fn() + S
                     let mut any_visible = presence > 0.004;
                     for i in 0..16 {
                         let norm = if is_audible {
-                            let scaled = raw_bands[i] / agc_peak;
+                            let scaled = eff_bands[i] / agc_peak;
                             // Non-linear perceptual compression at base sensitivity 1.0;
                             // each monitor scales by its own `audio_sensitivity` independently.
                             scaled.max(0.0).powf(0.75).min(1.5)
@@ -923,5 +1038,46 @@ mod tests {
         state.set_backend(false, "");
         assert!(!state.alsa_mode());
         assert_eq!(state.alsa_device(), "");
+    }
+
+    #[test]
+    fn ambient_reference_cancels_self_but_preserves_music() {
+        let state = AudioState::new();
+        // Synthesize a broadband rain-like signal (pseudo-random deterministic)
+        let mut rain = vec![0.0_f32; WINDOW_SAMPLES * 2];
+        let mut seed: u32 = 0x1234_5678;
+        for s in &mut rain {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let u = ((seed >> 8) as f32 / 16777216.0) * 2.0 - 1.0;
+            *s = u * 0.25;
+        }
+        state.push_ambient_pcm(&rain, 0.5);
+        let (present, amb_bands, amb_rms) = state.ambient_envelope();
+        assert!(present);
+        assert!(amb_rms > 0.01);
+
+        // Captured system audio = ONLY the same rain at 0.5 volume
+        let captured_only_rain: Vec<f32> = rain[..WINDOW_SAMPLES].iter().map(|s| s * 0.5).collect();
+        let (raw_rain, rms_rain) = analyze_bands_raw(&captured_only_rain);
+        let clean_rain_max = raw_rain
+            .iter()
+            .zip(amb_bands.iter())
+            .map(|(r, a)| (r - a * 1.55).max(0.0))
+            .fold(0.0_f32, f32::max);
+        let clean_rms_rain = (rms_rain * rms_rain - (amb_rms * 1.55).powi(2)).max(0.0).sqrt();
+        assert_eq!(clean_rain_max, 0.0);
+        assert_eq!(clean_rms_rain, 0.0);
+
+        // Captured system audio = rain + 100 Hz musical kick sine wave
+        let captured_mix: Vec<f32> = captured_only_rain
+            .iter()
+            .enumerate()
+            .map(|(i, &r)| r + 0.45 * (2.0 * PI * 110.0 * (i as f32) / SAMPLE_RATE).sin())
+            .collect();
+        let (raw_mix, rms_mix) = analyze_bands_raw(&captured_mix);
+        let clean_kick = (raw_mix[2] - amb_bands[2] * 1.55).max(0.0);
+        let clean_rms_mix = (rms_mix * rms_mix - (amb_rms * 1.55).powi(2)).max(0.0).sqrt();
+        assert!(clean_kick > 0.2, "expected 110Hz music band to punch through, got {clean_kick}");
+        assert!(clean_rms_mix > 0.1, "expected mixed RMS to exceed rain floor, got {clean_rms_mix}");
     }
 }

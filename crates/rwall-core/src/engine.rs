@@ -831,6 +831,14 @@ impl Engine {
         }
     }
 
+    pub fn set_ambient_active(&self, active: bool) {
+        self.audio.set_ambient_active(active);
+    }
+
+    pub fn push_ambient_pcm(&self, mono_samples: &[f32], volume: f32) {
+        self.audio.push_ambient_pcm(mono_samples, volume);
+    }
+
     pub fn set_view_pause_policy(
         &self,
         view_id: u64,

@@ -5,6 +5,10 @@
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
+#include <vector>
+
+class QAudioBuffer;
+class QAudioBufferOutput;
 class QAudioOutput;
 class QMediaPlayer;
 
@@ -62,6 +66,7 @@ private:
     void teardownPlayer();
     void releaseOwnership();
     void onFadeTick();
+    void onAudioBufferReceived(const QAudioBuffer &buffer);
     void setPlaying(bool p);
     void setError(const QString &err);
 
@@ -78,7 +83,10 @@ private:
     QString m_loadedSource;
     QMediaPlayer *m_player = nullptr;
     QAudioOutput *m_audioOutput = nullptr;
+    QAudioBufferOutput *m_bufferOutput = nullptr;
     QTimer m_fadeTimer;
     float m_currentVolume = 0.0f;
     float m_targetVolume = 0.0f;
+    std::vector<float> m_monoBuf;
+    std::vector<float> m_resampleBuf;
 };

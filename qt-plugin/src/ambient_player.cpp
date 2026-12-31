@@ -1,5 +1,9 @@
 #include "ambient_player.h"
+#include "rwall_core.h"
 
+#include <QAudioBuffer>
+#include <QAudioBufferOutput>
+#include <QAudioFormat>
 #include <QAudioOutput>
 #include <QFileInfo>
 #include <QHash>
@@ -9,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace {
 // Main-thread deduplication registry so dual-monitor setups never play the same
@@ -22,6 +27,17 @@ QString normalizeAudioPath(const QString &raw) {
         s = QUrl(s).toLocalFile();
     }
     return s;
+}
+
+void updateGlobalAmbientFlag() {
+    bool anyPlaying = false;
+    for (const RWallAmbientPlayer *inst : g_ambientInstances) {
+        if (inst && inst->playing()) {
+            anyPlaying = true;
+            break;
+        }
+    }
+    rwall_set_ambient_active(anyPlaying ? 1 : 0);
 }
 }  // namespace
 
@@ -37,6 +53,7 @@ RWallAmbientPlayer::~RWallAmbientPlayer() {
     m_fadeTimer.stop();
     teardownPlayer();
     releaseOwnership();
+    updateGlobalAmbientFlag();
 }
 
 void RWallAmbientPlayer::setActive(bool active) {
@@ -102,6 +119,7 @@ void RWallAmbientPlayer::setPlaying(bool p) {
         return;
     }
     m_playing = p;
+    updateGlobalAmbientFlag();
     Q_EMIT playingChanged();
 }
 
@@ -139,8 +157,19 @@ void RWallAmbientPlayer::ensurePlayer() {
     m_audioOutput = new QAudioOutput(this);
     m_audioOutput->setVolume(0.0f);
 
+    // Tap decoded ambient PCM so rwall-core subtracts our own rain/forest sound
+    // from the FFT audio visualizer (equalizer & circle only react to external music!).
+    QAudioFormat tapFmt;
+    tapFmt.setSampleRate(22050);
+    tapFmt.setChannelCount(1);
+    tapFmt.setSampleFormat(QAudioFormat::Float);
+    m_bufferOutput = new QAudioBufferOutput(tapFmt, this);
+    connect(m_bufferOutput, &QAudioBufferOutput::audioBufferReceived,
+            this, &RWallAmbientPlayer::onAudioBufferReceived);
+
     m_player = new QMediaPlayer(this);
     m_player->setAudioOutput(m_audioOutput);
+    m_player->setAudioBufferOutput(m_bufferOutput);
     m_player->setLoops(m_loop ? QMediaPlayer::Infinite : 1);
 
     connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState st) {
@@ -157,16 +186,120 @@ void RWallAmbientPlayer::teardownPlayer() {
     m_currentVolume = 0.0f;
     m_targetVolume = 0.0f;
     if (m_player) {
+        m_player->disconnect(this);
         m_player->stop();
         m_player->setSource(QUrl());
-        delete m_player;
-        m_player = nullptr;
+        m_player->setAudioBufferOutput(nullptr);
+        m_player->setAudioOutput(nullptr);
+    }
+    // Delete QAudioBufferOutput and QAudioOutput BEFORE QMediaPlayer:
+    // Qt6's ~QAudioBufferOutput() can dereference its back-pointer to QMediaPlayer.
+    if (m_bufferOutput) {
+        m_bufferOutput->disconnect(this);
+        delete m_bufferOutput;
+        m_bufferOutput = nullptr;
     }
     if (m_audioOutput) {
         delete m_audioOutput;
         m_audioOutput = nullptr;
     }
+    if (m_player) {
+        delete m_player;
+        m_player = nullptr;
+    }
     setPlaying(false);
+}
+
+void RWallAmbientPlayer::onAudioBufferReceived(const QAudioBuffer &buffer) {
+    if (!buffer.isValid() || buffer.frameCount() <= 0) {
+        return;
+    }
+    const float vol = std::max(m_currentVolume, m_targetVolume);
+    if (vol <= 0.001f) {
+        return;
+    }
+
+    const QAudioFormat fmt = buffer.format();
+    const int frames = buffer.frameCount();
+    const int channels = std::max(1, fmt.channelCount());
+    const int srcRate = std::max(1, fmt.sampleRate());
+
+    m_monoBuf.resize(static_cast<size_t>(frames));
+
+    switch (fmt.sampleFormat()) {
+    case QAudioFormat::Float: {
+        const float *src = buffer.constData<float>();
+        if (channels == 1) {
+            std::copy(src, src + frames, m_monoBuf.begin());
+        } else {
+            const float invCh = 1.0f / static_cast<float>(channels);
+            for (int i = 0; i < frames; ++i) {
+                float acc = 0.0f;
+                for (int c = 0; c < channels; ++c) {
+                    acc += src[i * channels + c];
+                }
+                m_monoBuf[static_cast<size_t>(i)] = acc * invCh;
+            }
+        }
+        break;
+    }
+    case QAudioFormat::Int16: {
+        const auto *src = buffer.constData<int16_t>();
+        const float scale = 1.0f / (32768.0f * static_cast<float>(channels));
+        for (int i = 0; i < frames; ++i) {
+            float acc = 0.0f;
+            for (int c = 0; c < channels; ++c) {
+                acc += static_cast<float>(src[i * channels + c]);
+            }
+            m_monoBuf[static_cast<size_t>(i)] = acc * scale;
+        }
+        break;
+    }
+    case QAudioFormat::Int32: {
+        const auto *src = buffer.constData<int32_t>();
+        const float scale = 1.0f / (2147483648.0f * static_cast<float>(channels));
+        for (int i = 0; i < frames; ++i) {
+            float acc = 0.0f;
+            for (int c = 0; c < channels; ++c) {
+                acc += static_cast<float>(src[i * channels + c]);
+            }
+            m_monoBuf[static_cast<size_t>(i)] = acc * scale;
+        }
+        break;
+    }
+    case QAudioFormat::UInt8: {
+        const auto *src = buffer.constData<uint8_t>();
+        const float scale = 1.0f / (128.0f * static_cast<float>(channels));
+        for (int i = 0; i < frames; ++i) {
+            float acc = 0.0f;
+            for (int c = 0; c < channels; ++c) {
+                acc += static_cast<float>(static_cast<int>(src[i * channels + c]) - 128);
+            }
+            m_monoBuf[static_cast<size_t>(i)] = acc * scale;
+        }
+        break;
+    }
+    default:
+        return;
+    }
+
+    if (srcRate == 22050) {
+        rwall_push_ambient_audio(m_monoBuf.data(), static_cast<uint32_t>(m_monoBuf.size()), vol);
+        return;
+    }
+
+    const double ratio = static_cast<double>(srcRate) / 22050.0;
+    const int outCount = std::max(1, static_cast<int>(std::floor(static_cast<double>(frames) / ratio)));
+    m_resampleBuf.resize(static_cast<size_t>(outCount));
+    for (int i = 0; i < outCount; ++i) {
+        const double pos = static_cast<double>(i) * ratio;
+        const int i0 = std::min(frames - 1, static_cast<int>(pos));
+        const int i1 = std::min(frames - 1, i0 + 1);
+        const float frac = static_cast<float>(pos - static_cast<double>(i0));
+        m_resampleBuf[static_cast<size_t>(i)] =
+            m_monoBuf[static_cast<size_t>(i0)] * (1.0f - frac) + m_monoBuf[static_cast<size_t>(i1)] * frac;
+    }
+    rwall_push_ambient_audio(m_resampleBuf.data(), static_cast<uint32_t>(m_resampleBuf.size()), vol);
 }
 
 void RWallAmbientPlayer::syncPlayback() {
