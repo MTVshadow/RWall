@@ -34,6 +34,8 @@ layout(std140, binding = 0) uniform buf {
     vec4 vizTune0; // x = circleAmp, y = circleRotSpeed, z = circleThickness, w = circleGlow
     vec4 vizTune1; // x = eqDensity, y = eqBarWidth, z = eqGlow, w = eqShowPeaks
     vec4 fxAudio;  // x = fxAudioMask (bits 0..13), y = fxAudioStrength (0..2), z = kickPulse, w = highPulse
+    vec4 gfx0;     // x = antiAliasing (0..2), y = postProcessing (0..2), z = lightingMode (0..2), w = reflectionMode (0..2)
+    vec4 gfx1;     // x = graphicsStrength (0.1..1.5), yzw = reserved
 } ubuf;
 
 void main() {
