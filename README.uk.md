@@ -1,6 +1,13 @@
 # RWall — Fast Rust GPU Wallpaper Engine (KDE Plasma 6, Hyprland, Sway, Niri & X11)
 
-<sub><a href="README.md">🇬🇧 English version</a></sub>
+<p align="center">
+  <sub><a href="README.md">🇬🇧 English version</a></sub>
+</p>
+
+<p align="center">
+  <img src="assets/demo.webp" alt="Демонстрація RWall — аудіо-візуалізатори, GPU-ефекти, жива погода та годинники" width="860"/><br/>
+  <sub>Запис у реальному часі на Linux: аудіо-візуалізатори PipeWire FFT, музично-реактивні шейдери, живий сніг та погода, вінілова обкладинка MPRIS, 3D-паралакс і стилі годинника · <a href="assets/demo.mp4">Завантажити 720p MP4</a></sub>
+</p>
 
 **RWall** — швидкий, легкий GPU-рушій живих шпалер на **Rust + Qt6 RHI/GLSL** для **KDE Plasma 6** (нативний плагін шпалер) та **будь-яких Wayland/X11 віконних менеджерів** (**Hyprland, Sway, Niri, River, Wayfire, X11**) через автономний `rwall-daemon` (`wlr-layer-shell`) + повноцінне вікно налаштувань `rwall-gui`.
 

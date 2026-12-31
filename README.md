@@ -5,6 +5,11 @@
   <sub><a href="README.uk.md">🇺🇦 Українська версія</a></sub>
 </p>
 
+<p align="center">
+  <img src="assets/demo.webp" alt="RWall Live Wallpaper Demo — Audio Visualizers, GPU Effects, Weather &amp; Clock Widgets" width="860"/><br/>
+  <sub>Real-time capture on Linux: PipeWire FFT visualizers, music-reactive shaders, live snow &amp; weather, spinning MPRIS vinyl cover, 3D parallax &amp; clock styles · <a href="assets/demo.mp4">Download 720p MP4</a></sub>
+</p>
+
 **RWall** is a fast, lightweight GPU live wallpaper engine built with **Rust + Qt6 RHI/GLSL**. It brings hardware-accelerated video wallpapers, music-reactive shaders, 25 real-time audio visualizers, live desktop widgets, and a full GUI studio — while using a fraction of the RAM/VRAM of Wallpaper Engine and dropping to **`0% CPU / 0% GPU`** during games, fullscreen windows, screen lock, or silence.
 
 ---
