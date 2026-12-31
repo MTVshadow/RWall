@@ -33,6 +33,8 @@ layout(std140, binding = 0) uniform buf {
     vec4 vizTune0; // x = circleAmp, y = circleRotSpeed, z = circleThickness, w = circleGlow
     vec4 vizTune1; // x = eqDensity, y = eqBarWidth, z = eqGlow, w = eqShowPeaks
     vec4 fxAudio;  // x = fxAudioMask (bits 0..13), y = fxAudioStrength (0..2), z = kickPulse, w = highPulse
+    vec4 gfx0;     // x = antiAliasing (0..2), y = postProcessing (0..2), z = lightingMode (0..2), w = reflectionMode (0..2)
+    vec4 gfx1;     // x = graphicsStrength (0.1..1.5), yzw = reserved
 } ubuf;
 
 layout(binding = 1) uniform sampler2D texCurr0;
@@ -937,6 +939,55 @@ float toLuma(vec3 c) {
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
+vec3 acesFilm(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+vec3 sampleMediaAA(vec2 uv, vec2 dstSize, float aaMode) {
+    if (aaMode < 0.5) {
+        return sampleMediaScene(uv).rgb;
+    }
+    vec2 px = 1.0 / max(dstSize, vec2(1.0));
+    if (aaMode > 1.5) {
+        // Mode 2: 4-tap Rotated Grid Super-Sampling (RGSS 2x) — silky smooth downscaling & zero moire
+        vec3 s0 = sampleMediaScene(clamp(uv + vec2( 0.375,  0.125) * px, vec2(0.0), vec2(1.0))).rgb;
+        vec3 s1 = sampleMediaScene(clamp(uv + vec2(-0.375, -0.125) * px, vec2(0.0), vec2(1.0))).rgb;
+        vec3 s2 = sampleMediaScene(clamp(uv + vec2(-0.125,  0.375) * px, vec2(0.0), vec2(1.0))).rgb;
+        vec3 s3 = sampleMediaScene(clamp(uv + vec2( 0.125, -0.375) * px, vec2(0.0), vec2(1.0))).rgb;
+        return (s0 + s1 + s2 + s3) * 0.25;
+    }
+    // Mode 1: Fast edge-aware FXAA smoothing
+    vec3 cM  = sampleMediaScene(uv).rgb;
+    vec3 cNW = sampleMediaScene(clamp(uv + vec2(-0.5, -0.5) * px, vec2(0.0), vec2(1.0))).rgb;
+    vec3 cNE = sampleMediaScene(clamp(uv + vec2( 0.5, -0.5) * px, vec2(0.0), vec2(1.0))).rgb;
+    vec3 cSW = sampleMediaScene(clamp(uv + vec2(-0.5,  0.5) * px, vec2(0.0), vec2(1.0))).rgb;
+    vec3 cSE = sampleMediaScene(clamp(uv + vec2( 0.5,  0.5) * px, vec2(0.0), vec2(1.0))).rgb;
+
+    float lM  = toLuma(cM);
+    float lNW = toLuma(cNW);
+    float lNE = toLuma(cNE);
+    float lSW = toLuma(cSW);
+    float lSE = toLuma(cSE);
+    float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+    float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+    float lRange = lMax - lMin;
+    if (lRange < max(0.045, lMax * 0.125)) {
+        return cM;
+    }
+    vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+    float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+    float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+    dir = clamp(dir * rcpDirMin, vec2(-2.0), vec2(2.0)) * px;
+    vec3 tapA = sampleMediaScene(clamp(uv + dir * 0.35, vec2(0.0), vec2(1.0))).rgb;
+    vec3 tapB = sampleMediaScene(clamp(uv - dir * 0.35, vec2(0.0), vec2(1.0))).rgb;
+    vec3 avgEdge = 0.5 * (tapA + tapB);
+    float lAvg = toLuma(avgEdge);
+    if (lAvg < lMin || lAvg > lMax) {
+        return mix(cM, 0.25 * (cNW + cNE + cSW + cSE), 0.35);
+    }
+    return mix(cM, avgEdge, 0.65);
+}
+
 vec2 rainLayer(vec2 uv, float aspect, float t, float scale) {
     vec2 st = vec2(uv.x * aspect, uv.y) * scale;
     st.y -= t * 0.55;
@@ -1051,7 +1102,13 @@ void main() {
     bool hasAnyFx = (effectMask > 0.5 && intensity > 0.001);
     bool hasLiveWeather = (ubuf.weather.x > 0.5 && ubuf.weather.y > 0.005 && ubuf.eqParams.w > 0.005);
     bool hasNightDim = (ubuf.eqParams.z > 0.001);
-    if (!hasAnyFx && !hasOverlay && !hasLiveWeather && !hasNightDim && parallax <= 0.001 && audioPresence <= 0.002) {
+    float gfxAA   = ubuf.gfx0.x;
+    float gfxPost = ubuf.gfx0.y;
+    float gfxLit  = ubuf.gfx0.z;
+    float gfxRefl = ubuf.gfx0.w;
+    float gfxStr  = clamp(ubuf.gfx1.x > 0.05 ? ubuf.gfx1.x : 0.75, 0.1, 1.5);
+    bool hasGfx   = (gfxAA > 0.5 || gfxPost > 0.5 || gfxLit > 0.5 || gfxRefl > 0.5);
+    if (!hasAnyFx && !hasOverlay && !hasLiveWeather && !hasNightDim && !hasGfx && parallax <= 0.001 && audioPresence <= 0.002) {
         vec4 base = sampleScene(vTexCoord);
         fragColor = vec4(base.rgb * opacity, base.a * opacity);
         return;
@@ -1222,9 +1279,9 @@ void main() {
 
     uv = clamp(uv, vec2(0.0), vec2(1.0));
 
-    // 6. Sampling + 3D Stereoscopy + Glitch RGB Split
+    // 6. Sampling + 3D Stereoscopy + Glitch RGB Split (with optional FXAA / RGSS 2x Anti-Aliasing)
     vec3 rgb;
-    vec3 centerMedia = sampleMediaScene(uv).rgb;
+    vec3 centerMedia = sampleMediaAA(uv, dstSize, gfxAA);
     if (fxStereo) {
         float stDepth = clamp(ubuf.fxP[3].y, 0.2, 2.5);
         float stMouse = clamp(ubuf.fxP[3].z, 0.0, 2.0);
@@ -1730,6 +1787,136 @@ void main() {
                 }
             }
         }
+    }
+
+    // 14. Graphics Quality Passes: Reflections, 2.5D Lighting & Post-Processing
+    if (gfxRefl > 0.5) {
+        // Reflections Mode 1: Glossy/Wet Floor Mirror along bottom 26% | Mode 2: + Parallax Screen Glass Sheen
+        float horizonY = 0.74;
+        if (vTexCoord.y > horizonY) {
+            float floorT = clamp((vTexCoord.y - horizonY) / (1.0 - horizonY), 0.0, 1.0);
+            float rippleX = sin(vTexCoord.y * 110.0 - timeSec * 2.8 + vTexCoord.x * 16.0) * (0.0022 * floorT);
+            float rippleY = cos(vTexCoord.x * 48.0 + timeSec * 2.1) * (0.0018 * floorT);
+            vec2 reflUv = vec2(
+                clamp(uv.x + rippleX, 0.0, 1.0),
+                clamp(horizonY - (vTexCoord.y - horizonY) * 1.15 + rippleY, 0.0, 1.0)
+            );
+            vec3 reflCol = sampleMediaScene(reflUv).rgb;
+            if (ubuf.viz.z > 0.5 || hasAnyFx) {
+                // Gently pick up bright reflections from equalizer/circle above the floor
+                reflCol = mix(reflCol, composeAudioViz(reflCol, reflUv), 0.65);
+            }
+            // Fresnel reflectance grows smoothly toward the bottom edge with a soft horizon feather
+            float horizonFeather = smoothstep(0.0, 0.18, floorT);
+            float fresnel = horizonFeather * mix(0.10, 0.44, pow(floorT, 1.35)) * clamp(gfxStr, 0.1, 1.4);
+            float reflLuma = toLuma(reflCol);
+            vec3 tintRefl = mix(reflCol, reflCol * (0.85 + 0.35 * reflLuma), 0.5);
+            rgb = mix(rgb, tintRefl, clamp(fresnel, 0.0, 0.58));
+            // Subtle wet-horizon specular shimmer line
+            float horizonLine = exp(-abs(vTexCoord.y - horizonY) * 160.0) * 0.10 * gfxStr;
+            rgb += mix(vec3(0.85, 0.92, 1.0), ubuf.pal0.rgb, 0.35) * horizonLine;
+        }
+        if (gfxRefl > 1.5) {
+            // Mode 2: Subtle diagonal anti-reflective glass sheen shifting with cursor parallax
+            vec2 glassShift = (mousePos - 0.5) * 0.22;
+            vec2 gPos = vTexCoord - 0.5 - glassShift;
+            float diag = dot(gPos, vec2(0.72, 0.69));
+            float sheen1 = exp(-pow((diag + 0.16) * 5.2, 2.0)) * 0.11;
+            float sheen2 = exp(-pow((diag - 0.28) * 11.0, 2.0)) * 0.055;
+            vec2 edgeDist = min(vTexCoord, 1.0 - vTexCoord);
+            float rimFresnel = pow(1.0 - smoothstep(0.0, 0.22, min(edgeDist.x, edgeDist.y)), 2.2) * 0.10;
+            vec3 glassTint = mix(vec3(0.92, 0.96, 1.0), ubuf.pal0.rgb, 0.25);
+            rgb += glassTint * (sheen1 + sheen2 + rimFresnel) * gfxStr;
+        }
+    }
+
+    if (gfxLit > 0.5) {
+        // 2.5D normal-mapped lighting reconstructed cheaply from local media luminance gradient (2 extra taps)
+        vec2 lPx = vec2(1.75 / dstSize.x, 1.75 / dstSize.y);
+        float lC = toLuma(centerMedia);
+        float lR = toLuma(sampleMediaScene(clamp(uv + vec2(lPx.x, 0.0), vec2(0.0), vec2(1.0))).rgb);
+        float lD = toLuma(sampleMediaScene(clamp(uv + vec2(0.0, lPx.y), vec2(0.0), vec2(1.0))).rgb);
+        vec3 N = normalize(vec3((lC - lR) * 5.5, (lC - lD) * 5.5, 1.0));
+        vec3 V = vec3(0.0, 0.0, 1.0);
+
+        if (gfxLit < 1.5) {
+            // Mode 1: Studio Volumetric Lighting (key light + cool rim + micro-relief specular)
+            vec3 Lkey = normalize(vec3(-0.36, -0.54, 0.76));
+            vec3 Hkey = normalize(Lkey + V);
+            float diff = clamp(dot(N, Lkey), 0.0, 1.0);
+            float spec = pow(clamp(dot(N, Hkey), 0.0, 1.0), 22.0);
+            float topKey = smoothstep(1.15, -0.10, vTexCoord.y);
+            float ambientMod = mix(0.86, 1.12, topKey * 0.65 + diff * 0.35);
+            rgb = mix(rgb, rgb * ambientMod, clamp(0.65 * gfxStr, 0.0, 1.0));
+            vec3 specCol = mix(vec3(1.0, 0.97, 0.92), ubuf.pal0.rgb, 0.25);
+            rgb += specCol * spec * (0.18 + 0.22 * lC) * gfxStr;
+        } else {
+            // Mode 2: Dynamic Cursor Spotlight + Audio-Reactive Accent Rim Lighting
+            vec3 fragP = vec3(vTexCoord.x * aspect, vTexCoord.y, 0.0);
+            vec3 lightP = vec3(mousePos.x * aspect, mousePos.y, 0.42);
+            vec3 toL = lightP - fragP;
+            float distL = length(toL);
+            vec3 L = toL / max(distL, 0.001);
+            vec3 H = normalize(L + V);
+
+            float atten = 1.0 / (1.0 + distL * distL * 2.1);
+            float diff = clamp(dot(N, L), 0.0, 1.0);
+            float spec = pow(clamp(dot(N, H), 0.0, 1.0), 26.0);
+
+            float beatGlow = (audioBass * 0.55 + kickPulse * 0.75) * audioPresence;
+            vec3 spotCol = mix(vec3(1.0, 0.96, 0.90), ubuf.pal0.rgb, 0.38);
+            vec3 rimCol  = mix(ubuf.pal0.rgb, ubuf.pal1.rgb, clamp(vTexCoord.x, 0.0, 1.0));
+
+            float dimOutside = mix(0.84, 1.16, clamp(atten * (0.75 + 0.55 * diff), 0.0, 1.0));
+            rgb = mix(rgb, rgb * dimOutside, clamp(0.75 * gfxStr, 0.0, 1.0));
+            rgb += spotCol * (atten * (0.14 * diff + 0.34 * spec * (0.35 + 0.65 * lC))) * gfxStr;
+
+            // Perimeter audio-reactive ambient light (glows around edges on bass/kick!)
+            vec2 edgeD = min(vTexCoord, 1.0 - vTexCoord);
+            float rimMask = pow(1.0 - smoothstep(0.0, 0.28, min(edgeD.x, edgeD.y)), 1.8);
+            rgb += rimCol * rimMask * (0.08 + beatGlow * 0.28) * gfxStr;
+        }
+    }
+
+    if (gfxPost > 0.5) {
+        // Post-Processing Mode 1: Standard (ACES Filmic Tone Mapping + Vibrance + Subtle Vignette)
+        // Post-Processing Mode 2: Ultra (+ Contrast-Adaptive Sharpening + HDR Highlight Bloom)
+        float ppStr = clamp(gfxStr, 0.1, 1.5);
+        if (gfxPost > 1.5) {
+            // Lightweight Contrast-Adaptive Sharpening (CAS) bounded by local min/max (zero haloing)
+            vec2 cPx = 1.0 / dstSize;
+            vec3 nN = sampleMediaScene(clamp(uv + vec2(0.0, -cPx.y), vec2(0.0), vec2(1.0))).rgb;
+            vec3 nS = sampleMediaScene(clamp(uv + vec2(0.0,  cPx.y), vec2(0.0), vec2(1.0))).rgb;
+            vec3 nW = sampleMediaScene(clamp(uv + vec2(-cPx.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
+            vec3 nE = sampleMediaScene(clamp(uv + vec2( cPx.x, 0.0), vec2(0.0), vec2(1.0))).rgb;
+            vec3 localMin = min(centerMedia, min(min(nN, nS), min(nW, nE)));
+            vec3 localMax = max(centerMedia, max(max(nN, nS), max(nW, nE)));
+            vec3 blur4 = (nN + nS + nW + nE) * 0.25;
+            vec3 detail = centerMedia - blur4;
+            float contrastWeight = clamp(1.0 - toLuma(localMax - localMin) * 1.1, 0.15, 1.0);
+            rgb = clamp(rgb + detail * (0.55 * contrastWeight * ppStr), vec3(0.0), vec3(1.5));
+
+            // Soft HDR highlight bloom lift before ACES compression
+            vec3 hdrHi = max(rgb - vec3(0.70), vec3(0.0));
+            rgb += hdrHi * (0.28 * ppStr);
+        }
+
+        // ACES Filmic Tone Mapping blended by graphicsStrength
+        vec3 mapped = acesFilm(rgb * mix(1.0, 1.16, clamp(ppStr * 0.75, 0.0, 1.0)));
+        rgb = mix(rgb, mapped, clamp(0.68 * ppStr, 0.0, 0.92));
+
+        // Gentle cinematic vibrance (boosts muted colors more than already-saturated colors)
+        float maxC = max(rgb.r, max(rgb.g, rgb.b));
+        float minC = min(rgb.r, min(rgb.g, rgb.b));
+        float sat = maxC - minC;
+        float vibAmt = (gfxPost > 1.5 ? 0.22 : 0.14) * ppStr * (1.0 - sat);
+        float pLuma = toLuma(rgb);
+        rgb = mix(vec3(pLuma), rgb, 1.0 + vibAmt);
+
+        // Soft filmic vignette
+        vec2 vigUv = (vTexCoord - 0.5) * 2.0;
+        float vigStr = (gfxPost > 1.5 ? 0.22 : 0.14) * ppStr;
+        rgb *= clamp(1.0 - dot(vigUv, vigUv) * vigStr, 0.55, 1.0);
     }
 
     rgb = clamp(rgb, 0.0, 1.0);

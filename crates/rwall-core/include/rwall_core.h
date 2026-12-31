@@ -155,6 +155,8 @@ void rwall_set_view_pause_policy(uint64_t view_id, uint8_t gamemode, uint8_t loc
 
 void rwall_set_speed(uint64_t view_id, float speed);
 
+void rwall_set_fps_limit(uint64_t view_id, uint32_t fps_limit);
+
 void rwall_set_paused(uint8_t paused, const char *reason);
 
 uint8_t rwall_is_paused(uint64_t view_id);

@@ -375,6 +375,14 @@ pub extern "C" fn rwall_set_speed(view_id: u64, speed: f32) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rwall_set_fps_limit(view_id: u64, fps_limit: u32) {
+    let _ = catch_unwind(|| {
+        let target_view = if view_id == 0 { None } else { Some(view_id) };
+        Engine::global().set_fps_limit(target_view, fps_limit);
+    });
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rwall_set_paused(paused: u8, reason: *const c_char) {
     let _ = catch_unwind(|| {
         let reason_str = if reason.is_null() {

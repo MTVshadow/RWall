@@ -78,6 +78,12 @@ class RWallItem : public QQuickItem {
     Q_PROPERTY(double weatherWind READ weatherWind WRITE setWeatherWind NOTIFY weatherWindChanged)
     Q_PROPERTY(bool weatherIsDay READ weatherIsDay WRITE setWeatherIsDay NOTIFY weatherIsDayChanged)
     Q_PROPERTY(bool hwAccel READ hwAccel WRITE setHwAccel NOTIFY hwAccelChanged)
+    Q_PROPERTY(int fpsLimit READ fpsLimit WRITE setFpsLimit NOTIFY fpsLimitChanged)
+    Q_PROPERTY(int antiAliasing READ antiAliasing WRITE setAntiAliasing NOTIFY antiAliasingChanged)
+    Q_PROPERTY(int postProcessing READ postProcessing WRITE setPostProcessing NOTIFY postProcessingChanged)
+    Q_PROPERTY(int lightingMode READ lightingMode WRITE setLightingMode NOTIFY lightingModeChanged)
+    Q_PROPERTY(int reflectionMode READ reflectionMode WRITE setReflectionMode NOTIFY reflectionModeChanged)
+    Q_PROPERTY(double graphicsStrength READ graphicsStrength WRITE setGraphicsStrength NOTIFY graphicsStrengthChanged)
     Q_PROPERTY(QColor accentColor READ accentColor NOTIFY accentColorChanged)
     Q_PROPERTY(QColor accentColor2 READ accentColor2 NOTIFY accentColorChanged)
     Q_PROPERTY(double audioBass READ audioBass NOTIFY audioBassChanged)
@@ -291,6 +297,24 @@ public:
     bool hwAccel() const { return m_hwAccel; }
     void setHwAccel(bool enabled);
 
+    int fpsLimit() const { return m_fpsLimit; }
+    void setFpsLimit(int fps);
+
+    int antiAliasing() const { return m_antiAliasing; }
+    void setAntiAliasing(int mode);
+
+    int postProcessing() const { return m_postProcessing; }
+    void setPostProcessing(int mode);
+
+    int lightingMode() const { return m_lightingMode; }
+    void setLightingMode(int mode);
+
+    int reflectionMode() const { return m_reflectionMode; }
+    void setReflectionMode(int mode);
+
+    double graphicsStrength() const { return m_graphicsStrength; }
+    void setGraphicsStrength(double strength);
+
     QColor accentColor() const;
     QColor accentColor2() const;
     double audioBass() const { return m_audioBass; }
@@ -393,6 +417,12 @@ Q_SIGNALS:
     void weatherWindChanged();
     void weatherIsDayChanged();
     void hwAccelChanged();
+    void fpsLimitChanged();
+    void antiAliasingChanged();
+    void postProcessingChanged();
+    void lightingModeChanged();
+    void reflectionModeChanged();
+    void graphicsStrengthChanged();
     void accentColorChanged();
     void audioBassChanged();
     void audioKickChanged();
@@ -424,6 +454,9 @@ private:
     void resolveCustomShader();
     void updateMousePolling();
     void pollMouseCursor();
+    void requestPacedUpdate();
+    int effectiveRepaintIntervalMs() const;
+    int effectiveMouseIntervalMs() const;
     static uint32_t parseTransition(const QString &name);
     static uint32_t parseFitMode(const QString &name);
     static uint32_t parseBlendMode(const QString &name);
@@ -517,11 +550,19 @@ private:
     double m_weatherWind = 14.0;
     bool m_weatherIsDay = true;
     bool m_hwAccel = true;
+    int m_fpsLimit = 0;
+    int m_antiAliasing = 0;
+    int m_postProcessing = 0;
+    int m_lightingMode = 0;
+    int m_reflectionMode = 0;
+    double m_graphicsStrength = 0.75;
     QColor m_accentColor = QColor(115, 217, 255);
     QColor m_accentColor2 = QColor(217, 140, 255);
 
     QTimer m_fxRepaintTimer;
     QTimer m_mouseTimer;
+    QTimer m_paceDeferTimer;
+    QElapsedTimer m_paceTimer;
     QPointF m_mouseTarget{0.5, 0.5};
     QPointF m_mouseSmooth{0.5, 0.5};
     float m_mouseVel = 0.0f;

@@ -124,6 +124,12 @@ Item {
         paletteSyncPlasma: false
         customShader: root.cfgStr("CustomShader", "")
         hwAccel: root.cfgBool("HwAccel", true)
+        fpsLimit: Math.round(root.cfgNum("FpsLimit", 0))
+        antiAliasing: Math.round(root.cfgNum("AntiAliasing", 0))
+        postProcessing: Math.round(root.cfgNum("PostProcessing", 0))
+        lightingMode: Math.round(root.cfgNum("LightingMode", 0))
+        reflectionMode: Math.round(root.cfgNum("ReflectionMode", 0))
+        graphicsStrength: root.cfgNum("GraphicsStrength", 0.75)
         weatherEffect: root.activeWeatherEffect
         weatherIntensity: root.cfgNum("WeatherEffectIntensity", 0.55)
         weatherOpacity: root.cfgNum("WeatherEffectOpacity", 0.80)

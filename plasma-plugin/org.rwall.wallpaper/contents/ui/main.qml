@@ -159,6 +159,12 @@ WallpaperItem {
             : false)
         customShader: root.configuration.CustomShader || ""
         hwAccel: root.configuration.HwAccel !== undefined ? root.configuration.HwAccel : true
+        fpsLimit: root.configuration.FpsLimit !== undefined ? root.configuration.FpsLimit : 0
+        antiAliasing: root.configuration.AntiAliasing !== undefined ? root.configuration.AntiAliasing : 0
+        postProcessing: root.configuration.PostProcessing !== undefined ? root.configuration.PostProcessing : 0
+        lightingMode: root.configuration.LightingMode !== undefined ? root.configuration.LightingMode : 0
+        reflectionMode: root.configuration.ReflectionMode !== undefined ? root.configuration.ReflectionMode : 0
+        graphicsStrength: root.configuration.GraphicsStrength !== undefined ? root.configuration.GraphicsStrength : 0.75
         weatherEffect: root.activeWeatherEffect
         weatherIntensity: root.configuration.WeatherEffectIntensity !== undefined
             ? root.configuration.WeatherEffectIntensity

@@ -64,8 +64,10 @@ struct alignas(16) WallpaperUbo {
     float vizTune0[4];  // circleAmp, circleRotSpeed, circleThickness, circleGlow
     float vizTune1[4];  // eqDensity, eqBarWidth, eqGlow, eqShowPeaks
     float fxAudio[4];   // fxAudioMask, fxAudioStrength, kickPulse, highPulse
+    float gfx0[4];      // antiAliasing (0..2), postProcessing (0..2), lightingMode (0..2), reflectionMode (0..2)
+    float gfx1[4];      // graphicsStrength (0.1..1.5), reserved...
 };
-static_assert(sizeof(WallpaperUbo) == 720, "WallpaperUbo must match std140 layout");
+static_assert(sizeof(WallpaperUbo) == 752, "WallpaperUbo must match std140 layout");
 
 QSGMaterialType *materialTypeForShader(const QString &qsbPath) {
     static QSGMaterialType builtinType;
@@ -361,6 +363,8 @@ public:
     float vizTune0[4] = {1.0f, 0.0f, 1.0f, 1.0f};
     float vizTune1[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     float fxAudio[4] = {16383.0f, 0.85f, 0.0f, 0.0f};
+    float gfx0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float gfx1[4] = {0.75f, 0.0f, 0.0f, 0.0f};
     QString customFragQsb;
     bool hasOverlay = false;
     bool hasPrev = false;
@@ -499,6 +503,8 @@ public:
         std::memcpy(ubo.vizTune0, mat->vizTune0, sizeof(ubo.vizTune0));
         std::memcpy(ubo.vizTune1, mat->vizTune1, sizeof(ubo.vizTune1));
         std::memcpy(ubo.fxAudio, mat->fxAudio, sizeof(ubo.fxAudio));
+        std::memcpy(ubo.gfx0, mat->gfx0, sizeof(ubo.gfx0));
+        std::memcpy(ubo.gfx1, mat->gfx1, sizeof(ubo.gfx1));
 
         std::memcpy(buf->data(), &ubo, sizeof(ubo));
         return true;
@@ -657,7 +663,13 @@ RWallItem::RWallItem(QQuickItem *parent)
 
     m_fxRepaintTimer.setInterval(33);
     m_fxRepaintTimer.setSingleShot(true);
-    connect(&m_fxRepaintTimer, &QTimer::timeout, this, &QQuickItem::update);
+    connect(&m_fxRepaintTimer, &QTimer::timeout, this, &RWallItem::requestPacedUpdate);
+
+    m_paceDeferTimer.setSingleShot(true);
+    connect(&m_paceDeferTimer, &QTimer::timeout, this, [this]() {
+        m_paceTimer.restart();
+        update();
+    });
 
     m_mouseTimer.setInterval(33);
     connect(&m_mouseTimer, &QTimer::timeout, this, &RWallItem::pollMouseCursor);
@@ -675,6 +687,7 @@ RWallItem::RWallItem(QQuickItem *parent)
 RWallItem::~RWallItem() {
     m_fxRepaintTimer.stop();
     m_mouseTimer.stop();
+    m_paceDeferTimer.stop();
     // Both ~RWallItem() and the queued notify lambda run on the GUI thread,
     // so clearing item & alive here guarantees zero use-after-free.
     m_token->alive.store(false, std::memory_order_release);
@@ -696,6 +709,9 @@ void RWallItem::componentComplete() {
         rwall_set_effects(m_viewId, static_cast<uint32_t>(effMask), static_cast<float>(effInt));
     }
     rwall_set_hwaccel(m_hwAccel ? 1 : 0);
+    if (m_fpsLimit > 0 && m_viewId != 0) {
+        rwall_set_fps_limit(m_viewId, static_cast<uint32_t>(m_fpsLimit));
+    }
     if (m_speedConfigured && !qFuzzyCompare(m_playbackSpeed, 1.0)) {
         rwall_set_speed(m_viewId, static_cast<float>(m_playbackSpeed));
     }
@@ -791,11 +807,41 @@ void RWallItem::onRustNotify(void *userData) {
         [token]() {
             token->updatePending.store(false, std::memory_order_release);
             if (token->alive.load(std::memory_order_acquire) && token->item) {
-                token->item->update();
+                token->item->requestPacedUpdate();
             }
         },
         Qt::QueuedConnection
     );
+}
+
+int RWallItem::effectiveRepaintIntervalMs() const {
+    if (m_fpsLimit > 0) {
+        return std::clamp(static_cast<int>(std::lround(1000.0 / m_fpsLimit)), 7, 250);
+    }
+    return 33;
+}
+
+int RWallItem::effectiveMouseIntervalMs() const {
+    if (m_fpsLimit > 0) {
+        return std::clamp(static_cast<int>(std::lround(1000.0 / m_fpsLimit)), 16, 100);
+    }
+    return 16;
+}
+
+void RWallItem::requestPacedUpdate() {
+    if (m_fpsLimit <= 0) {
+        update();
+        return;
+    }
+    const int minMs = std::max(4, static_cast<int>(std::lround(1000.0 / m_fpsLimit)));
+    if (!m_paceTimer.isValid() || m_paceTimer.elapsed() >= minMs - 1) {
+        m_paceDeferTimer.stop();
+        m_paceTimer.restart();
+        update();
+    } else if (!m_paceDeferTimer.isActive()) {
+        const int rem = std::max(1, minMs - static_cast<int>(m_paceTimer.elapsed()));
+        m_paceDeferTimer.start(rem);
+    }
 }
 
 void RWallItem::hoverMoveEvent(QHoverEvent *event) {
@@ -810,14 +856,19 @@ void RWallItem::hoverMoveEvent(QHoverEvent *event) {
             std::clamp(p.y() / height(), 0.0, 1.0)
         );
         m_mouseIdleTicks = 0;
-        if (m_mouseParallax > 0.001 || (m_effectsMask & ((1 << 13) | (1 << 3))) != 0) {
-            if (!m_mouseTimer.isActive() || m_mouseTimer.interval() != 16) {
-                m_mouseTimer.setInterval(16);
+        const bool needsMouse = m_mouseParallax > 0.001
+            || (m_effectsMask & ((1 << 13) | (1 << 3))) != 0
+            || m_lightingMode >= 2
+            || m_reflectionMode >= 2;
+        if (needsMouse) {
+            const int targetMs = effectiveMouseIntervalMs();
+            if (!m_mouseTimer.isActive() || m_mouseTimer.interval() != targetMs) {
+                m_mouseTimer.setInterval(targetMs);
                 if (!m_mouseTimer.isActive()) {
                     m_mouseTimer.start();
                 }
             }
-            update();
+            requestPacedUpdate();
         }
     }
     QQuickItem::hoverMoveEvent(event);
@@ -829,6 +880,7 @@ void RWallItem::itemChange(ItemChange change, const ItemChangeData &value) {
         if (!value.boolValue) {
             m_fxRepaintTimer.stop();
             m_mouseTimer.stop();
+            m_paceDeferTimer.stop();
             m_mouseVel = 0.0f;
         } else {
             updateMousePolling();
@@ -843,11 +895,17 @@ void RWallItem::updateMousePolling() {
         isVisible()
         && !m_isPreview
         && !enginePaused
-        && (m_mouseParallax > 0.001 || (m_effectsMask & ((1 << 13) | (1 << 3))) != 0);
+        && (m_mouseParallax > 0.001
+            || (m_effectsMask & ((1 << 13) | (1 << 3))) != 0
+            || m_lightingMode >= 2
+            || m_reflectionMode >= 2);
     if (wantMouse) {
-        if (!m_mouseTimer.isActive()) {
-            m_mouseTimer.setInterval(16);
-            m_mouseTimer.start();
+        const int targetMs = effectiveMouseIntervalMs();
+        if (!m_mouseTimer.isActive() || m_mouseTimer.interval() != targetMs) {
+            m_mouseTimer.setInterval(targetMs);
+            if (!m_mouseTimer.isActive()) {
+                m_mouseTimer.start();
+            }
         }
     } else {
         m_mouseTimer.stop();
@@ -877,11 +935,12 @@ void RWallItem::pollMouseCursor() {
             m_mouseVel = 0.0f;
         }
         m_mouseIdleTicks = 0;
-        if (m_mouseTimer.interval() != 16) {
-            m_mouseTimer.setInterval(16);
+        const int targetMs = effectiveMouseIntervalMs();
+        if (m_mouseTimer.interval() != targetMs) {
+            m_mouseTimer.setInterval(targetMs);
         }
         Q_EMIT mousePosChanged();
-        update();
+        requestPacedUpdate();
     } else {
         m_mouseVel = 0.0f;
         ++m_mouseIdleTicks;
@@ -1104,6 +1163,76 @@ void RWallItem::setHwAccel(bool enabled) {
     m_hwAccel = enabled;
     rwall_set_hwaccel(m_hwAccel ? 1 : 0);
     Q_EMIT hwAccelChanged();
+}
+
+void RWallItem::setFpsLimit(int fps) {
+    const int clamped = (fps <= 0) ? 0 : std::clamp(fps, 10, 240);
+    if (m_fpsLimit == clamped) {
+        return;
+    }
+    m_fpsLimit = clamped;
+    m_fxRepaintTimer.setInterval(effectiveRepaintIntervalMs());
+    if (m_fpsLimit <= 0) {
+        m_paceDeferTimer.stop();
+    }
+    if (m_viewId != 0) {
+        rwall_set_fps_limit(m_viewId, static_cast<uint32_t>(m_fpsLimit));
+    }
+    updateMousePolling();
+    Q_EMIT fpsLimitChanged();
+    update();
+}
+
+void RWallItem::setAntiAliasing(int mode) {
+    const int clamped = std::clamp(mode, 0, 2);
+    if (m_antiAliasing == clamped) {
+        return;
+    }
+    m_antiAliasing = clamped;
+    Q_EMIT antiAliasingChanged();
+    update();
+}
+
+void RWallItem::setPostProcessing(int mode) {
+    const int clamped = std::clamp(mode, 0, 2);
+    if (m_postProcessing == clamped) {
+        return;
+    }
+    m_postProcessing = clamped;
+    Q_EMIT postProcessingChanged();
+    update();
+}
+
+void RWallItem::setLightingMode(int mode) {
+    const int clamped = std::clamp(mode, 0, 2);
+    if (m_lightingMode == clamped) {
+        return;
+    }
+    m_lightingMode = clamped;
+    updateMousePolling();
+    Q_EMIT lightingModeChanged();
+    update();
+}
+
+void RWallItem::setReflectionMode(int mode) {
+    const int clamped = std::clamp(mode, 0, 2);
+    if (m_reflectionMode == clamped) {
+        return;
+    }
+    m_reflectionMode = clamped;
+    updateMousePolling();
+    Q_EMIT reflectionModeChanged();
+    update();
+}
+
+void RWallItem::setGraphicsStrength(double strength) {
+    const double clamped = std::clamp(strength, 0.1, 1.5);
+    if (qFuzzyCompare(m_graphicsStrength, clamped)) {
+        return;
+    }
+    m_graphicsStrength = clamped;
+    Q_EMIT graphicsStrengthChanged();
+    update();
 }
 
 void RWallItem::resetDefaultEffectParams() {
@@ -2104,6 +2233,14 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
     mat->vizTune1[1] = static_cast<float>(m_eqBarWidth);
     mat->vizTune1[2] = static_cast<float>(m_eqGlow);
     mat->vizTune1[3] = m_eqShowPeaks ? 1.0f : 0.0f;
+    mat->gfx0[0] = static_cast<float>(m_antiAliasing);
+    mat->gfx0[1] = static_cast<float>(m_postProcessing);
+    mat->gfx0[2] = static_cast<float>(m_lightingMode);
+    mat->gfx0[3] = static_cast<float>(m_reflectionMode);
+    mat->gfx1[0] = static_cast<float>(m_graphicsStrength);
+    mat->gfx1[1] = 0.0f;
+    mat->gfx1[2] = 0.0f;
+    mat->gfx1[3] = 0.0f;
 
     RWallRenderState state{};
     if (m_viewId != 0 && rwall_acquire_frame(m_viewId, &state) != 0) {
@@ -2355,12 +2492,14 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
         constexpr uint32_t kAudioAnimFxMask = (1u << 14) | (1u << 15);
         const bool hasAlwaysAnim = (state.effect_mask & kAlwaysAnimFxMask) != 0u && state.effect_intensity > 0.001f;
         const bool hasWeatherAnim = mat->weatherMode > 0.5f && mat->weatherIntensity > 0.005f && mat->weatherOpacity > 0.005f;
+        const bool hasGfxAnim = (m_reflectionMode >= 1);
         const bool hasFxAudioAnim = ((state.effect_mask & state.fx_audio_mask & 0x3FFFu) != 0u)
             && state.fx_audio_strength > 0.005f
             && mat->audioPresence > 0.002f;
         const bool hasAudioAnim = (((state.effect_mask & kAudioAnimFxMask) != 0u) && mat->audioPresence > 0.002f)
-            || hasFxAudioAnim;
-        const bool hasAnimatedFx = hasAlwaysAnim || hasWeatherAnim || hasAudioAnim;
+            || hasFxAudioAnim
+            || (m_lightingMode >= 2 && mat->audioPresence > 0.002f);
+        const bool hasAnimatedFx = hasAlwaysAnim || hasWeatherAnim || hasAudioAnim || hasGfxAnim;
         bool needVsyncFrame = false;
         bool needThrottledFxFrame = false;
 
@@ -2383,7 +2522,7 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
                     node->fxWasPaused = false;
                 }
                 mat->timeSec = node->fxElapsedPaused + static_cast<float>(node->fxTimer.elapsed()) / 1000.0f;
-                if (hasAlwaysAnim || hasWeatherAnim) {
+                if (hasAlwaysAnim || hasWeatherAnim || hasGfxAnim) {
                     needThrottledFxFrame = true;
                 }
             }
@@ -2445,6 +2584,10 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
                     app,
                     [token]() {
                         if (token->alive.load(std::memory_order_acquire) && token->item) {
+                            const int targetMs = token->item->effectiveRepaintIntervalMs();
+                            if (token->item->m_fxRepaintTimer.interval() != targetMs) {
+                                token->item->m_fxRepaintTimer.setInterval(targetMs);
+                            }
                             if (!token->item->m_fxRepaintTimer.isActive()) {
                                 token->item->m_fxRepaintTimer.start();
                             }

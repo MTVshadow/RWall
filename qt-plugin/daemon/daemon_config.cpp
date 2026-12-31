@@ -153,6 +153,12 @@ QVariantMap DaemonConfig::defaultMonitorConfig() {
     m.insert(QStringLiteral("PauseOnLockScreen"), true);
     m.insert(QStringLiteral("PauseOnBattery"), false);
     m.insert(QStringLiteral("HwAccel"), true);
+    m.insert(QStringLiteral("FpsLimit"), 0);
+    m.insert(QStringLiteral("AntiAliasing"), 0);
+    m.insert(QStringLiteral("PostProcessing"), 0);
+    m.insert(QStringLiteral("LightingMode"), 0);
+    m.insert(QStringLiteral("ReflectionMode"), 0);
+    m.insert(QStringLiteral("GraphicsStrength"), 0.75);
     return m;
 }
 

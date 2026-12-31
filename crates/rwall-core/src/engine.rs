@@ -124,6 +124,7 @@ struct ViewState {
     effects: u32,
     effect_intensity: f32,
     speed: f32,
+    fps_limit: u32,
     transition: TransitionSpec,
     media_id: u64,
     generation: u64,
@@ -448,6 +449,7 @@ impl Engine {
                     effects: saved.as_ref().map(|s| s.effects).unwrap_or(0),
                     effect_intensity: saved.as_ref().map(|s| s.effect_intensity).unwrap_or(0.75),
                     speed: saved.as_ref().map(|s| s.speed).unwrap_or(1.0).clamp(0.1, 4.0),
+                    fps_limit: 0,
                     transition: TransitionSpec {
                         kind: TransitionKind::None,
                         duration_sec: 0.0,
@@ -1461,6 +1463,43 @@ impl Engine {
             .unwrap_or(1.0)
     }
 
+    pub fn set_fps_limit(&self, target_view_id: Option<u64>, fps_limit: u32) {
+        let clamped = if fps_limit == 0 {
+            0
+        } else {
+            fps_limit.clamp(10, 240)
+        };
+        let mut inner = self.state.lock().unwrap();
+        for (&vid, view) in inner.views.iter_mut() {
+            if target_view_id.is_none_or(|t| t == vid) {
+                view.fps_limit = clamped;
+            }
+        }
+    }
+
+    /// Returns the minimum publish interval when ALL views showing `media_id` have an explicit FPS cap.
+    /// Keeps exact 1.0x real-time playback speed while avoiding redundant GPU uploads & render passes.
+    fn media_min_frame_interval(&self, media_id: u64) -> Option<Duration> {
+        let inner = self.state.lock().unwrap();
+        let mut max_fps: u32 = 0;
+        let mut found = false;
+        for v in inner.views.values() {
+            if v.media_id == media_id || v.overlay_media_id == media_id {
+                found = true;
+                if v.fps_limit == 0 {
+                    return None;
+                }
+                max_fps = max_fps.max(v.fps_limit);
+            }
+        }
+        if found && max_fps > 0 {
+            // 95% tolerance avoids beating/jitter against integer frame durations (e.g. 60Hz -> 30Hz)
+            Some(Duration::from_secs_f64((0.95 / f64::from(max_fps)).max(0.004)))
+        } else {
+            None
+        }
+    }
+
     pub fn set_paused(&self, paused: bool, reason: String) {
         let (callbacks, anims) = {
             let mut inner = self.state.lock().unwrap();
@@ -2344,6 +2383,7 @@ impl Engine {
                 let mut skip_first = true;
                 let mut current_delay = first_delay;
                 let mut frame_shown_at = Instant::now();
+                let mut last_published_at = Instant::now();
                 let mut empty_passes: u32 = 0;
 
                 loop {
@@ -2407,8 +2447,12 @@ impl Engine {
                             return;
                         }
 
-                        if !engine.publish_anim_frame(media_id, next_frame) {
-                            return;
+                        let min_dt = engine.media_min_frame_interval(media_id);
+                        if min_dt.is_none_or(|dt| last_published_at.elapsed() >= dt) {
+                            if !engine.publish_anim_frame(media_id, next_frame) {
+                                return;
+                            }
+                            last_published_at = Instant::now();
                         }
                         frame_shown_at = Instant::now();
                         current_delay = next_delay;
@@ -2454,6 +2498,7 @@ impl Engine {
 
                 let mut current_delay = first_delay;
                 let mut frame_shown_at = Instant::now();
+                let mut last_published_at = Instant::now();
 
                 loop {
                     if ctrl.is_stopped() {
@@ -2496,8 +2541,12 @@ impl Engine {
                         return;
                     }
 
-                    if !engine.publish_anim_frame(media_id, next_frame) {
-                        return;
+                    let min_dt = engine.media_min_frame_interval(media_id);
+                    if min_dt.is_none_or(|dt| last_published_at.elapsed() >= dt) {
+                        if !engine.publish_anim_frame(media_id, next_frame) {
+                            return;
+                        }
+                        last_published_at = Instant::now();
                     }
                     frame_shown_at = Instant::now();
                     current_delay = next_delay;

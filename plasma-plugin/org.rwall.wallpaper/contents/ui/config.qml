@@ -116,6 +116,12 @@ ColumnLayout {
     property bool cfg_PauseOnLockScreen: true
     property bool cfg_PauseOnBattery: false
     property bool cfg_HwAccel: true
+    property int cfg_FpsLimit: 0
+    property int cfg_AntiAliasing: 0
+    property int cfg_PostProcessing: 0
+    property int cfg_LightingMode: 0
+    property int cfg_ReflectionMode: 0
+    property double cfg_GraphicsStrength: 0.75
 
     // Profiles & Day/Night runtime state loaded from Rust ProfilesStore
     property var profilesMap: ({})
@@ -144,6 +150,37 @@ ColumnLayout {
         { value: "contain", label: "Вмістити повністю (Contain)" },
         { value: "stretch", label: "Розтягнути (Stretch)" },
         { value: "center",  label: "По центру 1:1 (Center)" }
+    ]
+    readonly property var fpsLimitOptions: [
+        { value: 0,   label: "Авто (Без ліміту)" },
+        { value: 15,  label: "15 FPS (Максимальна економія)" },
+        { value: 24,  label: "24 FPS (Кіно)" },
+        { value: 30,  label: "30 FPS (Баланс)" },
+        { value: 45,  label: "45 FPS" },
+        { value: 60,  label: "60 FPS (Плавно)" },
+        { value: 75,  label: "75 FPS" },
+        { value: 90,  label: "90 FPS" },
+        { value: 120, label: "120 FPS (Ультра)" }
+    ]
+    readonly property var antiAliasingOptions: [
+        { value: 0, label: "Вимкнено (Найшвидше)" },
+        { value: 1, label: "FXAA (М'яке згладжування країв)" },
+        { value: 2, label: "SSAA 2× (Ультра чіткість / RGSS)" }
+    ]
+    readonly property var postProcessingOptions: [
+        { value: 0, label: "Вимкнено (Оригінал)" },
+        { value: 1, label: "Стандарт (ACES + контраст + віньєтка)" },
+        { value: 2, label: "Ультра (ACES + CAS-різкість + HDR)" }
+    ]
+    readonly property var lightingModeOptions: [
+        { value: 0, label: "Вимкнено" },
+        { value: 1, label: "Студійне (2.5D об'ємне світло)" },
+        { value: 2, label: "Динамічне (Курсор + аудіо-підсвітка)" }
+    ]
+    readonly property var reflectionModeOptions: [
+        { value: 0, label: "Вимкнено" },
+        { value: 1, label: "Глянцева / водна підлога (знизу)" },
+        { value: 2, label: "Скло екрану + глянцева підлога" }
     ]
     readonly property var vizColorModes: [
         { value: "white",   label: "Білий (класика)" },
@@ -555,7 +592,13 @@ ColumnLayout {
             WeatherEffectMode: root.cfg_WeatherEffectMode,
             WeatherEffectIntensity: root.cfg_WeatherEffectIntensity,
             WeatherEffectOpacity: root.cfg_WeatherEffectOpacity,
-            WeatherNightDim: root.cfg_WeatherNightDim
+            WeatherNightDim: root.cfg_WeatherNightDim,
+            FpsLimit: root.cfg_FpsLimit,
+            AntiAliasing: root.cfg_AntiAliasing,
+            PostProcessing: root.cfg_PostProcessing,
+            LightingMode: root.cfg_LightingMode,
+            ReflectionMode: root.cfg_ReflectionMode,
+            GraphicsStrength: root.cfg_GraphicsStrength
         }
     }
 
@@ -2524,10 +2567,73 @@ ColumnLayout {
     }
 
     // =========================================================================
-    // TAB 5: ЕНЕРГІЯ ТА CLI (VA-API / NVDEC, Автопауза, Довідка команд)
+    // TAB 5: ГРАФІКА, ЕНЕРГІЯ ТА CLI (FPS, AA, Постобробка, Освітлення, Відбиття, Автопауза)
     // =========================================================================
     FitForm {
         visible: tabBar.currentIndex === 5
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Графіка та якість рендеру"
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Ліміт FPS:"
+            model: root.fpsLimitOptions
+            textRole: "label"
+            currentIndex: root.optionIndex(root.fpsLimitOptions, root.cfg_FpsLimit)
+            onActivated: root.cfg_FpsLimit = root.fpsLimitOptions[currentIndex].value
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Згладжування:"
+            model: root.antiAliasingOptions
+            textRole: "label"
+            currentIndex: root.optionIndex(root.antiAliasingOptions, root.cfg_AntiAliasing)
+            onActivated: root.cfg_AntiAliasing = root.antiAliasingOptions[currentIndex].value
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Постобробка:"
+            model: root.postProcessingOptions
+            textRole: "label"
+            currentIndex: root.optionIndex(root.postProcessingOptions, root.cfg_PostProcessing)
+            onActivated: root.cfg_PostProcessing = root.postProcessingOptions[currentIndex].value
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Освітлення:"
+            model: root.lightingModeOptions
+            textRole: "label"
+            currentIndex: root.optionIndex(root.lightingModeOptions, root.cfg_LightingMode)
+            onActivated: root.cfg_LightingMode = root.lightingModeOptions[currentIndex].value
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Відбиття:"
+            model: root.reflectionModeOptions
+            textRole: "label"
+            currentIndex: root.optionIndex(root.reflectionModeOptions, root.cfg_ReflectionMode)
+            onActivated: root.cfg_ReflectionMode = root.reflectionModeOptions[currentIndex].value
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Сила графіки:"
+            visible: root.cfg_PostProcessing > 0 || root.cfg_LightingMode > 0 || root.cfg_ReflectionMode > 0
+
+            FitSlider {
+                from: 0.1
+                to: 1.5
+                stepSize: 0.05
+                value: root.cfg_GraphicsStrength
+                onMoved: root.cfg_GraphicsStrength = value
+            }
+            QQC2.Label {
+                text: Math.round(root.cfg_GraphicsStrength * 100) + "%"
+                Layout.minimumWidth: 44
+                horizontalAlignment: Text.AlignRight
+            }
+        }
 
         Kirigami.Separator {
             Kirigami.FormData.isSection: true

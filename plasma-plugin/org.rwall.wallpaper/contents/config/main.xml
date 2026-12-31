@@ -314,5 +314,23 @@
         <entry name="WeatherNightDim" type="Bool">
             <default>false</default>
         </entry>
+        <entry name="FpsLimit" type="Int">
+            <default>0</default>
+        </entry>
+        <entry name="AntiAliasing" type="Int">
+            <default>0</default>
+        </entry>
+        <entry name="PostProcessing" type="Int">
+            <default>0</default>
+        </entry>
+        <entry name="LightingMode" type="Int">
+            <default>0</default>
+        </entry>
+        <entry name="ReflectionMode" type="Int">
+            <default>0</default>
+        </entry>
+        <entry name="GraphicsStrength" type="Double">
+            <default>0.75</default>
+        </entry>
     </group>
 </kcfg>
