@@ -175,6 +175,7 @@ WallpaperItem {
         blurStrength: root.configuration.BlurStrength !== undefined ? root.configuration.BlurStrength : 0.65
         blurRadius: root.configuration.BlurRadius !== undefined ? root.configuration.BlurRadius : 1.0
         vignetteEnabled: root.configuration.VignetteEnabled === true
+        vignetteMode: root.configuration.VignetteMode !== undefined ? root.configuration.VignetteMode : 0
         vignetteStrength: root.configuration.VignetteStrength !== undefined ? root.configuration.VignetteStrength : 0.55
         vignetteRadius: root.configuration.VignetteRadius !== undefined ? root.configuration.VignetteRadius : 0.62
         vignetteSoftness: root.configuration.VignetteSoftness !== undefined ? root.configuration.VignetteSoftness : 0.45

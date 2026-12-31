@@ -163,6 +163,7 @@ QVariantMap DaemonConfig::defaultMonitorConfig() {
     m.insert(QStringLiteral("BlurStrength"), 0.65);
     m.insert(QStringLiteral("BlurRadius"), 1.0);
     m.insert(QStringLiteral("VignetteEnabled"), false);
+    m.insert(QStringLiteral("VignetteMode"), 0);
     m.insert(QStringLiteral("VignetteStrength"), 0.55);
     m.insert(QStringLiteral("VignetteRadius"), 0.62);
     m.insert(QStringLiteral("VignetteSoftness"), 0.45);

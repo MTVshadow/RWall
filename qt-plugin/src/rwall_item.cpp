@@ -1275,6 +1275,14 @@ void RWallItem::setVignetteEnabled(bool enabled) {
     update();
 }
 
+void RWallItem::setVignetteMode(int mode) {
+    const int clamped = std::clamp(mode, 0, 5);
+    if (m_vignetteMode == clamped) return;
+    m_vignetteMode = clamped;
+    Q_EMIT vignetteModeChanged();
+    update();
+}
+
 void RWallItem::setVignetteStrength(double strength) {
     const double clamped = std::clamp(strength, 0.0, 1.0);
     if (qFuzzyCompare(m_vignetteStrength, clamped)) return;
@@ -2326,7 +2334,7 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
     mat->vigColor[0] = static_cast<float>(vc.redF());
     mat->vigColor[1] = static_cast<float>(vc.greenF());
     mat->vigColor[2] = static_cast<float>(vc.blueF());
-    mat->vigColor[3] = 1.0f;
+    mat->vigColor[3] = static_cast<float>(m_vignetteMode);
 
     RWallRenderState state{};
     if (m_viewId != 0 && rwall_acquire_frame(m_viewId, &state) != 0) {

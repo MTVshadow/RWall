@@ -88,6 +88,7 @@ class RWallItem : public QQuickItem {
     Q_PROPERTY(double blurStrength READ blurStrength WRITE setBlurStrength NOTIFY blurStrengthChanged)
     Q_PROPERTY(double blurRadius READ blurRadius WRITE setBlurRadius NOTIFY blurRadiusChanged)
     Q_PROPERTY(bool vignetteEnabled READ vignetteEnabled WRITE setVignetteEnabled NOTIFY vignetteEnabledChanged)
+    Q_PROPERTY(int vignetteMode READ vignetteMode WRITE setVignetteMode NOTIFY vignetteModeChanged)
     Q_PROPERTY(double vignetteStrength READ vignetteStrength WRITE setVignetteStrength NOTIFY vignetteStrengthChanged)
     Q_PROPERTY(double vignetteRadius READ vignetteRadius WRITE setVignetteRadius NOTIFY vignetteRadiusChanged)
     Q_PROPERTY(double vignetteSoftness READ vignetteSoftness WRITE setVignetteSoftness NOTIFY vignetteSoftnessChanged)
@@ -335,6 +336,9 @@ public:
     bool vignetteEnabled() const { return m_vignetteEnabled; }
     void setVignetteEnabled(bool enabled);
 
+    int vignetteMode() const { return m_vignetteMode; }
+    void setVignetteMode(int mode);
+
     double vignetteStrength() const { return m_vignetteStrength; }
     void setVignetteStrength(double strength);
 
@@ -459,6 +463,7 @@ Q_SIGNALS:
     void blurStrengthChanged();
     void blurRadiusChanged();
     void vignetteEnabledChanged();
+    void vignetteModeChanged();
     void vignetteStrengthChanged();
     void vignetteRadiusChanged();
     void vignetteSoftnessChanged();
@@ -600,6 +605,7 @@ private:
     double m_blurStrength = 0.65;
     double m_blurRadius = 1.0;
     bool m_vignetteEnabled = false;
+    int m_vignetteMode = 0;
     double m_vignetteStrength = 0.55;
     double m_vignetteRadius = 0.62;
     double m_vignetteSoftness = 0.45;

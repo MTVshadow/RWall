@@ -126,6 +126,7 @@ ColumnLayout {
     property double cfg_BlurStrength: 0.65
     property double cfg_BlurRadius: 1.0
     property bool cfg_VignetteEnabled: false
+    property int cfg_VignetteMode: 0
     property double cfg_VignetteStrength: 0.55
     property double cfg_VignetteRadius: 0.62
     property double cfg_VignetteSoftness: 0.45
@@ -353,6 +354,14 @@ ColumnLayout {
         { value: 3, label: "Горизонтальні смуги (Рифлене розмиття по X)" },
         { value: 4, label: "Вертикальні смуги (Рифлене скло по Y)" },
         { value: 5, label: "Подвійні смуги X + Y (Матова клітинка / Скло)" }
+    ]
+    readonly property var vignetteModeOptions: [
+        { value: 0, label: "Класична (Кругла / Еліптична)" },
+        { value: 1, label: "Горизонтальні смуги (Зверху і знизу / Кіно)" },
+        { value: 2, label: "Вертикальні смуги (Зліва і справа)" },
+        { value: 3, label: "Прямокутна рамка (По всіх 4 сторонах)" },
+        { value: 4, label: "Горизонтальні полоски (Смугаста / Жалюзі)" },
+        { value: 5, label: "Вертикальні полоски (Смугаста шторка)" }
     ]
     readonly property var sysMonIntervals: [
         { value: 1000, label: "1 секунда (Швидко)" },
@@ -706,6 +715,7 @@ ColumnLayout {
             BlurStrength: root.cfg_BlurStrength,
             BlurRadius: root.cfg_BlurRadius,
             VignetteEnabled: root.cfg_VignetteEnabled,
+            VignetteMode: root.cfg_VignetteMode,
             VignetteStrength: root.cfg_VignetteStrength,
             VignetteRadius: root.cfg_VignetteRadius,
             VignetteSoftness: root.cfg_VignetteSoftness,
@@ -1780,6 +1790,15 @@ ColumnLayout {
             text: "Увімкнути затемнення/рамку по краях екрана (віньєтку)"
             checked: root.cfg_VignetteEnabled
             onToggled: root.cfg_VignetteEnabled = checked
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Форма віньєтки:"
+            visible: root.cfg_VignetteEnabled
+            model: root.vignetteModeOptions
+            textRole: "label"
+            currentIndex: root.optionIndex(root.vignetteModeOptions, root.cfg_VignetteMode)
+            onActivated: root.cfg_VignetteMode = root.vignetteModeOptions[currentIndex].value
         }
 
         FitRow {

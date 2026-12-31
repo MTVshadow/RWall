@@ -140,6 +140,7 @@ Item {
         blurStrength: root.cfgNum("BlurStrength", 0.65)
         blurRadius: root.cfgNum("BlurRadius", 1.0)
         vignetteEnabled: root.cfgBool("VignetteEnabled", false)
+        vignetteMode: Math.round(root.cfgNum("VignetteMode", 0))
         vignetteStrength: root.cfgNum("VignetteStrength", 0.55)
         vignetteRadius: root.cfgNum("VignetteRadius", 0.62)
         vignetteSoftness: root.cfgNum("VignetteSoftness", 0.45)

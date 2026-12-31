@@ -2152,15 +2152,46 @@ void main() {
         rgb *= clamp(1.0 - dot(vigUv, vigUv) * vigStr, 0.55, 1.0);
     }
 
-    // 15. Dedicated Customizable Vignette (strength, radius, softness & custom color)
+    // 15. Dedicated Customizable Vignette (shape mode 0..5, strength, radius, softness & custom color)
     if (hasVig) {
         float vStr  = clamp(ubuf.vigCfg.y, 0.0, 1.0);
         float vRad  = clamp(ubuf.vigCfg.z, 0.10, 1.20);
         float vSoft = max(0.03, clamp(ubuf.vigCfg.w, 0.03, 1.0));
+        float vMode = ubuf.vigColor.w;
         vec2 vCoord = (vTexCoord - 0.5) * 2.0;
-        float vDist = length(vCoord);
-        float vMask = smoothstep(vRad, vRad + vSoft, vDist) * vStr;
-        rgb = mix(rgb, ubuf.vigColor.rgb, clamp(vMask, 0.0, 1.0));
+
+        float vMask = 0.0;
+        if (vMode < 0.5) {
+            // Mode 0: Classic elliptical / radial vignette
+            float vDist = length(vCoord);
+            vMask = smoothstep(vRad, vRad + vSoft, vDist);
+        } else if (vMode < 1.5) {
+            // Mode 1: Horizontal bands (top & bottom cinema letterbox fade)
+            float vDist = abs(vCoord.y);
+            vMask = smoothstep(vRad * 0.85, vRad * 0.85 + vSoft * 0.85, vDist);
+        } else if (vMode < 2.5) {
+            // Mode 2: Vertical bands (left & right curtain fade)
+            float vDist = abs(vCoord.x);
+            vMask = smoothstep(vRad * 0.85, vRad * 0.85 + vSoft * 0.85, vDist);
+        } else if (vMode < 3.5) {
+            // Mode 3: Rectangular 4-side frame bands
+            float vDist = max(abs(vCoord.x), abs(vCoord.y));
+            vMask = smoothstep(vRad * 0.85, vRad * 0.85 + vSoft * 0.85, vDist);
+        } else if (vMode < 4.5) {
+            // Mode 4: Horizontal striped / Venetian-blind vignette (top/bottom + edges)
+            float baseDist = mix(abs(vCoord.y), length(vCoord) * 0.82, 0.35);
+            float baseFade = smoothstep(vRad * 0.78, vRad * 0.78 + vSoft * 0.90, baseDist);
+            float stripes = smoothstep(0.15, 0.85, 0.5 + 0.5 * sin(vTexCoord.y * 44.0 * 6.2831853));
+            vMask = baseFade * mix(0.42, 1.0, stripes);
+        } else {
+            // Mode 5: Vertical striped / fluted-curtain vignette (left/right + edges)
+            float baseDist = mix(abs(vCoord.x), length(vCoord) * 0.82, 0.35);
+            float baseFade = smoothstep(vRad * 0.78, vRad * 0.78 + vSoft * 0.90, baseDist);
+            float stripes = smoothstep(0.15, 0.85, 0.5 + 0.5 * sin(vTexCoord.x * (44.0 * aspect) * 6.2831853));
+            vMask = baseFade * mix(0.42, 1.0, stripes);
+        }
+
+        rgb = mix(rgb, ubuf.vigColor.rgb, clamp(vMask * vStr, 0.0, 1.0));
     }
 
     rgb = clamp(rgb, 0.0, 1.0);
