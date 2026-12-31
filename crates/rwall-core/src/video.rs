@@ -32,6 +32,7 @@ struct RawVideoFrame {
     height: u32,
     duration_ms: u32,
     color_flags: u32,
+    format: u32,
     data: *mut u8,
     data_len: usize,
 }
@@ -188,6 +189,7 @@ impl VideoDecoder {
             height: 0,
             duration_ms: 0,
             color_flags: 0,
+            format: 1,
             data: std::ptr::null_mut(),
             data_len: 0,
         };
@@ -211,7 +213,11 @@ impl VideoDecoder {
         let fb = Arc::new(FrameBuffer {
             width: raw_frame.width,
             height: raw_frame.height,
-            format: PixelFormat::Yuv420p,
+            format: if raw_frame.format == 2 {
+                PixelFormat::Nv12
+            } else {
+                PixelFormat::Yuv420p
+            },
             color_flags: raw_frame.color_flags,
             data,
         });

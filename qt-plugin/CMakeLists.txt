@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Qml ShaderTools DBus Network)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Quick Qml ShaderTools DBus Network)
 find_package(LayerShellQt QUIET)
 qt_policy(SET QTP0001 NEW)
 
@@ -52,6 +52,7 @@ target_include_directories(rwallqml PRIVATE
 target_link_libraries(rwallqml PRIVATE
     Qt6::Core
     Qt6::Gui
+    Qt6::GuiPrivate
     Qt6::Quick
     Qt6::Qml
     Qt6::DBus

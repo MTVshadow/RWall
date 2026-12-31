@@ -27,6 +27,7 @@
 #include <QSGTexture>
 #include <QStandardPaths>
 #include <QUrl>
+#include <rhi/qrhi.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -83,10 +84,125 @@ QSGMaterialType *materialTypeForShader(const QString &qsbPath) {
     return t;
 }
 
+struct RustFrameGuard {
+    void *handle = nullptr;
+
+    explicit RustFrameGuard(void *h) : handle(h) {}
+    ~RustFrameGuard() {
+        if (handle) {
+            rwall_release_frame(handle);
+        }
+    }
+    RustFrameGuard(const RustFrameGuard &) = delete;
+    RustFrameGuard &operator=(const RustFrameGuard &) = delete;
+};
+
+void configureTexture(QSGTexture *tex) {
+    if (!tex) {
+        return;
+    }
+    tex->setFiltering(QSGTexture::Linear);
+    tex->setHorizontalWrapMode(QSGTexture::ClampToEdge);
+    tex->setVerticalWrapMode(QSGTexture::ClampToEdge);
+}
+
+// Persistent GPU RHI texture (supports native R8, RG8, RGBA8) that uploads raw
+// decoded plane bytes in-place without QImage RGBA expansion, QThreadPool CPU
+// conversion, or per-frame GPU texture allocation/destruction.
+class RWallRhiTexture final : public QSGTexture {
+public:
+    RWallRhiTexture(QSize size, QRhiTexture::Format fmt, bool hasAlpha)
+        : m_size(size), m_fmt(fmt), m_hasAlpha(hasAlpha) {
+        configureTexture(this);
+    }
+
+    ~RWallRhiTexture() override = default;
+
+    void scheduleUpload(
+        const uint8_t *ptr,
+        uint32_t bytes,
+        uint32_t stride,
+        const std::shared_ptr<RustFrameGuard> &guard
+    ) {
+        m_pendingPtr = ptr;
+        m_pendingBytes = bytes;
+        m_stride = stride;
+        m_pendingGuard = guard;
+        m_dirty = true;
+    }
+
+    qint64 comparisonKey() const override {
+        return m_tex ? qint64(m_tex.get()) : qint64(this);
+    }
+
+    QRhiTexture *rhiTexture() const override {
+        return m_tex.get();
+    }
+
+    QSize textureSize() const override {
+        return m_size;
+    }
+
+    bool hasAlphaChannel() const override {
+        return m_hasAlpha;
+    }
+
+    bool hasMipmaps() const override {
+        return false;
+    }
+
+    void commitTextureOperations(QRhi *rhi, QRhiResourceUpdateBatch *batch) override {
+        if (!rhi || !batch || m_size.isEmpty()) {
+            return;
+        }
+        if (!m_tex || m_rhi != rhi || m_tex->pixelSize() != m_size || m_tex->format() != m_fmt) {
+            m_tex.reset(rhi->newTexture(m_fmt, m_size, 1, {}));
+            if (!m_tex || !m_tex->create()) {
+                m_tex.reset();
+                m_rhi = nullptr;
+                return;
+            }
+            m_rhi = rhi;
+            m_dirty = true;
+        }
+        if (m_dirty && m_pendingPtr && m_pendingBytes > 0) {
+            const QByteArray raw = QByteArray::fromRawData(
+                reinterpret_cast<const char *>(m_pendingPtr),
+                static_cast<qsizetype>(m_pendingBytes)
+            );
+            QRhiTextureSubresourceUploadDescription sub(raw);
+            sub.setDataStride(m_stride);
+            batch->uploadTexture(
+                m_tex.get(),
+                QRhiTextureUploadDescription(QRhiTextureUploadEntry(0, 0, sub))
+            );
+            m_prevLiveGuard = std::move(m_liveGuard);
+            m_liveGuard = m_pendingGuard;
+            m_dirty = false;
+        }
+    }
+
+private:
+    std::unique_ptr<QRhiTexture> m_tex;
+    QRhi *m_rhi = nullptr;
+    QSize m_size;
+    QRhiTexture::Format m_fmt = QRhiTexture::RGBA8;
+    uint32_t m_stride = 0;
+    bool m_hasAlpha = false;
+    bool m_dirty = false;
+    const uint8_t *m_pendingPtr = nullptr;
+    uint32_t m_pendingBytes = 0;
+    std::shared_ptr<RustFrameGuard> m_pendingGuard;
+    std::shared_ptr<RustFrameGuard> m_liveGuard;
+    std::shared_ptr<RustFrameGuard> m_prevLiveGuard;
+};
+
 struct PlaneTextures {
-    std::unique_ptr<QSGTexture> plane0;  // RGBA8 or Y
-    std::unique_ptr<QSGTexture> planeU;  // U (YUV420P only)
-    std::unique_ptr<QSGTexture> planeV;  // V (YUV420P only)
+    std::unique_ptr<RWallRhiTexture> plane0;  // RGBA8 or Y (R8)
+    std::unique_ptr<RWallRhiTexture> planeU;  // U (R8 for YUV420P) or UV (RG8 for NV12)
+    std::unique_ptr<RWallRhiTexture> planeV;  // V (R8 for YUV420P only)
+    uint32_t width = 0;
+    uint32_t height = 0;
     uint32_t format = 0;
     uint32_t colorFlags = 0;
 
@@ -94,6 +210,8 @@ struct PlaneTextures {
         plane0.reset();
         planeU.reset();
         planeV.reset();
+        width = 0;
+        height = 0;
         format = 0;
         colorFlags = 0;
     }
@@ -102,7 +220,70 @@ struct PlaneTextures {
         if (format == 1) {
             return plane0 != nullptr && planeU != nullptr && planeV != nullptr;
         }
+        if (format == 2) {
+            return plane0 != nullptr && planeU != nullptr;
+        }
         return plane0 != nullptr;
+    }
+
+    bool updateInPlace(
+        const uint8_t *data,
+        uint32_t w,
+        uint32_t h,
+        uint32_t fmt,
+        uint32_t cFlags,
+        bool preserveAlpha,
+        const std::shared_ptr<RustFrameGuard> &guard
+    ) {
+        if (!data || w == 0 || h == 0) {
+            return false;
+        }
+        const bool sameLayout = valid() && width == w && height == h && format == fmt;
+        if (fmt == 1) {
+            const uint32_t uvW = w / 2;
+            const uint32_t uvH = h / 2;
+            if (uvW == 0 || uvH == 0) {
+                return false;
+            }
+            const size_t ySize = static_cast<size_t>(w) * static_cast<size_t>(h);
+            const size_t uvSize = static_cast<size_t>(uvW) * static_cast<size_t>(uvH);
+            if (!sameLayout) {
+                plane0 = std::make_unique<RWallRhiTexture>(QSize(static_cast<int>(w), static_cast<int>(h)), QRhiTexture::R8, false);
+                planeU = std::make_unique<RWallRhiTexture>(QSize(static_cast<int>(uvW), static_cast<int>(uvH)), QRhiTexture::R8, false);
+                planeV = std::make_unique<RWallRhiTexture>(QSize(static_cast<int>(uvW), static_cast<int>(uvH)), QRhiTexture::R8, false);
+            }
+            plane0->scheduleUpload(data, static_cast<uint32_t>(ySize), w, guard);
+            planeU->scheduleUpload(data + ySize, static_cast<uint32_t>(uvSize), uvW, guard);
+            planeV->scheduleUpload(data + ySize + uvSize, static_cast<uint32_t>(uvSize), uvW, guard);
+        } else if (fmt == 2) {
+            const uint32_t uvW = w / 2;
+            const uint32_t uvH = h / 2;
+            if (uvW == 0 || uvH == 0) {
+                return false;
+            }
+            const size_t ySize = static_cast<size_t>(w) * static_cast<size_t>(h);
+            const size_t uvPlaneSize = static_cast<size_t>(w) * static_cast<size_t>(uvH);
+            if (!sameLayout) {
+                plane0 = std::make_unique<RWallRhiTexture>(QSize(static_cast<int>(w), static_cast<int>(h)), QRhiTexture::R8, false);
+                planeU = std::make_unique<RWallRhiTexture>(QSize(static_cast<int>(uvW), static_cast<int>(uvH)), QRhiTexture::RG8, false);
+                planeV.reset();
+            }
+            plane0->scheduleUpload(data, static_cast<uint32_t>(ySize), w, guard);
+            planeU->scheduleUpload(data + ySize, static_cast<uint32_t>(uvPlaneSize), w, guard);
+        } else {
+            const size_t rgbaSize = static_cast<size_t>(w) * static_cast<size_t>(h) * 4u;
+            if (!sameLayout) {
+                plane0 = std::make_unique<RWallRhiTexture>(QSize(static_cast<int>(w), static_cast<int>(h)), QRhiTexture::RGBA8, preserveAlpha);
+                planeU.reset();
+                planeV.reset();
+            }
+            plane0->scheduleUpload(data, static_cast<uint32_t>(rgbaSize), w * 4u, guard);
+        }
+        width = w;
+        height = h;
+        format = fmt;
+        colorFlags = cFlags;
+        return valid();
     }
 };
 
@@ -355,113 +536,6 @@ public:
 
 QSGMaterialShader *RWallMaterial::createShader(QSGRendererInterface::RenderMode) const {
     return new RWallShader(customFragQsb);
-}
-
-void configureTexture(QSGTexture *tex) {
-    if (!tex) {
-        return;
-    }
-    tex->setFiltering(QSGTexture::Linear);
-    tex->setHorizontalWrapMode(QSGTexture::ClampToEdge);
-    tex->setVerticalWrapMode(QSGTexture::ClampToEdge);
-}
-
-struct RustFrameGuard {
-    void *handle = nullptr;
-
-    explicit RustFrameGuard(void *h) : handle(h) {}
-    ~RustFrameGuard() {
-        if (handle) {
-            rwall_release_frame(handle);
-        }
-    }
-    RustFrameGuard(const RustFrameGuard &) = delete;
-    RustFrameGuard &operator=(const RustFrameGuard &) = delete;
-};
-
-void releaseFrameGuard(void *info) {
-    delete static_cast<std::shared_ptr<RustFrameGuard> *>(info);
-}
-
-QImage makeManagedImage(
-    const uint8_t *data,
-    int width,
-    int height,
-    qsizetype bytesPerLine,
-    QImage::Format format,
-    const std::shared_ptr<RustFrameGuard> &guard
-) {
-    auto *holder = new std::shared_ptr<RustFrameGuard>(guard);
-    return QImage(data, width, height, bytesPerLine, format, &releaseFrameGuard, holder);
-}
-
-PlaneTextures uploadRawTextures(
-    QQuickWindow *window,
-    const uint8_t *data,
-    uint32_t width,
-    uint32_t height,
-    uint32_t format,
-    uint32_t colorFlags,
-    bool preserveAlpha,
-    const std::shared_ptr<RustFrameGuard> &guard
-) {
-    PlaneTextures out;
-    out.format = format;
-    out.colorFlags = colorFlags;
-
-    if (format == 1) {
-        const int w = static_cast<int>(width);
-        const int h = static_cast<int>(height);
-        const int uvW = w / 2;
-        const int uvH = h / 2;
-        if (uvW <= 0 || uvH <= 0) {
-            return out;
-        }
-        const size_t ySize = static_cast<size_t>(w) * static_cast<size_t>(h);
-        const size_t uvSize = static_cast<size_t>(uvW) * static_cast<size_t>(uvH);
-
-        QImage yImg = makeManagedImage(data, w, h, w, QImage::Format_Grayscale8, guard);
-        QImage uImg = makeManagedImage(data + ySize, uvW, uvH, uvW, QImage::Format_Grayscale8, guard);
-        QImage vImg = makeManagedImage(data + ySize + uvSize, uvW, uvH, uvW, QImage::Format_Grayscale8, guard);
-
-        out.plane0.reset(window->createTextureFromImage(yImg, QQuickWindow::TextureIsOpaque));
-        out.planeU.reset(window->createTextureFromImage(uImg, QQuickWindow::TextureIsOpaque));
-        out.planeV.reset(window->createTextureFromImage(vImg, QQuickWindow::TextureIsOpaque));
-        configureTexture(out.plane0.get());
-        configureTexture(out.planeU.get());
-        configureTexture(out.planeV.get());
-    } else {
-        // Use Format_RGBX8888 for opaque frames (identical 4:4:4 RGB bytes, zero quality loss)
-        // so Qt uploads directly to OpenGL without spawning QThreadPool alpha-premultiplication!
-        const QImage::Format qfmt = preserveAlpha
-                                        ? QImage::Format_RGBA8888
-                                        : QImage::Format_RGBX8888;
-        QImage wrapped = makeManagedImage(
-            data,
-            static_cast<int>(width),
-            static_cast<int>(height),
-            static_cast<qsizetype>(width) * 4,
-            qfmt,
-            guard
-        );
-        const auto opts = preserveAlpha
-                              ? QQuickWindow::TextureHasAlphaChannel
-                              : QQuickWindow::TextureIsOpaque;
-        out.plane0.reset(window->createTextureFromImage(wrapped, opts));
-        configureTexture(out.plane0.get());
-    }
-
-    return out;
-}
-
-PlaneTextures uploadFrameTextures(
-    QQuickWindow *window,
-    const RWallRenderState &state,
-    const std::shared_ptr<RustFrameGuard> &guard
-) {
-    return uploadRawTextures(
-        window, state.data, state.width, state.height, state.format, state.color_flags, false, guard
-    );
 }
 
 class RWallNode : public QSGGeometryNode {
@@ -2062,32 +2136,32 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
         }
 
         if (state.generation != node->uploadedGen && state.data != nullptr && state.width > 0 && state.height > 0) {
-            PlaneTextures newTex = uploadFrameTextures(window(), state, frameGuard);
-            if (newTex.valid()) {
-                const bool isNewMedia = (state.media_id != node->uploadedMediaId);
-                if (isNewMedia) {
-                    if (node->currTex.valid() && state.transition_type != 0 && state.transition_duration_sec > 0.001f) {
-                        node->prevTex = std::move(node->currTex);
-                        mat->prevW = mat->currW;
-                        mat->prevH = mat->currH;
-                        mat->prevFit = mat->currFit;
-                        mat->hasPrev = true;
-                        mat->transitionType = static_cast<float>(state.transition_type);
-                        mat->angleRad = state.transition_angle_rad;
-                        node->transitionDuration = state.transition_duration_sec;
-                        node->transitionElapsedPaused = 0.0f;
-                        node->transitionTimer.restart();
-                        node->transitioning = true;
-                    } else {
-                        node->prevTex.reset();
-                        mat->hasPrev = false;
-                        mat->progress = 1.0f;
-                        node->transitioning = false;
-                    }
-                    node->uploadedMediaId = state.media_id;
+            const bool isNewMedia = (state.media_id != node->uploadedMediaId);
+            if (isNewMedia) {
+                if (node->currTex.valid() && state.transition_type != 0 && state.transition_duration_sec > 0.001f) {
+                    node->prevTex = std::move(node->currTex);
+                    node->currTex.reset();
+                    mat->prevW = mat->currW;
+                    mat->prevH = mat->currH;
+                    mat->prevFit = mat->currFit;
+                    mat->hasPrev = true;
+                    mat->transitionType = static_cast<float>(state.transition_type);
+                    mat->angleRad = state.transition_angle_rad;
+                    node->transitionDuration = state.transition_duration_sec;
+                    node->transitionElapsedPaused = 0.0f;
+                    node->transitionTimer.restart();
+                    node->transitioning = true;
+                } else {
+                    node->prevTex.reset();
+                    mat->hasPrev = false;
+                    mat->progress = 1.0f;
+                    node->transitioning = false;
                 }
+                node->uploadedMediaId = state.media_id;
+            }
 
-                node->currTex = std::move(newTex);
+            if (node->currTex.updateInPlace(
+                    state.data, state.width, state.height, state.format, state.color_flags, false, frameGuard)) {
                 node->syncMaterialTextures();
                 mat->currW = static_cast<float>(state.width);
                 mat->currH = static_cast<float>(state.height);
@@ -2386,18 +2460,14 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
     if (m_viewId != 0 && rwall_acquire_overlay(m_viewId, &ovState) != 0) {
         auto ovGuard = std::make_shared<RustFrameGuard>(ovState.handle);
         if (ovState.generation != node->uploadedOvGen && ovState.data != nullptr && ovState.width > 0 && ovState.height > 0) {
-            PlaneTextures newOv = uploadRawTextures(
-                window(),
-                ovState.data,
-                ovState.width,
-                ovState.height,
-                ovState.format,
-                ovState.color_flags,
-                true,  // preserve alpha for transparent GIF/WebP/APNG/PNG overlays!
-                ovGuard
-            );
-            if (newOv.valid()) {
-                node->ovTex = std::move(newOv);
+            if (node->ovTex.updateInPlace(
+                    ovState.data,
+                    ovState.width,
+                    ovState.height,
+                    ovState.format,
+                    ovState.color_flags,
+                    true,  // preserve alpha for transparent GIF/WebP/APNG/PNG overlays!
+                    ovGuard)) {
                 node->uploadedOvGen = ovState.generation;
                 mat->ovW = static_cast<float>(ovState.width);
                 mat->ovH = static_cast<float>(ovState.height);

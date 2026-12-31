@@ -139,24 +139,38 @@ vec4 sampleMedia(
     float colorFlags,
     float transformFlags
 ) {
-    float flipX = mod(transformFlags, 2.0);
-    float flipY = mod(floor(transformFlags / 2.0), 2.0);
-    float rot90 = mod(floor(transformFlags / 4.0), 4.0);
-    vec2 effSrcSize = ((rot90 > 0.5 && rot90 < 1.5) || (rot90 > 2.5))
-        ? vec2(srcSize.y, srcSize.x)
-        : srcSize;
-    vec2 fuv = computeFitUv(uv, dstSize, effSrcSize, fitMode);
-    if (fuv.x < 0.0 || fuv.x > 1.0 || fuv.y < 0.0 || fuv.y > 1.0) {
-        return vec4(0.05, 0.05, 0.07, 1.0);
+    vec2 fuv;
+    if (transformFlags < 0.5) {
+        fuv = computeFitUv(uv, dstSize, srcSize, fitMode);
+        if (fuv.x < 0.0 || fuv.x > 1.0 || fuv.y < 0.0 || fuv.y > 1.0) {
+            return vec4(0.05, 0.05, 0.07, 1.0);
+        }
+    } else {
+        float flipX = mod(transformFlags, 2.0);
+        float flipY = mod(floor(transformFlags / 2.0), 2.0);
+        float rot90 = mod(floor(transformFlags / 4.0), 4.0);
+        vec2 effSrcSize = ((rot90 > 0.5 && rot90 < 1.5) || (rot90 > 2.5))
+            ? vec2(srcSize.y, srcSize.x)
+            : srcSize;
+        fuv = computeFitUv(uv, dstSize, effSrcSize, fitMode);
+        if (fuv.x < 0.0 || fuv.x > 1.0 || fuv.y < 0.0 || fuv.y > 1.0) {
+            return vec4(0.05, 0.05, 0.07, 1.0);
+        }
+        if (flipX > 0.5) fuv.x = 1.0 - fuv.x;
+        if (flipY > 0.5) fuv.y = 1.0 - fuv.y;
+        if (rot90 > 0.5 && rot90 < 1.5) {
+            fuv = vec2(fuv.y, 1.0 - fuv.x);
+        } else if (rot90 > 1.5 && rot90 < 2.5) {
+            fuv = vec2(1.0 - fuv.x, 1.0 - fuv.y);
+        } else if (rot90 > 2.5) {
+            fuv = vec2(1.0 - fuv.y, fuv.x);
+        }
     }
-    if (flipX > 0.5) fuv.x = 1.0 - fuv.x;
-    if (flipY > 0.5) fuv.y = 1.0 - fuv.y;
-    if (rot90 > 0.5 && rot90 < 1.5) {
-        fuv = vec2(fuv.y, 1.0 - fuv.x);
-    } else if (rot90 > 1.5 && rot90 < 2.5) {
-        fuv = vec2(1.0 - fuv.x, 1.0 - fuv.y);
-    } else if (rot90 > 2.5) {
-        fuv = vec2(1.0 - fuv.y, fuv.x);
+    if (fmt > 1.5) {
+        // Native NV12: Y in R8 (tex0.r) + interleaved UV in RG8 (texU.rg) — only 2 texture fetches!
+        float y = texture(tex0, fuv).r;
+        vec2 uvChroma = texture(texU, fuv).rg;
+        return vec4(yuvToRgb(y, uvChroma.x, uvChroma.y, colorFlags), 1.0);
     }
     if (fmt > 0.5) {
         float y = texture(tex0, fuv).r;
@@ -178,21 +192,24 @@ float sample16(vec4 v0, vec4 v1, vec4 v2, vec4 v3, float pos01) {
     // Smoothstep interpolation avoids sharp linear kinks between adjacent FFT bands
     float s = f * f * (3.0 - 2.0 * f);
 
-    if (i0 < 0.5)  return mix(v0.x, v0.y, s);
-    if (i0 < 1.5)  return mix(v0.y, v0.z, s);
-    if (i0 < 2.5)  return mix(v0.z, v0.w, s);
-    if (i0 < 3.5)  return mix(v0.w, v1.x, s);
-    if (i0 < 4.5)  return mix(v1.x, v1.y, s);
-    if (i0 < 5.5)  return mix(v1.y, v1.z, s);
-    if (i0 < 6.5)  return mix(v1.z, v1.w, s);
-    if (i0 < 7.5)  return mix(v1.w, v2.x, s);
-    if (i0 < 8.5)  return mix(v2.x, v2.y, s);
-    if (i0 < 9.5)  return mix(v2.y, v2.z, s);
-    if (i0 < 10.5) return mix(v2.z, v2.w, s);
-    if (i0 < 11.5) return mix(v2.w, v3.x, s);
-    if (i0 < 12.5) return mix(v3.x, v3.y, s);
-    if (i0 < 13.5) return mix(v3.y, v3.z, s);
-    return mix(v3.z, v3.w, s);
+    // Binary tree lookup (max 4 comparisons instead of 15 linear branches)
+    if (i0 < 7.5) {
+        if (i0 < 3.5) {
+            if (i0 < 1.5) return (i0 < 0.5) ? mix(v0.x, v0.y, s) : mix(v0.y, v0.z, s);
+            return (i0 < 2.5) ? mix(v0.z, v0.w, s) : mix(v0.w, v1.x, s);
+        } else {
+            if (i0 < 5.5) return (i0 < 4.5) ? mix(v1.x, v1.y, s) : mix(v1.y, v1.z, s);
+            return (i0 < 6.5) ? mix(v1.z, v1.w, s) : mix(v1.w, v2.x, s);
+        }
+    } else {
+        if (i0 < 11.5) {
+            if (i0 < 9.5) return (i0 < 8.5) ? mix(v2.x, v2.y, s) : mix(v2.y, v2.z, s);
+            return (i0 < 10.5) ? mix(v2.z, v2.w, s) : mix(v2.w, v3.x, s);
+        } else {
+            if (i0 < 13.5) return (i0 < 12.5) ? mix(v3.x, v3.y, s) : mix(v3.y, v3.z, s);
+            return mix(v3.z, v3.w, s);
+        }
+    }
 }
 
 float sampleAudioBand(float pos01) {
@@ -243,26 +260,6 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
     float audioBass = (ubuf.audio0.x * 0.30 + ubuf.audio0.y * 0.35 + ubuf.audio0.z * 0.25 + ubuf.audio0.w * 0.10) * audioPresence;
     float audioMid  = (ubuf.audio1.x + ubuf.audio1.y + ubuf.audio1.z + ubuf.audio1.w + ubuf.audio2.x + ubuf.audio2.y) * 0.1667 * audioPresence;
     float audioHigh = (ubuf.audio2.z + ubuf.audio2.w + ubuf.audio3.x + ubuf.audio3.y + ubuf.audio3.z + ubuf.audio3.w) * 0.1667 * audioPresence;
-    float fxAudioMask = ubuf.fxAudio.x;
-    float fxAudioStr  = clamp(ubuf.fxAudio.y, 0.0, 2.0) * audioPresence;
-    float kickPulse   = clamp(ubuf.fxAudio.z, 0.0, 1.5);
-    float highPulse   = clamp(ubuf.fxAudio.w, 0.0, 1.5);
-
-    // Per-effect audio reaction multiplier (0.0 when effect's audio-react toggle is off or in silence)
-    float rBw        = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 1.0))    ? fxAudioStr : 0.0;
-    float rGlitch    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 2.0))    ? fxAudioStr : 0.0;
-    float rFilm      = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 4.0))    ? fxAudioStr : 0.0;
-    float rStereo    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 8.0))    ? fxAudioStr : 0.0;
-    float rCrt       = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 16.0))   ? fxAudioStr : 0.0;
-    float rBloom     = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 32.0))   ? fxAudioStr : 0.0;
-    float rPixel     = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 64.0))   ? fxAudioStr : 0.0;
-    float rSepia     = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 128.0))  ? fxAudioStr : 0.0;
-    float rNeon      = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 256.0))  ? fxAudioStr : 0.0;
-    float rVapor     = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 512.0))  ? fxAudioStr : 0.0;
-    float rRain      = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 1024.0)) ? fxAudioStr : 0.0;
-    float rMatrix    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 2048.0)) ? fxAudioStr : 0.0;
-    float rThermal   = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 4096.0)) ? fxAudioStr : 0.0;
-    float rRipple    = (fxAudioStr > 0.001 && hasEffectBit(fxAudioMask, 8192.0)) ? fxAudioStr : 0.0;
 
     // Bottom Equalizer (16-band real FFT + Peak Hold, 12 selectable styles, taskbar offset, mirror & soft corners)
     if (fxVisualizer && eqOpacity > 0.002) {
@@ -280,6 +277,7 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
         // Soft margin fade on outer 3% left & right edges so desktop corner icons stay clean
         float edgeFade = smoothstep(0.005, 0.045, vizUv.x) * smoothstep(0.005, 0.045, 1.0 - vizUv.x);
         float allowBelow = (eqStyle > 3.5 && eqStyle < 4.5) ? -0.095 * eqScale : -0.004;
+        float heightGain = eqScale * (0.45 + 0.65 * intensity) * audioPresence;
 
         // STYLE 12: Center Horizon Pulse Line (`-^--^_-O-^-^---`) — runs horizontally along circle midline
         // and cleanly breaks around the Audio Circle so it never crosses the album art!
@@ -287,7 +285,7 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
             vec2 cPos = clamp(ubuf.pal3.xy, vec2(0.05), vec2(0.95));
             float lineY = clamp(cPos.y - offsetUv * 0.5, 0.08, 0.92);
             float dy = vizUv.y - lineY;
-            float maxBandH = 0.28 * eqScale + 0.03;
+            float maxBandH = 0.145 * heightGain + 0.068 * sqrt(eqScale);
 
             if (abs(dy) <= maxBandH && edgeFade > 0.001) {
                 float outsideMask = 1.0;
@@ -303,7 +301,6 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
                 }
 
                 if (outsideMask > 0.001) {
-                    float heightGain = eqScale * (0.45 + 0.65 * intensity) * audioPresence;
                     float eqAlphaBase = edgeFade * outsideMask * eqOpacity * audioPresence;
 
                     float dxFromC = vizUv.x - cPos.x;
@@ -357,8 +354,9 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
                     rgb += (colMain * glowMain + colEcho * glowEcho) * eqAlphaBase;
                 }
             }
-        } else if (yFromBase >= allowBelow && edgeFade > 0.001) {
-            float heightGain = eqScale * (0.45 + 0.65 * intensity) * audioPresence;
+        } else if (yFromBase >= allowBelow
+                   && yFromBase <= (0.185 * heightGain + 0.095 * sqrt(eqScale) + 0.055 * eqScale)
+                   && edgeFade > 0.001) {
             float eqAlphaBase = edgeFade * eqOpacity * audioPresence;
 
             if (eqStyle < 1.5 || (eqStyle > 2.5 && eqStyle < 3.5) || (eqStyle > 6.5 && eqStyle < 7.5) || (eqStyle > 10.5 && eqStyle < 11.5)) {
@@ -596,13 +594,24 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
 
         vec2 p = (vizUv - cPos) * vec2(aspect, 1.0);
         float r = length(p);
-        float ang = atan(p.y, p.x) - timeSec * cRotSpeed;
-
         float amp = (0.45 + 0.80 * intensity) * cAmp * audioPresence;
-        float pxSize = (1.0 / dstSize.y) * cThick;
-        float mirrorPos = abs(fract((ang + 1.5707963) / 6.2831853) * 2.0 - 1.0);
         float kickPump = audioBass * 0.036 * amp * cScale;
         float baseR = 0.160 * cScale + kickPump;
+
+        // Spatial annulus early-out: skips ~75-85% of screen pixels BEFORE atan(), sampleAudioBand(), sin/exp/pow!
+        float maxOuter = ((cStyle > 5.5 && cStyle < 6.5) || (cStyle > 9.5 && cStyle < 10.5))
+            ? (0.055 + 0.34 * max(amp, 0.5)) * cScale
+            : ((cStyle > 1.5 && cStyle < 2.5 && shockPhase > 0.001)
+                ? (0.24 + 0.12 * amp) * cScale
+                : (0.105 + 0.16 * max(amp, 0.5)) * cScale);
+        float maxInner = (cStyle > 2.5 && cStyle < 3.5)
+            ? (0.065 + 0.06 * amp) * cScale
+            : 0.085 * cScale;
+
+        if (r <= baseR + maxOuter && r >= max(0.0, baseR - maxInner)) {
+        float ang = atan(p.y, p.x) - timeSec * cRotSpeed;
+        float pxSize = (1.0 / dstSize.y) * cThick;
+        float mirrorPos = abs(fract((ang + 1.5707963) / 6.2831853) * 2.0 - 1.0);
         float circleAlphaBase = audioPresence * circleOpacity;
 
         if ((cStyle > 0.5 && cStyle < 1.5) || (cStyle > 2.5 && cStyle < 4.5) || cStyle > 10.5) {
@@ -830,12 +839,13 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
             vec3 ringCol = vizPaletteColor(mirrorPos, timeSec, true);
             rgb = mix(rgb, ringCol, ringAlpha);
         }
+        }
     }
 
     return rgb;
 }
 
-vec4 sampleScene(vec2 uv) {
+vec4 sampleMediaScene(vec2 uv) {
     float progress = clamp(ubuf.params0.y, 0.0, 1.0);
     float transitionType = ubuf.params0.z;
     float angle = ubuf.params0.w;
@@ -910,6 +920,11 @@ vec4 sampleScene(vec2 uv) {
         result = mix(prevColor, currColor, clamp(mask, 0.0, 1.0));
     }
 
+    return result;
+}
+
+vec4 sampleScene(vec2 uv) {
+    vec4 result = sampleMediaScene(uv);
     // If user enabled "apply GPU effects to equalizer & circle", composite them right into the scene
     // so glitch, 3D stereo, bloom, neon, CRT, pixelate, ripple, film, etc. all transform them too!
     if (ubuf.viz.z > 0.5) {
@@ -1209,11 +1224,15 @@ void main() {
 
     // 6. Sampling + 3D Stereoscopy + Glitch RGB Split
     vec3 rgb;
+    vec3 centerMedia = sampleMediaScene(uv).rgb;
     if (fxStereo) {
         float stDepth = clamp(ubuf.fxP[3].y, 0.2, 2.5);
         float stMouse = clamp(ubuf.fxP[3].z, 0.0, 2.0);
         float stSat   = clamp(ubuf.fxP[3].w, 0.0, 1.5);
-        vec3 centerCol = sampleScene(uv).rgb;
+        float stereoMix = clamp(iStereo * 1.15, 0.0, 1.0);
+        vec3 centerCol = (stereoMix < 0.999 && ubuf.viz.z > 0.5)
+            ? composeAudioViz(centerMedia, uv)
+            : centerMedia;
         float depth = mix(0.35, 1.0, toLuma(centerCol));
         float mouseShift = (mousePos.x - 0.5) * 0.008 * stMouse;
         float sep = ((0.0035 + 0.0115 * iStereo) * stDepth + (kickPulse * 0.014 + audioBass * 0.007) * rStereo) * depth + mouseShift;
@@ -1237,7 +1256,7 @@ void main() {
         }
         float sLuma = toLuma(stereoRgb);
         stereoRgb = mix(vec3(sLuma), stereoRgb, stSat);
-        rgb = mix(centerCol, stereoRgb, clamp(iStereo * 1.15, 0.0, 1.0));
+        rgb = mix(centerCol, stereoRgb, stereoMix);
     } else if (fxGlitch) {
         float rgbShift = (0.002 + 0.012 * glitchBurst + 0.006 * glitchBlock) * iGlitch * glitchRgbMul;
         vec2 totalShift = vec2(rgbShift, 0.0);
@@ -1245,7 +1264,7 @@ void main() {
             totalShift += crtNorm * (0.0022 * iCrt * clamp(ubuf.fxP[4].w, 0.0, 2.0) * length(crtNorm));
         }
         float r = sampleScene(clamp(uv + totalShift, vec2(0.0), vec2(1.0))).r;
-        float g = sampleScene(uv).g;
+        float g = (ubuf.viz.z > 0.5 ? composeAudioViz(centerMedia, uv) : centerMedia).g;
         float b = sampleScene(clamp(uv - totalShift, vec2(0.0), vec2(1.0))).b;
         rgb = vec3(r, g, b);
     } else if (fxCrt) {
@@ -1253,18 +1272,21 @@ void main() {
         float edgeDist = length(crtNorm);
         vec2 convOff = crtNorm * (0.0024 * iCrt * crtChroma * edgeDist) + vec2(0.0007 * iCrt * crtChroma, 0.0);
         float r = sampleScene(clamp(uv + convOff, vec2(0.0), vec2(1.0))).r;
-        float g = sampleScene(uv).g;
+        vec3 centerViz = (ubuf.viz.z > 0.5) ? composeAudioViz(centerMedia, uv) : centerMedia;
+        float g = centerViz.g;
         float b = sampleScene(clamp(uv - convOff, vec2(0.0), vec2(1.0))).b;
         rgb = vec3(r, g, b);
 
         // Warm horizontal electron-beam phosphor halation on bright areas (flares on kick!)
+        // Reuse centerViz delta instead of re-evaluating composeAudioViz() 2 extra times!
         vec2 hOff = vec2(2.2 / dstSize.x, 0.0) * (1.0 + iCrt + kickPulse * 0.75 * rCrt);
-        vec3 hL = sampleScene(clamp(uv - hOff, vec2(0.0), vec2(1.0))).rgb;
-        vec3 hR = sampleScene(clamp(uv + hOff, vec2(0.0), vec2(1.0))).rgb;
-        vec3 phosphorGlow = max((hL + hR) * 0.5 - vec3(0.32), vec3(0.0)) * (0.55 + kickPulse * 0.85 * rCrt);
+        vec3 hL = sampleMediaScene(clamp(uv - hOff, vec2(0.0), vec2(1.0))).rgb;
+        vec3 hR = sampleMediaScene(clamp(uv + hOff, vec2(0.0), vec2(1.0))).rgb;
+        vec3 vizBoost = max(rgb - centerMedia, vec3(0.0)) * 0.65;
+        vec3 phosphorGlow = max((hL + hR) * 0.5 + vizBoost - vec3(0.32), vec3(0.0)) * (0.55 + kickPulse * 0.85 * rCrt);
         rgb += phosphorGlow * iCrt;
     } else {
-        rgb = sampleScene(uv).rgb;
+        rgb = (ubuf.viz.z > 0.5) ? composeAudioViz(centerMedia, uv) : centerMedia;
     }
 
     // 6b. Media Overlay Layer (GIF / animated WebP / MP4 / WebM / transparent PNG)
@@ -1288,17 +1310,20 @@ void main() {
     }
 
     // 7. Bloom glow (flares dynamically with kick/bass — awesome for Ambilight/LED strips!)
+    // Sample media neighbors without 4x redundant composeAudioViz() calls, and fold in the
+    // already-rendered visualizer/overlay bright delta so both wallpaper & equalizer glow!
     if (fxBloom) {
         float blAudio  = (kickPulse * 1.15 + audioBass * 0.65) * rBloom;
         float blThresh = clamp(ubuf.fxP[5].y - blAudio * 0.22, 0.04, 0.95);
         float blRadius = clamp(ubuf.fxP[5].z, 0.3, 2.5);
         float blSat    = clamp(ubuf.fxP[5].w, 0.5, 2.0);
         vec2 off = vec2(3.5 / dstSize.x, 3.5 / dstSize.y) * blRadius * (1.0 + iBloom * 1.5 + blAudio * 1.35);
-        vec3 b0 = sampleScene(clamp(uv + vec2( off.x,  off.y), vec2(0.0), vec2(1.0))).rgb;
-        vec3 b1 = sampleScene(clamp(uv + vec2(-off.x,  off.y), vec2(0.0), vec2(1.0))).rgb;
-        vec3 b2 = sampleScene(clamp(uv + vec2( off.x, -off.y), vec2(0.0), vec2(1.0))).rgb;
-        vec3 b3 = sampleScene(clamp(uv + vec2(-off.x, -off.y), vec2(0.0), vec2(1.0))).rgb;
-        vec3 avg = (b0 + b1 + b2 + b3) * 0.25;
+        vec3 b0 = sampleMediaScene(clamp(uv + vec2( off.x,  off.y), vec2(0.0), vec2(1.0))).rgb;
+        vec3 b1 = sampleMediaScene(clamp(uv + vec2(-off.x,  off.y), vec2(0.0), vec2(1.0))).rgb;
+        vec3 b2 = sampleMediaScene(clamp(uv + vec2( off.x, -off.y), vec2(0.0), vec2(1.0))).rgb;
+        vec3 b3 = sampleMediaScene(clamp(uv + vec2(-off.x, -off.y), vec2(0.0), vec2(1.0))).rgb;
+        vec3 vizDelta = max(rgb - centerMedia, vec3(0.0)) * 0.85;
+        vec3 avg = (b0 + b1 + b2 + b3) * 0.25 + vizDelta;
         vec3 bright = max(avg - vec3(blThresh), vec3(0.0)) * 2.1;
         float bLuma = toLuma(bright);
         bright = mix(vec3(bLuma), bright, blSat);

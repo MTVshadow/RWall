@@ -16,6 +16,8 @@ pub enum PixelFormat {
     Rgba8 = 0,
     /// Planar YUV420P: contiguous Y (w*h) + U ((w/2)*(h/2)) + V ((w/2)*(h/2)).
     Yuv420p = 1,
+    /// Semi-planar NV12: contiguous Y (w*h) + interleaved UV (w*(h/2)).
+    Nv12 = 2,
 }
 
 /// Immutable decoded pixel buffer shared across views with zero copy.

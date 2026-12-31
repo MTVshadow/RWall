@@ -59,7 +59,7 @@ fn sample_pixel_rgb(frame: &FrameBuffer, x: u32, y: u32) -> [f32; 3] {
                 [0.5, 0.5, 0.5]
             }
         }
-        PixelFormat::Yuv420p => {
+        PixelFormat::Yuv420p | PixelFormat::Nv12 => {
             let y_size = w * h;
             let uv_w = w / 2;
             let uv_h = h / 2;
@@ -68,9 +68,19 @@ fn sample_pixel_rgb(frame: &FrameBuffer, x: u32, y: u32) -> [f32; 3] {
                 return [0.5, 0.5, 0.5];
             }
             let y_raw = f32::from(frame.data[yi * w + xi]) / 255.0;
-            let uv_idx = (yi / 2) * uv_w + (xi / 2);
-            let u_raw = f32::from(frame.data[y_size + uv_idx]) / 255.0 - 0.5;
-            let v_raw = f32::from(frame.data[y_size + uv_size + uv_idx]) / 255.0 - 0.5;
+            let (u_raw, v_raw) = if frame.format == PixelFormat::Nv12 {
+                let uv_off = y_size + (yi / 2) * (uv_w * 2) + (xi / 2) * 2;
+                (
+                    f32::from(frame.data[uv_off]) / 255.0 - 0.5,
+                    f32::from(frame.data[uv_off + 1]) / 255.0 - 0.5,
+                )
+            } else {
+                let uv_idx = (yi / 2) * uv_w + (xi / 2);
+                (
+                    f32::from(frame.data[y_size + uv_idx]) / 255.0 - 0.5,
+                    f32::from(frame.data[y_size + uv_size + uv_idx]) / 255.0 - 0.5,
+                )
+            };
             let full_range = (frame.color_flags & 1) != 0;
             let y_val = if full_range {
                 y_raw

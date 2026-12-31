@@ -15,7 +15,7 @@ typedef struct RWallRenderState {
     const uint8_t *data;
     uint32_t width;
     uint32_t height;
-    uint32_t format;                 /* 0 = RGBA8, 1 = YUV420P (Y + U + V planes) */
+    uint32_t format;                 /* 0 = RGBA8, 1 = YUV420P (Y+U+V), 2 = NV12 (Y+UV) */
     uint32_t color_flags;            /* bit0: full_range, bit1: bt601 (0 = bt709) */
     uint32_t fit_mode;               /* 0 = Cover, 1 = Contain, 2 = Stretch, 3 = Center */
     uint32_t effect_mask;            /* bit0..15 combinable GPU effects */
@@ -56,7 +56,7 @@ typedef struct RWallOverlayState {
     const uint8_t *data;
     uint32_t width;
     uint32_t height;
-    uint32_t format;                 /* 0 = RGBA8, 1 = YUV420P */
+    uint32_t format;                 /* 0 = RGBA8, 1 = YUV420P, 2 = NV12 */
     uint32_t color_flags;
     uint32_t fit_mode;
     uint32_t blend_mode;             /* 0 = Screen, 1 = Add, 2 = Alpha, 3 = Multiply, 4 = Overlay */

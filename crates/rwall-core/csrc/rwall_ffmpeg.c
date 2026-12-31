@@ -16,7 +16,8 @@ typedef struct RWallVideoFrame {
     uint32_t height;
     uint32_t duration_ms;
     uint32_t color_flags; /* bit0: full_range, bit1: bt601 (0 = bt709) */
-    uint8_t *data;        /* contiguous Y (w*h) + U (w*h/4) + V (w*h/4) */
+    uint32_t format;      /* 1 = YUV420P (Y+U+V), 2 = NV12 (Y+interleaved UV) */
+    uint8_t *data;        /* contiguous Y + U + V (fmt=1) or Y + UV (fmt=2) */
     size_t data_len;
 } RWallVideoFrame;
 
@@ -126,49 +127,60 @@ static int extract_yuv420p(
         src->linesize[1] >= (int)uv_w &&
         src->linesize[2] >= (int)uv_w) {
         /* Fast path 1: native YUV420P (zero swscale!) */
-        for (int row = 0; row < dst_h; ++row) {
-            memcpy(dst_y + (size_t)row * (size_t)dst_w,
-                   src->data[0] + (size_t)row * (size_t)src->linesize[0],
-                   (size_t)dst_w);
+        if (src->linesize[0] == dst_w) {
+            memcpy(dst_y, src->data[0], y_size);
+        } else {
+            for (int row = 0; row < dst_h; ++row) {
+                memcpy(dst_y + (size_t)row * (size_t)dst_w,
+                       src->data[0] + (size_t)row * (size_t)src->linesize[0],
+                       (size_t)dst_w);
+            }
         }
-        for (size_t row = 0; row < uv_h; ++row) {
-            memcpy(dst_u + row * uv_w,
-                   src->data[1] + row * (size_t)src->linesize[1],
-                   uv_w);
-            memcpy(dst_v + row * uv_w,
-                   src->data[2] + row * (size_t)src->linesize[2],
-                   uv_w);
+        if (src->linesize[1] == (int)uv_w) {
+            memcpy(dst_u, src->data[1], uv_size);
+        } else {
+            for (size_t row = 0; row < uv_h; ++row) {
+                memcpy(dst_u + row * uv_w,
+                       src->data[1] + row * (size_t)src->linesize[1],
+                       uv_w);
+            }
         }
+        if (src->linesize[2] == (int)uv_w) {
+            memcpy(dst_v, src->data[2], uv_size);
+        } else {
+            for (size_t row = 0; row < uv_h; ++row) {
+                memcpy(dst_v + row * uv_w,
+                       src->data[2] + row * (size_t)src->linesize[2],
+                       uv_w);
+            }
+        }
+        out->format = 1;
     } else if (dst_w == src->width && dst_h == src->height &&
                src->format == AV_PIX_FMT_NV12 &&
                src->linesize[0] >= dst_w &&
                src->linesize[1] >= dst_w) {
-        /* Fast path 2: native VA-API NV12 -> Y + U + V (zero swscale, 4x unrolled!) */
-        for (int row = 0; row < dst_h; ++row) {
-            memcpy(dst_y + (size_t)row * (size_t)dst_w,
-                   src->data[0] + (size_t)row * (size_t)src->linesize[0],
-                   (size_t)dst_w);
-        }
-        for (size_t row = 0; row < uv_h; ++row) {
-            const uint8_t *src_uv = src->data[1] + row * (size_t)src->linesize[1];
-            uint8_t *u_row = dst_u + row * uv_w;
-            uint8_t *v_row = dst_v + row * uv_w;
-            size_t col = 0;
-            for (; col + 4 <= uv_w; col += 4) {
-                u_row[col]     = src_uv[col * 2];
-                v_row[col]     = src_uv[col * 2 + 1];
-                u_row[col + 1] = src_uv[col * 2 + 2];
-                v_row[col + 1] = src_uv[col * 2 + 3];
-                u_row[col + 2] = src_uv[col * 2 + 4];
-                v_row[col + 2] = src_uv[col * 2 + 5];
-                u_row[col + 3] = src_uv[col * 2 + 6];
-                v_row[col + 3] = src_uv[col * 2 + 7];
-            }
-            for (; col < uv_w; ++col) {
-                u_row[col] = src_uv[col * 2];
-                v_row[col] = src_uv[col * 2 + 1];
+        /* Fast path 2: zero-conversion native NV12 pass-through (Y as R8 + interleaved UV as RG8 on GPU!) */
+        if (src->linesize[0] == dst_w) {
+            memcpy(dst_y, src->data[0], y_size);
+        } else {
+            for (int row = 0; row < dst_h; ++row) {
+                memcpy(dst_y + (size_t)row * (size_t)dst_w,
+                       src->data[0] + (size_t)row * (size_t)src->linesize[0],
+                       (size_t)dst_w);
             }
         }
+        uint8_t *dst_uv = buf + y_size;
+        size_t uv_plane_bytes = (size_t)dst_w * uv_h;
+        if (src->linesize[1] == dst_w) {
+            memcpy(dst_uv, src->data[1], uv_plane_bytes);
+        } else {
+            for (size_t row = 0; row < uv_h; ++row) {
+                memcpy(dst_uv + row * (size_t)dst_w,
+                       src->data[1] + row * (size_t)src->linesize[1],
+                       (size_t)dst_w);
+            }
+        }
+        out->format = 2;
     } else {
         /* Fallback path: 10-bit / YUV444 / RGB / odd dimensions -> YUV420P via swscale */
         if (!dec->sws_ctx ||
@@ -207,6 +219,7 @@ static int extract_yuv420p(
                   src->height,
                   dst_planes,
                   dst_linesizes);
+        out->format = 1;
     }
 
     out->width = (uint32_t)dst_w;

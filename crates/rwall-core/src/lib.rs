@@ -239,7 +239,7 @@ mod tests {
         };
         assert_eq!(first.frame.width, 128);
         assert_eq!(first.frame.height, 64);
-        assert_eq!(first.frame.format, PixelFormat::Yuv420p);
+        assert!(matches!(first.frame.format, PixelFormat::Yuv420p | PixelFormat::Nv12));
         assert_eq!(first.frame.data.len(), 128 * 64 * 3 / 2);
         assert!(first.is_animated);
 
