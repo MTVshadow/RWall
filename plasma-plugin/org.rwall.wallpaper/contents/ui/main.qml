@@ -165,6 +165,14 @@ WallpaperItem {
         lightingMode: root.configuration.LightingMode !== undefined ? root.configuration.LightingMode : 0
         reflectionMode: root.configuration.ReflectionMode !== undefined ? root.configuration.ReflectionMode : 0
         graphicsStrength: root.configuration.GraphicsStrength !== undefined ? root.configuration.GraphicsStrength : 0.75
+        blurMode: root.configuration.BlurMode !== undefined ? root.configuration.BlurMode : 0
+        blurStrength: root.configuration.BlurStrength !== undefined ? root.configuration.BlurStrength : 0.65
+        blurRadius: root.configuration.BlurRadius !== undefined ? root.configuration.BlurRadius : 1.0
+        vignetteEnabled: root.configuration.VignetteEnabled === true
+        vignetteStrength: root.configuration.VignetteStrength !== undefined ? root.configuration.VignetteStrength : 0.55
+        vignetteRadius: root.configuration.VignetteRadius !== undefined ? root.configuration.VignetteRadius : 0.62
+        vignetteSoftness: root.configuration.VignetteSoftness !== undefined ? root.configuration.VignetteSoftness : 0.45
+        vignetteColor: root.configuration.VignetteColor || "#000000"
         weatherEffect: root.activeWeatherEffect
         weatherIntensity: root.configuration.WeatherEffectIntensity !== undefined
             ? root.configuration.WeatherEffectIntensity
@@ -242,6 +250,13 @@ WallpaperItem {
         use24Hour: root.configuration.Clock24Hour !== undefined ? root.configuration.Clock24Hour : true
         colorMode: root.configuration.ClockColorMode || "white"
         customColor: root.configuration.ClockCustomColor || "#FFFFFF"
+        offsetX: root.configuration.ClockOffsetX !== undefined ? root.configuration.ClockOffsetX : 0.0
+        offsetY: root.configuration.ClockOffsetY !== undefined ? root.configuration.ClockOffsetY : 0.0
+        bgOpacity: root.configuration.ClockBgOpacity !== undefined ? root.configuration.ClockBgOpacity : -1.0
+        bgColor: root.configuration.ClockBgColor || "#0D1018"
+        cornerRadius: root.configuration.ClockRadius !== undefined ? root.configuration.ClockRadius : -1
+        borderWidth: root.configuration.ClockBorderWidth !== undefined ? root.configuration.ClockBorderWidth : -1
+        letterSpacing: root.configuration.ClockLetterSpacing !== undefined ? root.configuration.ClockLetterSpacing : 0.0
         accentColor: engineView.accentColor
         audioReactEnabled: root.audioActiveForWidgets && root.configuration.ClockAudioReact === true
         audioKick: root.clockKickValue
@@ -258,9 +273,21 @@ WallpaperItem {
         widgetOpacity: root.configuration.SysMonOpacity !== undefined ? root.configuration.SysMonOpacity : 0.90
         colorMode: root.configuration.SysMonColorMode || "white"
         customColor: root.configuration.SysMonCustomColor || "#FFFFFF"
+        fontFamily: root.configuration.SysMonFont || ""
+        offsetX: root.configuration.SysMonOffsetX !== undefined ? root.configuration.SysMonOffsetX : 0.0
+        offsetY: root.configuration.SysMonOffsetY !== undefined ? root.configuration.SysMonOffsetY : 0.0
+        bgOpacity: root.configuration.SysMonBgOpacity !== undefined ? root.configuration.SysMonBgOpacity : -1.0
+        bgColor: root.configuration.SysMonBgColor || "#0D1018"
+        cornerRadius: root.configuration.SysMonRadius !== undefined ? root.configuration.SysMonRadius : -1
+        borderWidth: root.configuration.SysMonBorderWidth !== undefined ? root.configuration.SysMonBorderWidth : -1
         accentColor: engineView.accentColor
+        showCpu: root.configuration.SysMonShowCpu !== undefined ? root.configuration.SysMonShowCpu : true
+        showRam: root.configuration.SysMonShowRam !== undefined ? root.configuration.SysMonShowRam : true
         showGpu: root.configuration.SysMonShowGpu !== undefined ? root.configuration.SysMonShowGpu : true
+        showVram: root.configuration.SysMonShowVram !== undefined ? root.configuration.SysMonShowVram : true
         showTemp: root.configuration.SysMonShowTemp !== undefined ? root.configuration.SysMonShowTemp : true
+        showBars: root.configuration.SysMonShowBars !== undefined ? root.configuration.SysMonShowBars : true
+        updateIntervalMs: root.configuration.SysMonIntervalMs !== undefined ? root.configuration.SysMonIntervalMs : 2000
         audioReactEnabled: root.audioActiveForWidgets && root.configuration.SysMonAudioReact === true
         audioKick: root.sysMonKickValue
         paused: engineView.paused
@@ -277,6 +304,18 @@ WallpaperItem {
         widgetOpacity: root.configuration.WeatherOpacity !== undefined ? root.configuration.WeatherOpacity : 0.90
         colorMode: root.configuration.WeatherColorMode || "white"
         customColor: root.configuration.WeatherCustomColor || "#FFFFFF"
+        fontFamily: root.configuration.WeatherFont || ""
+        offsetX: root.configuration.WeatherOffsetX !== undefined ? root.configuration.WeatherOffsetX : 0.0
+        offsetY: root.configuration.WeatherOffsetY !== undefined ? root.configuration.WeatherOffsetY : 0.0
+        bgOpacity: root.configuration.WeatherBgOpacity !== undefined ? root.configuration.WeatherBgOpacity : -1.0
+        bgColor: root.configuration.WeatherBgColor || "#0D1018"
+        cornerRadius: root.configuration.WeatherRadius !== undefined ? root.configuration.WeatherRadius : -1
+        borderWidth: root.configuration.WeatherBorderWidth !== undefined ? root.configuration.WeatherBorderWidth : -1
+        useFahrenheit: root.configuration.WeatherUseFahrenheit === true
+        showCity: root.configuration.WeatherShowCity !== undefined ? root.configuration.WeatherShowCity : true
+        showCondition: root.configuration.WeatherShowCondition !== undefined ? root.configuration.WeatherShowCondition : true
+        showWind: root.configuration.WeatherShowWind !== undefined ? root.configuration.WeatherShowWind : true
+        showHumidity: root.configuration.WeatherShowHumidity !== undefined ? root.configuration.WeatherShowHumidity : true
         accentColor: engineView.accentColor
         audioReactEnabled: root.audioActiveForWidgets && root.configuration.WeatherAudioReact === true
         audioKick: root.weatherKickValue

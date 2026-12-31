@@ -35,6 +35,9 @@ layout(std140, binding = 0) uniform buf {
     vec4 fxAudio;  // x = fxAudioMask (bits 0..13), y = fxAudioStrength (0..2), z = kickPulse, w = highPulse
     vec4 gfx0;     // x = antiAliasing (0..2), y = postProcessing (0..2), z = lightingMode (0..2), w = reflectionMode (0..2)
     vec4 gfx1;     // x = graphicsStrength (0.1..1.5), yzw = reserved
+    vec4 blurCfg;  // x = blurMode (0..2), y = blurStrength (0..1), z = blurRadius (0.4..3.0), w = reserved
+    vec4 vigCfg;   // x = vignetteEnabled (0/1), y = vignetteStrength, z = vignetteRadius, w = vignetteSoftness
+    vec4 vigColor; // rgb = vignetteColor, w = reserved
 } ubuf;
 
 layout(binding = 1) uniform sampler2D texCurr0;
@@ -988,6 +991,56 @@ vec3 sampleMediaAA(vec2 uv, vec2 dstSize, float aaMode) {
     return mix(cM, avgEdge, 0.65);
 }
 
+vec3 sampleBlurredBackground(vec2 uv, vec2 dstSize, float aaMode, float blurMode, float blurStr, float blurRad) {
+    vec3 baseCol = sampleMediaAA(uv, dstSize, aaMode);
+    if (blurMode < 0.5 || blurStr <= 0.005) {
+        return baseCol;
+    }
+    vec2 px = 1.0 / max(dstSize, vec2(1.0));
+    float spread = (1.5 + 9.5 * clamp(blurStr, 0.0, 1.0)) * clamp(blurRad, 0.4, 3.0);
+
+    if (blurMode < 1.5) {
+        // Mode 1: General Uniform Background Blur (9-tap balanced disc/box kernel)
+        vec2 o1 = px * spread;
+        vec2 o2 = px * (spread * 1.45);
+        vec3 acc = baseCol
+            + sampleMediaScene(clamp(uv + vec2( o1.x,  0.0),  vec2(0.0), vec2(1.0))).rgb
+            + sampleMediaScene(clamp(uv + vec2(-o1.x,  0.0),  vec2(0.0), vec2(1.0))).rgb
+            + sampleMediaScene(clamp(uv + vec2( 0.0,   o1.y), vec2(0.0), vec2(1.0))).rgb
+            + sampleMediaScene(clamp(uv + vec2( 0.0,  -o1.y), vec2(0.0), vec2(1.0))).rgb
+            + sampleMediaScene(clamp(uv + vec2( o2.x,  o2.y), vec2(0.0), vec2(1.0))).rgb
+            + sampleMediaScene(clamp(uv + vec2(-o2.x,  o2.y), vec2(0.0), vec2(1.0))).rgb
+            + sampleMediaScene(clamp(uv + vec2( o2.x, -o2.y), vec2(0.0), vec2(1.0))).rgb
+            + sampleMediaScene(clamp(uv + vec2(-o2.x, -o2.y), vec2(0.0), vec2(1.0))).rgb;
+        return mix(baseCol, acc * (1.0 / 9.0), clamp(blurStr * 1.15, 0.0, 1.0));
+    }
+
+    // Mode 2: True 13-tap 2D Weighted Gaussian Blur (creamy photographic falloff, zero ringing)
+    vec2 r1 = px * (spread * 0.85);
+    vec2 r2 = px * (spread * 1.35);
+    vec2 r3 = px * (spread * 2.15);
+    vec3 gAcc = baseCol * 0.16;
+    gAcc += (
+        sampleMediaScene(clamp(uv + vec2( r1.x,  0.0),  vec2(0.0), vec2(1.0))).rgb +
+        sampleMediaScene(clamp(uv + vec2(-r1.x,  0.0),  vec2(0.0), vec2(1.0))).rgb +
+        sampleMediaScene(clamp(uv + vec2( 0.0,   r1.y), vec2(0.0), vec2(1.0))).rgb +
+        sampleMediaScene(clamp(uv + vec2( 0.0,  -r1.y), vec2(0.0), vec2(1.0))).rgb
+    ) * 0.115;
+    gAcc += (
+        sampleMediaScene(clamp(uv + vec2( r2.x,  r2.y), vec2(0.0), vec2(1.0))).rgb +
+        sampleMediaScene(clamp(uv + vec2(-r2.x,  r2.y), vec2(0.0), vec2(1.0))).rgb +
+        sampleMediaScene(clamp(uv + vec2( r2.x, -r2.y), vec2(0.0), vec2(1.0))).rgb +
+        sampleMediaScene(clamp(uv + vec2(-r2.x, -r2.y), vec2(0.0), vec2(1.0))).rgb
+    ) * 0.065;
+    gAcc += (
+        sampleMediaScene(clamp(uv + vec2( r3.x,  0.0),  vec2(0.0), vec2(1.0))).rgb +
+        sampleMediaScene(clamp(uv + vec2(-r3.x,  0.0),  vec2(0.0), vec2(1.0))).rgb +
+        sampleMediaScene(clamp(uv + vec2( 0.0,   r3.y), vec2(0.0), vec2(1.0))).rgb +
+        sampleMediaScene(clamp(uv + vec2( 0.0,  -r3.y), vec2(0.0), vec2(1.0))).rgb
+    ) * 0.030;
+    return mix(baseCol, gAcc, clamp(blurStr * 1.15, 0.0, 1.0));
+}
+
 vec2 rainLayer(vec2 uv, float aspect, float t, float scale) {
     vec2 st = vec2(uv.x * aspect, uv.y) * scale;
     st.y -= t * 0.55;
@@ -1108,7 +1161,12 @@ void main() {
     float gfxLit  = ubuf.gfx0.z;
     float gfxRefl = ubuf.gfx0.w;
     float gfxStr  = clamp(ubuf.gfx1.x > 0.05 ? ubuf.gfx1.x : 0.75, 0.1, 1.5);
-    bool hasGfx   = (gfxAA > 0.5 || gfxPost > 0.5 || gfxLit > 0.5 || gfxRefl > 0.5);
+    float blurMode = ubuf.blurCfg.x;
+    float blurStr  = clamp(ubuf.blurCfg.y, 0.0, 1.0);
+    float blurRad  = clamp(ubuf.blurCfg.z > 0.1 ? ubuf.blurCfg.z : 1.0, 0.4, 3.0);
+    bool hasBlur   = (blurMode > 0.5 && blurStr > 0.005);
+    bool hasVig    = (ubuf.vigCfg.x > 0.5 && ubuf.vigCfg.y > 0.005);
+    bool hasGfx    = (gfxAA > 0.5 || gfxPost > 0.5 || gfxLit > 0.5 || gfxRefl > 0.5 || hasBlur || hasVig);
     if (!hasAnyFx && !hasOverlay && !hasLiveWeather && !hasNightDim && !hasGfx && parallax <= 0.001 && audioPresence <= 0.002) {
         vec4 base = sampleScene(vTexCoord);
         fragColor = vec4(base.rgb * opacity, base.a * opacity);
@@ -1282,9 +1340,9 @@ void main() {
 
     uv = clamp(uv, vec2(0.0), vec2(1.0));
 
-    // 6. Sampling + 3D Stereoscopy + Glitch RGB Split (with optional FXAA / RGSS 2x Anti-Aliasing)
+    // 6. Sampling + 3D Stereoscopy + Glitch RGB Split (with optional FXAA/RGSS AA & Background/Gaussian Blur)
     vec3 rgb;
-    vec3 centerMedia = sampleMediaAA(uv, dstSize, gfxAA);
+    vec3 centerMedia = sampleBlurredBackground(uv, dstSize, gfxAA, blurMode, blurStr, blurRad);
     if (fxStereo) {
         float stDepth = clamp(ubuf.fxP[3].y, 0.2, 2.5);
         float stMouse = clamp(ubuf.fxP[3].z, 0.0, 2.0);
@@ -2005,6 +2063,17 @@ void main() {
         vec2 vigUv = (vTexCoord - 0.5) * 2.0;
         float vigStr = (gfxPost > 1.5 ? 0.22 : 0.14) * ppStr;
         rgb *= clamp(1.0 - dot(vigUv, vigUv) * vigStr, 0.55, 1.0);
+    }
+
+    // 15. Dedicated Customizable Vignette (strength, radius, softness & custom color)
+    if (hasVig) {
+        float vStr  = clamp(ubuf.vigCfg.y, 0.0, 1.0);
+        float vRad  = clamp(ubuf.vigCfg.z, 0.10, 1.20);
+        float vSoft = max(0.03, clamp(ubuf.vigCfg.w, 0.03, 1.0));
+        vec2 vCoord = (vTexCoord - 0.5) * 2.0;
+        float vDist = length(vCoord);
+        float vMask = smoothstep(vRad, vRad + vSoft, vDist) * vStr;
+        rgb = mix(rgb, ubuf.vigColor.rgb, clamp(vMask, 0.0, 1.0));
     }
 
     rgb = clamp(rgb, 0.0, 1.0);

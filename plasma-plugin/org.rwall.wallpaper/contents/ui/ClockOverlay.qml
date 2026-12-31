@@ -24,6 +24,13 @@ Item {
     property color accentColor: "#73D9FF"
     property string fontFamily: ""
     property string fontWeight: "auto"       // auto | light | normal | demibold | bold
+    property double offsetX: 0.0             // -0.45 .. +0.45 screen width fine offset
+    property double offsetY: 0.0             // -0.45 .. +0.45 screen height fine offset
+    property double bgOpacity: -1.0          // -1 = style default, 0..1 = custom card backdrop opacity
+    property color bgColor: "#0D1018"
+    property int cornerRadius: -1            // -1 = style default, 0..48 = custom corner radius
+    property int borderWidth: -1             // -1 = style default, 0..5 = custom border width
+    property double letterSpacing: 0.0       // -2..14 px extra typography tracking
     property bool audioReactEnabled: false
     property double audioKick: 0.0
     property bool paused: false
@@ -182,13 +189,13 @@ Item {
             let baseX = (clockRoot.width - clockCard.width) * 0.5
             if (clockRoot.clockPosition.indexOf("left") !== -1) baseX = clockRoot.marginPx
             else if (clockRoot.clockPosition.indexOf("right") !== -1) baseX = clockRoot.width - clockCard.width - clockRoot.marginPx
-            return baseX - clockRoot.glowPad
+            return baseX + Math.round(clockRoot.offsetX * clockRoot.width) - clockRoot.glowPad
         }
         y: {
             let baseY = (clockRoot.height - clockCard.height) * 0.5
             if (clockRoot.clockPosition.indexOf("top") !== -1) baseY = clockRoot.marginPx
             else if (clockRoot.clockPosition.indexOf("bottom") !== -1) baseY = clockRoot.height - clockCard.height - clockRoot.marginPx
-            return baseY - clockRoot.glowPad
+            return baseY + Math.round(clockRoot.offsetY * clockRoot.height) - clockRoot.glowPad
         }
 
         // True GPU Gaussian Neon Glow behind the clock (outer bloom — pulses with audio kick!)
@@ -233,35 +240,42 @@ Item {
                 id: clockCard
                 x: clockRoot.glowPad
                 y: clockRoot.glowPad
-                readonly property bool hasCardPadding: clockRoot.isGlass || clockRoot.isCyber || clockRoot.isRetroLed || clockRoot.isAurora
+                readonly property bool hasCardPadding: clockRoot.isGlass || clockRoot.isCyber || clockRoot.isRetroLed || clockRoot.isAurora || clockRoot.bgOpacity > 0.01 || clockRoot.borderWidth > 0
                 width: clockRoot.isAnalog
                     ? Math.round(230 * clockRoot.unitScale)
                     : (clockRoot.isFlip
-                        ? Math.round(flipCol.implicitWidth + 16 * clockRoot.unitScale)
+                        ? Math.round(flipCol.implicitWidth + (clockRoot.bgOpacity > 0.01 || clockRoot.borderWidth > 0 ? 36 : 16) * clockRoot.unitScale)
                         : Math.round(contentCol.implicitWidth + (hasCardPadding ? 56 * clockRoot.unitScale : 16 * clockRoot.unitScale)))
                 height: clockRoot.isAnalog
                     ? Math.round((clockRoot.showDate ? 268 : 228) * clockRoot.unitScale)
                     : (clockRoot.isFlip
-                        ? Math.round(flipCol.implicitHeight + 14 * clockRoot.unitScale)
+                        ? Math.round(flipCol.implicitHeight + (clockRoot.bgOpacity > 0.01 || clockRoot.borderWidth > 0 ? 28 : 14) * clockRoot.unitScale)
                         : Math.round(contentCol.implicitHeight + (hasCardPadding ? 36 * clockRoot.unitScale : 12 * clockRoot.unitScale)))
                 radius: {
+                    if (clockRoot.cornerRadius >= 0) return Math.round(clockRoot.cornerRadius * clockRoot.unitScale)
                     if (clockRoot.isCyber) return Math.round(4 * clockRoot.unitScale)
                     if (clockRoot.isRetroLed) return Math.round(12 * clockRoot.unitScale)
-                    if (clockRoot.isGlass || clockRoot.isAurora) return Math.round(24 * clockRoot.unitScale)
+                    if (clockRoot.isGlass || clockRoot.isAurora || clockRoot.bgOpacity > 0.01 || clockRoot.borderWidth > 0) return Math.round(24 * clockRoot.unitScale)
                     return 0
                 }
                 color: {
+                    if (clockRoot.bgOpacity >= 0.0) {
+                        return Qt.rgba(clockRoot.bgColor.r, clockRoot.bgColor.g, clockRoot.bgColor.b, clockRoot.bgOpacity)
+                    }
                     if (clockRoot.isGlass) return Qt.rgba(0.05, 0.06, 0.09, 0.46)
                     if (clockRoot.isCyber) return Qt.rgba(0.04, 0.07, 0.11, 0.56)
                     if (clockRoot.isRetroLed) return Qt.rgba(0.03, 0.03, 0.04, 0.76)
                     return "transparent"
                 }
-                border.width: (clockRoot.isGlass || clockRoot.isCyber || clockRoot.isRetroLed || clockRoot.isAurora) ? 1 : 0
+                border.width: {
+                    if (clockRoot.borderWidth >= 0) return clockRoot.borderWidth
+                    return (clockRoot.isGlass || clockRoot.isCyber || clockRoot.isRetroLed || clockRoot.isAurora) ? 1 : 0
+                }
                 border.color: {
                     if (clockRoot.isCyber) return Qt.rgba(clockRoot.neonHaloColor.r, clockRoot.neonHaloColor.g, clockRoot.neonHaloColor.b, 0.65)
                     if (clockRoot.isRetroLed) return Qt.rgba(clockRoot.neonHaloColor.r, clockRoot.neonHaloColor.g, clockRoot.neonHaloColor.b, 0.42)
-                    if (clockRoot.isGlass || clockRoot.isAurora) {
-                        return Qt.rgba(clockRoot.resolvedColor.r, clockRoot.resolvedColor.g, clockRoot.resolvedColor.b, 0.28)
+                    if (clockRoot.isGlass || clockRoot.isAurora || clockRoot.borderWidth > 0) {
+                        return Qt.rgba(clockRoot.resolvedColor.r, clockRoot.resolvedColor.g, clockRoot.resolvedColor.b, clockRoot.borderWidth > 0 ? 0.52 : 0.28)
                     }
                     return "transparent"
                 }
@@ -378,7 +392,7 @@ Item {
                             font.family: clockRoot.resolvedFontFamily
                             font.pixelSize: Math.max(18, Math.round(86 * clockRoot.unitScale))
                             font.weight: clockRoot.resolvedFontWeight
-                            font.letterSpacing: (clockRoot.isNeon || clockRoot.isRetroLed || clockRoot.isCyber) ? 3.5 : 1
+                            font.letterSpacing: ((clockRoot.isNeon || clockRoot.isRetroLed || clockRoot.isCyber) ? 3.5 : 1) + clockRoot.letterSpacing
                             renderType: Text.NativeRendering
                         }
                     }

@@ -36,6 +36,9 @@ layout(std140, binding = 0) uniform buf {
     vec4 fxAudio;  // x = fxAudioMask (bits 0..13), y = fxAudioStrength (0..2), z = kickPulse, w = highPulse
     vec4 gfx0;     // x = antiAliasing (0..2), y = postProcessing (0..2), z = lightingMode (0..2), w = reflectionMode (0..2)
     vec4 gfx1;     // x = graphicsStrength (0.1..1.5), yzw = reserved
+    vec4 blurCfg;  // x = blurMode (0..2), y = blurStrength (0..1), z = blurRadius (0.4..3.0), w = reserved
+    vec4 vigCfg;   // x = vignetteEnabled (0/1), y = vignetteStrength, z = vignetteRadius, w = vignetteSoftness
+    vec4 vigColor; // rgb = vignetteColor, w = reserved
 } ubuf;
 
 void main() {

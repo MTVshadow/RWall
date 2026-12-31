@@ -84,6 +84,14 @@ class RWallItem : public QQuickItem {
     Q_PROPERTY(int lightingMode READ lightingMode WRITE setLightingMode NOTIFY lightingModeChanged)
     Q_PROPERTY(int reflectionMode READ reflectionMode WRITE setReflectionMode NOTIFY reflectionModeChanged)
     Q_PROPERTY(double graphicsStrength READ graphicsStrength WRITE setGraphicsStrength NOTIFY graphicsStrengthChanged)
+    Q_PROPERTY(int blurMode READ blurMode WRITE setBlurMode NOTIFY blurModeChanged)
+    Q_PROPERTY(double blurStrength READ blurStrength WRITE setBlurStrength NOTIFY blurStrengthChanged)
+    Q_PROPERTY(double blurRadius READ blurRadius WRITE setBlurRadius NOTIFY blurRadiusChanged)
+    Q_PROPERTY(bool vignetteEnabled READ vignetteEnabled WRITE setVignetteEnabled NOTIFY vignetteEnabledChanged)
+    Q_PROPERTY(double vignetteStrength READ vignetteStrength WRITE setVignetteStrength NOTIFY vignetteStrengthChanged)
+    Q_PROPERTY(double vignetteRadius READ vignetteRadius WRITE setVignetteRadius NOTIFY vignetteRadiusChanged)
+    Q_PROPERTY(double vignetteSoftness READ vignetteSoftness WRITE setVignetteSoftness NOTIFY vignetteSoftnessChanged)
+    Q_PROPERTY(QString vignetteColor READ vignetteColor WRITE setVignetteColor NOTIFY vignetteColorChanged)
     Q_PROPERTY(QColor accentColor READ accentColor NOTIFY accentColorChanged)
     Q_PROPERTY(QColor accentColor2 READ accentColor2 NOTIFY accentColorChanged)
     Q_PROPERTY(double audioBass READ audioBass NOTIFY audioBassChanged)
@@ -315,6 +323,30 @@ public:
     double graphicsStrength() const { return m_graphicsStrength; }
     void setGraphicsStrength(double strength);
 
+    int blurMode() const { return m_blurMode; }
+    void setBlurMode(int mode);
+
+    double blurStrength() const { return m_blurStrength; }
+    void setBlurStrength(double strength);
+
+    double blurRadius() const { return m_blurRadius; }
+    void setBlurRadius(double radius);
+
+    bool vignetteEnabled() const { return m_vignetteEnabled; }
+    void setVignetteEnabled(bool enabled);
+
+    double vignetteStrength() const { return m_vignetteStrength; }
+    void setVignetteStrength(double strength);
+
+    double vignetteRadius() const { return m_vignetteRadius; }
+    void setVignetteRadius(double radius);
+
+    double vignetteSoftness() const { return m_vignetteSoftness; }
+    void setVignetteSoftness(double softness);
+
+    QString vignetteColor() const { return m_vignetteColor; }
+    void setVignetteColor(const QString &hex);
+
     QColor accentColor() const;
     QColor accentColor2() const;
     double audioBass() const { return m_audioBass; }
@@ -423,6 +455,14 @@ Q_SIGNALS:
     void lightingModeChanged();
     void reflectionModeChanged();
     void graphicsStrengthChanged();
+    void blurModeChanged();
+    void blurStrengthChanged();
+    void blurRadiusChanged();
+    void vignetteEnabledChanged();
+    void vignetteStrengthChanged();
+    void vignetteRadiusChanged();
+    void vignetteSoftnessChanged();
+    void vignetteColorChanged();
     void accentColorChanged();
     void audioBassChanged();
     void audioKickChanged();
@@ -556,6 +596,14 @@ private:
     int m_lightingMode = 0;
     int m_reflectionMode = 0;
     double m_graphicsStrength = 0.75;
+    int m_blurMode = 0;
+    double m_blurStrength = 0.65;
+    double m_blurRadius = 1.0;
+    bool m_vignetteEnabled = false;
+    double m_vignetteStrength = 0.55;
+    double m_vignetteRadius = 0.62;
+    double m_vignetteSoftness = 0.45;
+    QString m_vignetteColor = QStringLiteral("#000000");
     QColor m_accentColor = QColor(115, 217, 255);
     QColor m_accentColor2 = QColor(217, 140, 255);
 

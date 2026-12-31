@@ -122,6 +122,49 @@ ColumnLayout {
     property int cfg_LightingMode: 0
     property int cfg_ReflectionMode: 0
     property double cfg_GraphicsStrength: 0.75
+    property int cfg_BlurMode: 0
+    property double cfg_BlurStrength: 0.65
+    property double cfg_BlurRadius: 1.0
+    property bool cfg_VignetteEnabled: false
+    property double cfg_VignetteStrength: 0.55
+    property double cfg_VignetteRadius: 0.62
+    property double cfg_VignetteSoftness: 0.45
+    property string cfg_VignetteColor: "#000000"
+    property double cfg_ClockOffsetX: 0.0
+    property double cfg_ClockOffsetY: 0.0
+    property double cfg_ClockBgOpacity: -1.0
+    property string cfg_ClockBgColor: "#0D1018"
+    property int cfg_ClockRadius: -1
+    property int cfg_ClockBorderWidth: -1
+    property double cfg_ClockLetterSpacing: 0.0
+    property string cfg_SysMonFont: ""
+    property double cfg_SysMonOffsetX: 0.0
+    property double cfg_SysMonOffsetY: 0.0
+    property double cfg_SysMonBgOpacity: -1.0
+    property string cfg_SysMonBgColor: "#0D1018"
+    property int cfg_SysMonRadius: -1
+    property int cfg_SysMonBorderWidth: -1
+    property bool cfg_SysMonShowCpu: true
+    property bool cfg_SysMonShowRam: true
+    property bool cfg_SysMonShowVram: true
+    property bool cfg_SysMonShowBars: true
+    property int cfg_SysMonIntervalMs: 2000
+    property string cfg_WeatherFont: ""
+    property double cfg_WeatherOffsetX: 0.0
+    property double cfg_WeatherOffsetY: 0.0
+    property double cfg_WeatherBgOpacity: -1.0
+    property string cfg_WeatherBgColor: "#0D1018"
+    property int cfg_WeatherRadius: -1
+    property int cfg_WeatherBorderWidth: -1
+    property bool cfg_WeatherUseFahrenheit: false
+    property bool cfg_WeatherShowCity: true
+    property bool cfg_WeatherShowCondition: true
+    property bool cfg_WeatherShowWind: true
+    property bool cfg_WeatherShowHumidity: true
+
+    property bool clockAdvOpen: false
+    property bool sysMonAdvOpen: false
+    property bool weatherAdvOpen: false
 
     // Profiles & Day/Night runtime state loaded from Rust ProfilesStore
     property var profilesMap: ({})
@@ -254,7 +297,20 @@ ColumnLayout {
     readonly property var widgetStyles: [
         { value: "minimal", label: "Мінімалізм (прозорий)" },
         { value: "glass",   label: "Скляна картка (Glass)" },
-        { value: "neon",    label: "Неонове світіння (GPU Glow)" }
+        { value: "neon",    label: "Неонове світіння (GPU Glow)" },
+        { value: "cyber",   label: "Кіберпанк HUD (дужки)" },
+        { value: "aurora",  label: "Аврора (градієнтна картка)" },
+        { value: "compact", label: "Компактна стрічка (в 1 рядок)" }
+    ]
+    readonly property var blurModeOptions: [
+        { value: 0, label: "Вимкнено" },
+        { value: 1, label: "Загальне розмиття фону (Рівномірне)" },
+        { value: 2, label: "Розмиття по Гаусу (Плавне Gaussian)" }
+    ]
+    readonly property var sysMonIntervals: [
+        { value: 1000, label: "1 секунда (Швидко)" },
+        { value: 2000, label: "2 секунди (Баланс)" },
+        { value: 5000, label: "5 секунд (Економно)" }
     ]
     readonly property var quickClockFonts: {
         const installed = Qt.fontFamilies()
@@ -598,7 +654,46 @@ ColumnLayout {
             PostProcessing: root.cfg_PostProcessing,
             LightingMode: root.cfg_LightingMode,
             ReflectionMode: root.cfg_ReflectionMode,
-            GraphicsStrength: root.cfg_GraphicsStrength
+            GraphicsStrength: root.cfg_GraphicsStrength,
+            BlurMode: root.cfg_BlurMode,
+            BlurStrength: root.cfg_BlurStrength,
+            BlurRadius: root.cfg_BlurRadius,
+            VignetteEnabled: root.cfg_VignetteEnabled,
+            VignetteStrength: root.cfg_VignetteStrength,
+            VignetteRadius: root.cfg_VignetteRadius,
+            VignetteSoftness: root.cfg_VignetteSoftness,
+            VignetteColor: root.cfg_VignetteColor,
+            ClockOffsetX: root.cfg_ClockOffsetX,
+            ClockOffsetY: root.cfg_ClockOffsetY,
+            ClockBgOpacity: root.cfg_ClockBgOpacity,
+            ClockBgColor: root.cfg_ClockBgColor,
+            ClockRadius: root.cfg_ClockRadius,
+            ClockBorderWidth: root.cfg_ClockBorderWidth,
+            ClockLetterSpacing: root.cfg_ClockLetterSpacing,
+            SysMonFont: root.cfg_SysMonFont,
+            SysMonOffsetX: root.cfg_SysMonOffsetX,
+            SysMonOffsetY: root.cfg_SysMonOffsetY,
+            SysMonBgOpacity: root.cfg_SysMonBgOpacity,
+            SysMonBgColor: root.cfg_SysMonBgColor,
+            SysMonRadius: root.cfg_SysMonRadius,
+            SysMonBorderWidth: root.cfg_SysMonBorderWidth,
+            SysMonShowCpu: root.cfg_SysMonShowCpu,
+            SysMonShowRam: root.cfg_SysMonShowRam,
+            SysMonShowVram: root.cfg_SysMonShowVram,
+            SysMonShowBars: root.cfg_SysMonShowBars,
+            SysMonIntervalMs: root.cfg_SysMonIntervalMs,
+            WeatherFont: root.cfg_WeatherFont,
+            WeatherOffsetX: root.cfg_WeatherOffsetX,
+            WeatherOffsetY: root.cfg_WeatherOffsetY,
+            WeatherBgOpacity: root.cfg_WeatherBgOpacity,
+            WeatherBgColor: root.cfg_WeatherBgColor,
+            WeatherRadius: root.cfg_WeatherRadius,
+            WeatherBorderWidth: root.cfg_WeatherBorderWidth,
+            WeatherUseFahrenheit: root.cfg_WeatherUseFahrenheit,
+            WeatherShowCity: root.cfg_WeatherShowCity,
+            WeatherShowCondition: root.cfg_WeatherShowCondition,
+            WeatherShowWind: root.cfg_WeatherShowWind,
+            WeatherShowHumidity: root.cfg_WeatherShowHumidity
         }
     }
 
@@ -1564,6 +1659,75 @@ ColumnLayout {
 
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Розмиття фону та віньєтка"
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Розмиття фону:"
+            model: root.blurModeOptions
+            textRole: "label"
+            currentIndex: root.optionIndex(root.blurModeOptions, root.cfg_BlurMode)
+            onActivated: root.cfg_BlurMode = root.blurModeOptions[currentIndex].value
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Сила розмиття:"
+            visible: root.cfg_BlurMode > 0
+
+            FitSlider { from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_BlurStrength; onMoved: root.cfg_BlurStrength = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_BlurStrength * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Радіус розмиття:"
+            visible: root.cfg_BlurMode > 0
+
+            FitSlider { from: 0.4; to: 3.0; stepSize: 0.1; value: root.cfg_BlurRadius; onMoved: root.cfg_BlurRadius = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: root.cfg_BlurRadius.toFixed(1) + "×" }
+        }
+
+        WrapCheckBox {
+            Kirigami.FormData.label: "Віньєтка:"
+            text: "Увімкнути затемнення/рамку по краях екрана (віньєтку)"
+            checked: root.cfg_VignetteEnabled
+            onToggled: root.cfg_VignetteEnabled = checked
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Сила віньєтки:"
+            visible: root.cfg_VignetteEnabled
+
+            FitSlider { from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_VignetteStrength; onMoved: root.cfg_VignetteStrength = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_VignetteStrength * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Радіус світлої зони:"
+            visible: root.cfg_VignetteEnabled
+
+            FitSlider { from: 0.15; to: 1.15; stepSize: 0.05; value: root.cfg_VignetteRadius; onMoved: root.cfg_VignetteRadius = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_VignetteRadius * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "М'якість переходу:"
+            visible: root.cfg_VignetteEnabled
+
+            FitSlider { from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_VignetteSoftness; onMoved: root.cfg_VignetteSoftness = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_VignetteSoftness * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Колір віньєтки:"
+            visible: root.cfg_VignetteEnabled
+
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_VignetteColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            FitTextField { text: root.cfg_VignetteColor; onEditingFinished: root.cfg_VignetteColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("vignette", root.cfg_VignetteColor) }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
             Kirigami.FormData.label: "🎵 Реакція GPU-ефектів на музику (Кік / Бас)"
         }
 
@@ -2033,6 +2197,7 @@ ColumnLayout {
             QQC2.Button {
                 text: "Шрифти…"
                 onClicked: {
+                    clockFontDialog.targetKey = "clock"
                     clockFontDialog.selectedFont = Qt.font({ family: root.cfg_ClockFont || "sans-serif", pointSize: 16 })
                     clockFontDialog.open()
                 }
@@ -2128,6 +2293,76 @@ ColumnLayout {
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_ClockAudioStrength * 100) + "%" }
         }
 
+        QQC2.Button {
+            Kirigami.FormData.label: ""
+            visible: root.cfg_ClockEnabled
+            flat: true
+            text: (root.clockAdvOpen ? "▾ " : "▸ ") + "Розширена кастомізація годинника (зсув X/Y, фон, кути, рамка, інтервал)"
+            onClicked: root.clockAdvOpen = !root.clockAdvOpen
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Зсув по горизонталі (X):"
+            visible: root.cfg_ClockEnabled && root.clockAdvOpen
+            FitSlider { from: -0.45; to: 0.45; stepSize: 0.01; value: root.cfg_ClockOffsetX; onMoved: root.cfg_ClockOffsetX = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: (root.cfg_ClockOffsetX >= 0 ? "+" : "") + Math.round(root.cfg_ClockOffsetX * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Зсув по вертикалі (Y):"
+            visible: root.cfg_ClockEnabled && root.clockAdvOpen
+            FitSlider { from: -0.45; to: 0.45; stepSize: 0.01; value: root.cfg_ClockOffsetY; onMoved: root.cfg_ClockOffsetY = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: (root.cfg_ClockOffsetY >= 0 ? "+" : "") + Math.round(root.cfg_ClockOffsetY * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Міжлітерний інтервал:"
+            visible: root.cfg_ClockEnabled && root.clockAdvOpen
+            FitSlider { from: -2.0; to: 14.0; stepSize: 0.5; value: root.cfg_ClockLetterSpacing; onMoved: root.cfg_ClockLetterSpacing = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: (root.cfg_ClockLetterSpacing >= 0 ? "+" : "") + root.cfg_ClockLetterSpacing.toFixed(1) + " px" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Фон картки (прозорість):"
+            visible: root.cfg_ClockEnabled && root.clockAdvOpen
+            FitSlider { from: -0.05; to: 1.0; stepSize: 0.05; value: root.cfg_ClockBgOpacity < 0 ? -0.05 : root.cfg_ClockBgOpacity; onMoved: root.cfg_ClockBgOpacity = value < 0 ? -1.0 : value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: root.cfg_ClockBgOpacity < 0 ? "Авто" : Math.round(root.cfg_ClockBgOpacity * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Колір фону картки:"
+            visible: root.cfg_ClockEnabled && root.clockAdvOpen && root.cfg_ClockBgOpacity >= 0
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_ClockBgColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            FitTextField { text: root.cfg_ClockBgColor; onEditingFinished: root.cfg_ClockBgColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("clockBg", root.cfg_ClockBgColor) }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Заокруглення кутів:"
+            visible: root.cfg_ClockEnabled && root.clockAdvOpen
+            FitSlider { from: -1; to: 44; stepSize: 1; value: root.cfg_ClockRadius; onMoved: root.cfg_ClockRadius = Math.round(value) }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: root.cfg_ClockRadius < 0 ? "Авто" : root.cfg_ClockRadius + " px" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Товщина рамки:"
+            visible: root.cfg_ClockEnabled && root.clockAdvOpen
+            FitSlider { from: -1; to: 5; stepSize: 1; value: root.cfg_ClockBorderWidth; onMoved: root.cfg_ClockBorderWidth = Math.round(value) }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: root.cfg_ClockBorderWidth < 0 ? "Авто" : root.cfg_ClockBorderWidth + " px" }
+        }
+
+        QQC2.Button {
+            Kirigami.FormData.label: ""
+            visible: root.cfg_ClockEnabled && root.clockAdvOpen
+            text: "Скинути розширені налаштування годинника"
+            onClicked: {
+                root.cfg_ClockOffsetX = 0.0; root.cfg_ClockOffsetY = 0.0
+                root.cfg_ClockBgOpacity = -1.0; root.cfg_ClockBgColor = "#0D1018"
+                root.cfg_ClockRadius = -1; root.cfg_ClockBorderWidth = -1
+                root.cfg_ClockLetterSpacing = 0.0
+            }
+        }
+
         // ─── Системний монітор ────────────────────────────────────────────────
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
@@ -2198,8 +2433,12 @@ ColumnLayout {
             enabled: root.cfg_SysMonEnabled
             spacing: Kirigami.Units.largeSpacing
 
-            QQC2.CheckBox { text: "GPU та VRAM"; checked: root.cfg_SysMonShowGpu;  onToggled: root.cfg_SysMonShowGpu = checked }
+            QQC2.CheckBox { text: "CPU";            checked: root.cfg_SysMonShowCpu;  onToggled: root.cfg_SysMonShowCpu = checked }
+            QQC2.CheckBox { text: "RAM";            checked: root.cfg_SysMonShowRam;  onToggled: root.cfg_SysMonShowRam = checked }
+            QQC2.CheckBox { text: "GPU";            checked: root.cfg_SysMonShowGpu;  onToggled: root.cfg_SysMonShowGpu = checked }
+            QQC2.CheckBox { text: "VRAM";           checked: root.cfg_SysMonShowVram; onToggled: root.cfg_SysMonShowVram = checked }
             QQC2.CheckBox { text: "Температура °C"; checked: root.cfg_SysMonShowTemp; onToggled: root.cfg_SysMonShowTemp = checked }
+            QQC2.CheckBox { text: "Смужки (бари)";  checked: root.cfg_SysMonShowBars; onToggled: root.cfg_SysMonShowBars = checked }
         }
 
         WrapCheckBox {
@@ -2219,6 +2458,96 @@ ColumnLayout {
 
             FitSlider { from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_SysMonAudioStrength; onMoved: root.cfg_SysMonAudioStrength = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_SysMonAudioStrength * 100) + "%" }
+        }
+
+        QQC2.Button {
+            Kirigami.FormData.label: ""
+            visible: root.cfg_SysMonEnabled
+            flat: true
+            text: (root.sysMonAdvOpen ? "▾ " : "▸ ") + "Розширена кастомізація монітора (шрифт, зсув X/Y, фон, кути, інтервал)"
+            onClicked: root.sysMonAdvOpen = !root.sysMonAdvOpen
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Шрифт монітора:"
+            visible: root.cfg_SysMonEnabled && root.sysMonAdvOpen
+            FitComboBox {
+                model: root.quickClockFonts; textRole: "label"
+                currentIndex: root.optionIndex(root.quickClockFonts, root.cfg_SysMonFont)
+                onActivated: root.cfg_SysMonFont = root.quickClockFonts[currentIndex].value
+            }
+            QQC2.Button {
+                text: "Шрифти…"
+                onClicked: {
+                    clockFontDialog.targetKey = "sysmon"
+                    clockFontDialog.selectedFont = Qt.font({ family: root.cfg_SysMonFont || "monospace", pointSize: 14 })
+                    clockFontDialog.open()
+                }
+            }
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Інтервал оновлення:"
+            visible: root.cfg_SysMonEnabled && root.sysMonAdvOpen
+            model: root.sysMonIntervals; textRole: "label"
+            currentIndex: root.optionIndex(root.sysMonIntervals, root.cfg_SysMonIntervalMs)
+            onActivated: root.cfg_SysMonIntervalMs = root.sysMonIntervals[currentIndex].value
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Зсув по горизонталі (X):"
+            visible: root.cfg_SysMonEnabled && root.sysMonAdvOpen
+            FitSlider { from: -0.45; to: 0.45; stepSize: 0.01; value: root.cfg_SysMonOffsetX; onMoved: root.cfg_SysMonOffsetX = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: (root.cfg_SysMonOffsetX >= 0 ? "+" : "") + Math.round(root.cfg_SysMonOffsetX * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Зсув по вертикалі (Y):"
+            visible: root.cfg_SysMonEnabled && root.sysMonAdvOpen
+            FitSlider { from: -0.45; to: 0.45; stepSize: 0.01; value: root.cfg_SysMonOffsetY; onMoved: root.cfg_SysMonOffsetY = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: (root.cfg_SysMonOffsetY >= 0 ? "+" : "") + Math.round(root.cfg_SysMonOffsetY * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Фон картки (прозорість):"
+            visible: root.cfg_SysMonEnabled && root.sysMonAdvOpen
+            FitSlider { from: -0.05; to: 1.0; stepSize: 0.05; value: root.cfg_SysMonBgOpacity < 0 ? -0.05 : root.cfg_SysMonBgOpacity; onMoved: root.cfg_SysMonBgOpacity = value < 0 ? -1.0 : value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: root.cfg_SysMonBgOpacity < 0 ? "Авто" : Math.round(root.cfg_SysMonBgOpacity * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Колір фону картки:"
+            visible: root.cfg_SysMonEnabled && root.sysMonAdvOpen && root.cfg_SysMonBgOpacity >= 0
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_SysMonBgColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            FitTextField { text: root.cfg_SysMonBgColor; onEditingFinished: root.cfg_SysMonBgColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("sysmonBg", root.cfg_SysMonBgColor) }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Заокруглення кутів:"
+            visible: root.cfg_SysMonEnabled && root.sysMonAdvOpen
+            FitSlider { from: -1; to: 40; stepSize: 1; value: root.cfg_SysMonRadius; onMoved: root.cfg_SysMonRadius = Math.round(value) }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: root.cfg_SysMonRadius < 0 ? "Авто" : root.cfg_SysMonRadius + " px" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Товщина рамки:"
+            visible: root.cfg_SysMonEnabled && root.sysMonAdvOpen
+            FitSlider { from: -1; to: 5; stepSize: 1; value: root.cfg_SysMonBorderWidth; onMoved: root.cfg_SysMonBorderWidth = Math.round(value) }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: root.cfg_SysMonBorderWidth < 0 ? "Авто" : root.cfg_SysMonBorderWidth + " px" }
+        }
+
+        QQC2.Button {
+            Kirigami.FormData.label: ""
+            visible: root.cfg_SysMonEnabled && root.sysMonAdvOpen
+            text: "Скинути розширені налаштування монітора"
+            onClicked: {
+                root.cfg_SysMonFont = ""
+                root.cfg_SysMonOffsetX = 0.0; root.cfg_SysMonOffsetY = 0.0
+                root.cfg_SysMonBgOpacity = -1.0; root.cfg_SysMonBgColor = "#0D1018"
+                root.cfg_SysMonRadius = -1; root.cfg_SysMonBorderWidth = -1
+                root.cfg_SysMonIntervalMs = 2000
+            }
         }
 
         // ─── Жива погода (Open-Meteo) ─────────────────────────────────────────
@@ -2308,6 +2637,110 @@ ColumnLayout {
 
             FitSlider { from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_WeatherAudioStrength; onMoved: root.cfg_WeatherAudioStrength = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_WeatherAudioStrength * 100) + "%" }
+        }
+
+        QQC2.Button {
+            Kirigami.FormData.label: ""
+            visible: root.cfg_WeatherEnabled
+            flat: true
+            text: (root.weatherAdvOpen ? "▾ " : "▸ ") + "Розширена кастомізація погоди (шрифт, °C/°F, зсув X/Y, фон, кути, поля)"
+            onClicked: root.weatherAdvOpen = !root.weatherAdvOpen
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Шрифт погоди:"
+            visible: root.cfg_WeatherEnabled && root.weatherAdvOpen
+            FitComboBox {
+                model: root.quickClockFonts; textRole: "label"
+                currentIndex: root.optionIndex(root.quickClockFonts, root.cfg_WeatherFont)
+                onActivated: root.cfg_WeatherFont = root.quickClockFonts[currentIndex].value
+            }
+            QQC2.Button {
+                text: "Шрифти…"
+                onClicked: {
+                    clockFontDialog.targetKey = "weather"
+                    clockFontDialog.selectedFont = Qt.font({ family: root.cfg_WeatherFont || "sans-serif", pointSize: 16 })
+                    clockFontDialog.open()
+                }
+            }
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Одиниці температури:"
+            visible: root.cfg_WeatherEnabled && root.weatherAdvOpen
+            model: ["Цельсій (°C)", "Фаренгейт (°F)"]
+            currentIndex: root.cfg_WeatherUseFahrenheit ? 1 : 0
+            onActivated: root.cfg_WeatherUseFahrenheit = (currentIndex === 1)
+        }
+
+        Flow {
+            Kirigami.FormData.label: "Деталі погоди:"
+            visible: root.cfg_WeatherEnabled && root.weatherAdvOpen
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
+            spacing: Kirigami.Units.largeSpacing
+
+            QQC2.CheckBox { text: "Місто";      checked: root.cfg_WeatherShowCity;      onToggled: root.cfg_WeatherShowCity = checked }
+            QQC2.CheckBox { text: "Опис";       checked: root.cfg_WeatherShowCondition; onToggled: root.cfg_WeatherShowCondition = checked }
+            QQC2.CheckBox { text: "Вітер";      checked: root.cfg_WeatherShowWind;      onToggled: root.cfg_WeatherShowWind = checked }
+            QQC2.CheckBox { text: "Вологість";  checked: root.cfg_WeatherShowHumidity;  onToggled: root.cfg_WeatherShowHumidity = checked }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Зсув по горизонталі (X):"
+            visible: root.cfg_WeatherEnabled && root.weatherAdvOpen
+            FitSlider { from: -0.45; to: 0.45; stepSize: 0.01; value: root.cfg_WeatherOffsetX; onMoved: root.cfg_WeatherOffsetX = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: (root.cfg_WeatherOffsetX >= 0 ? "+" : "") + Math.round(root.cfg_WeatherOffsetX * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Зсув по вертикалі (Y):"
+            visible: root.cfg_WeatherEnabled && root.weatherAdvOpen
+            FitSlider { from: -0.45; to: 0.45; stepSize: 0.01; value: root.cfg_WeatherOffsetY; onMoved: root.cfg_WeatherOffsetY = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: (root.cfg_WeatherOffsetY >= 0 ? "+" : "") + Math.round(root.cfg_WeatherOffsetY * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Фон картки (прозорість):"
+            visible: root.cfg_WeatherEnabled && root.weatherAdvOpen
+            FitSlider { from: -0.05; to: 1.0; stepSize: 0.05; value: root.cfg_WeatherBgOpacity < 0 ? -0.05 : root.cfg_WeatherBgOpacity; onMoved: root.cfg_WeatherBgOpacity = value < 0 ? -1.0 : value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: root.cfg_WeatherBgOpacity < 0 ? "Авто" : Math.round(root.cfg_WeatherBgOpacity * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Колір фону картки:"
+            visible: root.cfg_WeatherEnabled && root.weatherAdvOpen && root.cfg_WeatherBgOpacity >= 0
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_WeatherBgColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            FitTextField { text: root.cfg_WeatherBgColor; onEditingFinished: root.cfg_WeatherBgColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("weatherBg", root.cfg_WeatherBgColor) }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Заокруглення кутів:"
+            visible: root.cfg_WeatherEnabled && root.weatherAdvOpen
+            FitSlider { from: -1; to: 40; stepSize: 1; value: root.cfg_WeatherRadius; onMoved: root.cfg_WeatherRadius = Math.round(value) }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: root.cfg_WeatherRadius < 0 ? "Авто" : root.cfg_WeatherRadius + " px" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Товщина рамки:"
+            visible: root.cfg_WeatherEnabled && root.weatherAdvOpen
+            FitSlider { from: -1; to: 5; stepSize: 1; value: root.cfg_WeatherBorderWidth; onMoved: root.cfg_WeatherBorderWidth = Math.round(value) }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: root.cfg_WeatherBorderWidth < 0 ? "Авто" : root.cfg_WeatherBorderWidth + " px" }
+        }
+
+        QQC2.Button {
+            Kirigami.FormData.label: ""
+            visible: root.cfg_WeatherEnabled && root.weatherAdvOpen
+            text: "Скинути розширені налаштування погоди"
+            onClicked: {
+                root.cfg_WeatherFont = ""
+                root.cfg_WeatherOffsetX = 0.0; root.cfg_WeatherOffsetY = 0.0
+                root.cfg_WeatherBgOpacity = -1.0; root.cfg_WeatherBgColor = "#0D1018"
+                root.cfg_WeatherRadius = -1; root.cfg_WeatherBorderWidth = -1
+                root.cfg_WeatherUseFahrenheit = false
+            }
         }
 
         FitComboBox {
@@ -2784,14 +3217,21 @@ ColumnLayout {
             else if (targetKey === "clock") root.cfg_ClockCustomColor = hex
             else if (targetKey === "sysmon") root.cfg_SysMonCustomColor = hex
             else if (targetKey === "weather") root.cfg_WeatherCustomColor = hex
+            else if (targetKey === "vignette") root.cfg_VignetteColor = hex
+            else if (targetKey === "clockBg") root.cfg_ClockBgColor = hex
+            else if (targetKey === "sysmonBg") root.cfg_SysMonBgColor = hex
+            else if (targetKey === "weatherBg") root.cfg_WeatherBgColor = hex
         }
     }
 
     FontDialog {
         id: clockFontDialog
-        title: "Оберіть шрифт для годинника RWall"
+        property string targetKey: "clock"
+        title: "Оберіть шрифт для віджета RWall"
         onAccepted: {
-            root.cfg_ClockFont = selectedFont.family
+            if (targetKey === "sysmon") root.cfg_SysMonFont = selectedFont.family
+            else if (targetKey === "weather") root.cfg_WeatherFont = selectedFont.family
+            else root.cfg_ClockFont = selectedFont.family
         }
     }
 }

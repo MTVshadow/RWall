@@ -66,8 +66,11 @@ struct alignas(16) WallpaperUbo {
     float fxAudio[4];   // fxAudioMask, fxAudioStrength, kickPulse, highPulse
     float gfx0[4];      // antiAliasing (0..2), postProcessing (0..2), lightingMode (0..2), reflectionMode (0..2)
     float gfx1[4];      // graphicsStrength (0.1..1.5), reserved...
+    float blurCfg[4];   // blurMode (0..2), blurStrength (0..1), blurRadius (0.5..3.0), reserved
+    float vigCfg[4];    // vignetteEnabled (0/1), vignetteStrength (0..1), vignetteRadius (0.1..1.2), vignetteSoftness (0.03..1.0)
+    float vigColor[4];  // vignetteColor.rgb, reserved
 };
-static_assert(sizeof(WallpaperUbo) == 768, "WallpaperUbo must match std140 layout");
+static_assert(sizeof(WallpaperUbo) == 816, "WallpaperUbo must match std140 layout");
 
 QSGMaterialType *materialTypeForShader(const QString &qsbPath) {
     static QSGMaterialType builtinType;
@@ -365,6 +368,9 @@ public:
     float fxAudio[4] = {81919.0f, 0.85f, 0.0f, 0.0f};
     float gfx0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     float gfx1[4] = {0.75f, 0.0f, 0.0f, 0.0f};
+    float blurCfg[4] = {0.0f, 0.65f, 1.0f, 0.0f};
+    float vigCfg[4] = {0.0f, 0.55f, 0.62f, 0.45f};
+    float vigColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     QString customFragQsb;
     bool hasOverlay = false;
     bool hasPrev = false;
@@ -505,6 +511,9 @@ public:
         std::memcpy(ubo.fxAudio, mat->fxAudio, sizeof(ubo.fxAudio));
         std::memcpy(ubo.gfx0, mat->gfx0, sizeof(ubo.gfx0));
         std::memcpy(ubo.gfx1, mat->gfx1, sizeof(ubo.gfx1));
+        std::memcpy(ubo.blurCfg, mat->blurCfg, sizeof(ubo.blurCfg));
+        std::memcpy(ubo.vigCfg, mat->vigCfg, sizeof(ubo.vigCfg));
+        std::memcpy(ubo.vigColor, mat->vigColor, sizeof(ubo.vigColor));
 
         std::memcpy(buf->data(), &ubo, sizeof(ubo));
         return true;
@@ -1232,6 +1241,69 @@ void RWallItem::setGraphicsStrength(double strength) {
     }
     m_graphicsStrength = clamped;
     Q_EMIT graphicsStrengthChanged();
+    update();
+}
+
+void RWallItem::setBlurMode(int mode) {
+    const int clamped = std::clamp(mode, 0, 2);
+    if (m_blurMode == clamped) return;
+    m_blurMode = clamped;
+    Q_EMIT blurModeChanged();
+    update();
+}
+
+void RWallItem::setBlurStrength(double strength) {
+    const double clamped = std::clamp(strength, 0.0, 1.0);
+    if (qFuzzyCompare(m_blurStrength, clamped)) return;
+    m_blurStrength = clamped;
+    Q_EMIT blurStrengthChanged();
+    update();
+}
+
+void RWallItem::setBlurRadius(double radius) {
+    const double clamped = std::clamp(radius, 0.4, 3.0);
+    if (qFuzzyCompare(m_blurRadius, clamped)) return;
+    m_blurRadius = clamped;
+    Q_EMIT blurRadiusChanged();
+    update();
+}
+
+void RWallItem::setVignetteEnabled(bool enabled) {
+    if (m_vignetteEnabled == enabled) return;
+    m_vignetteEnabled = enabled;
+    Q_EMIT vignetteEnabledChanged();
+    update();
+}
+
+void RWallItem::setVignetteStrength(double strength) {
+    const double clamped = std::clamp(strength, 0.0, 1.0);
+    if (qFuzzyCompare(m_vignetteStrength, clamped)) return;
+    m_vignetteStrength = clamped;
+    Q_EMIT vignetteStrengthChanged();
+    update();
+}
+
+void RWallItem::setVignetteRadius(double radius) {
+    const double clamped = std::clamp(radius, 0.10, 1.20);
+    if (qFuzzyCompare(m_vignetteRadius, clamped)) return;
+    m_vignetteRadius = clamped;
+    Q_EMIT vignetteRadiusChanged();
+    update();
+}
+
+void RWallItem::setVignetteSoftness(double softness) {
+    const double clamped = std::clamp(softness, 0.03, 1.0);
+    if (qFuzzyCompare(m_vignetteSoftness, clamped)) return;
+    m_vignetteSoftness = clamped;
+    Q_EMIT vignetteSoftnessChanged();
+    update();
+}
+
+void RWallItem::setVignetteColor(const QString &hex) {
+    const QString trimmed = hex.trimmed();
+    if (m_vignetteColor == trimmed) return;
+    m_vignetteColor = trimmed;
+    Q_EMIT vignetteColorChanged();
     update();
 }
 
@@ -2242,6 +2314,19 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
     mat->gfx1[1] = 0.0f;
     mat->gfx1[2] = 0.0f;
     mat->gfx1[3] = 0.0f;
+    mat->blurCfg[0] = static_cast<float>(m_blurMode);
+    mat->blurCfg[1] = static_cast<float>(m_blurStrength);
+    mat->blurCfg[2] = static_cast<float>(m_blurRadius);
+    mat->blurCfg[3] = 0.0f;
+    mat->vigCfg[0] = m_vignetteEnabled ? 1.0f : 0.0f;
+    mat->vigCfg[1] = static_cast<float>(m_vignetteStrength);
+    mat->vigCfg[2] = static_cast<float>(m_vignetteRadius);
+    mat->vigCfg[3] = static_cast<float>(m_vignetteSoftness);
+    const QColor vc = QColor::isValidColorName(m_vignetteColor) ? QColor(m_vignetteColor) : QColor(0, 0, 0);
+    mat->vigColor[0] = static_cast<float>(vc.redF());
+    mat->vigColor[1] = static_cast<float>(vc.greenF());
+    mat->vigColor[2] = static_cast<float>(vc.blueF());
+    mat->vigColor[3] = 1.0f;
 
     RWallRenderState state{};
     if (m_viewId != 0 && rwall_acquire_frame(m_viewId, &state) != 0) {

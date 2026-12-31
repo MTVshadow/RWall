@@ -332,5 +332,122 @@
         <entry name="GraphicsStrength" type="Double">
             <default>0.75</default>
         </entry>
+        <entry name="BlurMode" type="Int">
+            <default>0</default>
+        </entry>
+        <entry name="BlurStrength" type="Double">
+            <default>0.65</default>
+        </entry>
+        <entry name="BlurRadius" type="Double">
+            <default>1.0</default>
+        </entry>
+        <entry name="VignetteEnabled" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="VignetteStrength" type="Double">
+            <default>0.55</default>
+        </entry>
+        <entry name="VignetteRadius" type="Double">
+            <default>0.62</default>
+        </entry>
+        <entry name="VignetteSoftness" type="Double">
+            <default>0.45</default>
+        </entry>
+        <entry name="VignetteColor" type="String">
+            <default>#000000</default>
+        </entry>
+        <entry name="ClockOffsetX" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="ClockOffsetY" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="ClockBgOpacity" type="Double">
+            <default>-1.0</default>
+        </entry>
+        <entry name="ClockBgColor" type="String">
+            <default>#0D1018</default>
+        </entry>
+        <entry name="ClockRadius" type="Int">
+            <default>-1</default>
+        </entry>
+        <entry name="ClockBorderWidth" type="Int">
+            <default>-1</default>
+        </entry>
+        <entry name="ClockLetterSpacing" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="SysMonFont" type="String">
+            <default></default>
+        </entry>
+        <entry name="SysMonOffsetX" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="SysMonOffsetY" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="SysMonBgOpacity" type="Double">
+            <default>-1.0</default>
+        </entry>
+        <entry name="SysMonBgColor" type="String">
+            <default>#0D1018</default>
+        </entry>
+        <entry name="SysMonRadius" type="Int">
+            <default>-1</default>
+        </entry>
+        <entry name="SysMonBorderWidth" type="Int">
+            <default>-1</default>
+        </entry>
+        <entry name="SysMonShowCpu" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="SysMonShowRam" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="SysMonShowVram" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="SysMonShowBars" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="SysMonIntervalMs" type="Int">
+            <default>2000</default>
+        </entry>
+        <entry name="WeatherFont" type="String">
+            <default></default>
+        </entry>
+        <entry name="WeatherOffsetX" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="WeatherOffsetY" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="WeatherBgOpacity" type="Double">
+            <default>-1.0</default>
+        </entry>
+        <entry name="WeatherBgColor" type="String">
+            <default>#0D1018</default>
+        </entry>
+        <entry name="WeatherRadius" type="Int">
+            <default>-1</default>
+        </entry>
+        <entry name="WeatherBorderWidth" type="Int">
+            <default>-1</default>
+        </entry>
+        <entry name="WeatherUseFahrenheit" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="WeatherShowCity" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="WeatherShowCondition" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="WeatherShowWind" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="WeatherShowHumidity" type="Bool">
+            <default>true</default>
+        </entry>
     </group>
 </kcfg>

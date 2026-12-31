@@ -13,9 +13,37 @@ Item {
     property string colorMode: "white"        // white | auto | custom
     property color customColor: "#FFFFFF"
     property color accentColor: "#73D9FF"
+    property string fontFamily: ""
+    property double offsetX: 0.0
+    property double offsetY: 0.0
+    property double bgOpacity: -1.0
+    property color bgColor: "#0D1018"
+    property int cornerRadius: -1
+    property int borderWidth: -1
+    property bool useFahrenheit: false
+    property bool showCity: true
+    property bool showCondition: true
+    property bool showWind: true
+    property bool showHumidity: true
     property bool audioReactEnabled: false
     property double audioKick: 0.0
     property bool paused: false
+
+    function formatTemp(tempC) {
+        if (useFahrenheit) return Math.round(tempC * 9.0 / 5.0 + 32.0) + "°F"
+        return Math.round(tempC) + "°C"
+    }
+
+    function detailLine() {
+        if (!weather) return ""
+        const parts = []
+        if (showCondition && weather.conditionText) parts.push(weather.conditionText)
+        if (showWind) parts.push(Math.round(weather.windKmh) + " км/год")
+        if (showHumidity) parts.push(weather.humidityPct + "%")
+        return parts.join("  •  ")
+    }
+
+    readonly property string resolvedFont: (fontFamily && fontFamily.trim().length > 0) ? fontFamily.trim() : (isCyber ? "monospace" : "")
 
     visible: active && weather !== null && weather.valid && width > 180 && height > 140
     opacity: visible ? 1.0 : 0.0
@@ -55,13 +83,13 @@ Item {
             let baseX = (weatherRoot.width - card.width) * 0.5
             if (weatherRoot.widgetPosition.indexOf("left") !== -1) baseX = weatherRoot.marginX
             else if (weatherRoot.widgetPosition.indexOf("right") !== -1) baseX = weatherRoot.width - card.width - weatherRoot.marginX
-            return baseX - weatherRoot.glowPad
+            return baseX + Math.round(weatherRoot.offsetX * weatherRoot.width) - weatherRoot.glowPad
         }
         y: {
             let baseY = (weatherRoot.height - card.height) * 0.5
             if (weatherRoot.widgetPosition.indexOf("top") !== -1) baseY = weatherRoot.marginY
             else if (weatherRoot.widgetPosition.indexOf("bottom") !== -1) baseY = weatherRoot.height - card.height - weatherRoot.marginY
-            return baseY - weatherRoot.glowPad
+            return baseY + Math.round(weatherRoot.offsetY * weatherRoot.height) - weatherRoot.glowPad
         }
 
         // True GPU Gaussian Neon Glow behind the card (0 FPS idle, pulses smoothly on audio kick!)
@@ -107,15 +135,20 @@ Item {
                 id: card
                 x: weatherRoot.glowPad
                 y: weatherRoot.glowPad
-                width: Math.round(contentRow.implicitWidth + (weatherRoot.isPill ? 44 * weatherRoot.unitScale : (weatherRoot.widgetStyle === "minimal" ? 16 * weatherRoot.unitScale : 44 * weatherRoot.unitScale)))
-                height: Math.round(contentRow.implicitHeight + (weatherRoot.isPill ? 20 * weatherRoot.unitScale : (weatherRoot.widgetStyle === "minimal" ? 10 * weatherRoot.unitScale : 30 * weatherRoot.unitScale)))
+                readonly property bool hasCustomFrame: weatherRoot.bgOpacity > 0.01 || weatherRoot.borderWidth > 0
+                width: Math.round(contentRow.implicitWidth + (weatherRoot.isPill ? 44 * weatherRoot.unitScale : ((weatherRoot.widgetStyle === "minimal" && !hasCustomFrame) ? 16 * weatherRoot.unitScale : 44 * weatherRoot.unitScale)))
+                height: Math.round(contentRow.implicitHeight + (weatherRoot.isPill ? 20 * weatherRoot.unitScale : ((weatherRoot.widgetStyle === "minimal" && !hasCustomFrame) ? 10 * weatherRoot.unitScale : 30 * weatherRoot.unitScale)))
                 radius: {
+                    if (weatherRoot.cornerRadius >= 0) return Math.round(weatherRoot.cornerRadius * weatherRoot.unitScale)
                     if (weatherRoot.isPill) return height * 0.5
                     if (weatherRoot.isCyber) return Math.round(4 * weatherRoot.unitScale)
-                    if (weatherRoot.isGlass || weatherRoot.isNeon || weatherRoot.isAurora || weatherRoot.isOutline) return Math.round(20 * weatherRoot.unitScale)
+                    if (weatherRoot.isGlass || weatherRoot.isNeon || weatherRoot.isAurora || weatherRoot.isOutline || hasCustomFrame) return Math.round(20 * weatherRoot.unitScale)
                     return 0
                 }
                 color: {
+                    if (weatherRoot.bgOpacity >= 0.0) {
+                        return Qt.rgba(weatherRoot.bgColor.r, weatherRoot.bgColor.g, weatherRoot.bgColor.b, weatherRoot.bgOpacity)
+                    }
                     if (weatherRoot.isGlass || weatherRoot.isPill) return Qt.rgba(0.05, 0.06, 0.10, 0.48)
                     if (weatherRoot.isNeon) return Qt.rgba(0.03, 0.04, 0.08, 0.42)
                     if (weatherRoot.isCyber) return Qt.rgba(0.04, 0.07, 0.11, 0.58)
@@ -123,6 +156,7 @@ Item {
                     return "transparent"
                 }
                 border.width: {
+                    if (weatherRoot.borderWidth >= 0) return weatherRoot.borderWidth
                     if (weatherRoot.isNeon) return Math.max(1.5, Math.round(2 * weatherRoot.unitScale))
                     if (weatherRoot.isOutline) return Math.max(1.5, Math.round(1.8 * weatherRoot.unitScale))
                     if (weatherRoot.isGlass || weatherRoot.isPill || weatherRoot.isCyber || weatherRoot.isAurora) return 1
@@ -132,8 +166,8 @@ Item {
                     if (weatherRoot.isNeon) return Qt.rgba(weatherRoot.neonHaloColor.r, weatherRoot.neonHaloColor.g, weatherRoot.neonHaloColor.b, 0.92)
                     if (weatherRoot.isCyber) return Qt.rgba(weatherRoot.neonHaloColor.r, weatherRoot.neonHaloColor.g, weatherRoot.neonHaloColor.b, 0.62)
                     if (weatherRoot.isOutline) return Qt.rgba(weatherRoot.resolvedColor.r, weatherRoot.resolvedColor.g, weatherRoot.resolvedColor.b, 0.65)
-                    if (weatherRoot.isGlass || weatherRoot.isPill || weatherRoot.isAurora) {
-                        return Qt.rgba(weatherRoot.resolvedColor.r, weatherRoot.resolvedColor.g, weatherRoot.resolvedColor.b, 0.28)
+                    if (weatherRoot.isGlass || weatherRoot.isPill || weatherRoot.isAurora || weatherRoot.borderWidth > 0) {
+                        return Qt.rgba(weatherRoot.resolvedColor.r, weatherRoot.resolvedColor.g, weatherRoot.resolvedColor.b, weatherRoot.borderWidth > 0 ? 0.50 : 0.28)
                     }
                     return "transparent"
                 }
@@ -142,7 +176,7 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     radius: parent.radius
-                    visible: weatherRoot.isAurora
+                    visible: weatherRoot.isAurora && weatherRoot.bgOpacity < 0.0
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop {
@@ -216,8 +250,9 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
 
                         Text {
-                            text: weatherRoot.weather ? (Math.round(weatherRoot.weather.temperatureC) + "°C") : ""
+                            text: weatherRoot.weather ? weatherRoot.formatTemp(weatherRoot.weather.temperatureC) : ""
                             color: weatherRoot.resolvedColor
+                            font.family: weatherRoot.resolvedFont
                             font.pixelSize: Math.max(16, Math.round(24 * weatherRoot.unitScale))
                             font.weight: Font.DemiBold
                             anchors.verticalCenter: parent.verticalCenter
@@ -225,10 +260,16 @@ Item {
                         }
 
                         Text {
-                            text: weatherRoot.weather
-                                ? (weatherRoot.weather.resolvedCity + "  •  " + weatherRoot.weather.conditionText)
-                                : ""
+                            visible: text.length > 0
+                            text: {
+                                if (!weatherRoot.weather) return ""
+                                const parts = []
+                                if (weatherRoot.showCity && weatherRoot.weather.resolvedCity) parts.push(weatherRoot.weather.resolvedCity)
+                                if (weatherRoot.showCondition && weatherRoot.weather.conditionText) parts.push(weatherRoot.weather.conditionText)
+                                return parts.join("  •  ")
+                            }
                             color: Qt.rgba(weatherRoot.resolvedColor.r, weatherRoot.resolvedColor.g, weatherRoot.resolvedColor.b, 0.84)
+                            font.family: weatherRoot.resolvedFont
                             font.pixelSize: Math.max(10, Math.round(14 * weatherRoot.unitScale))
                             anchors.verticalCenter: parent.verticalCenter
                             renderType: Text.NativeRendering
@@ -259,26 +300,27 @@ Item {
 
                                 Text {
                                     id: tempText
-                                    text: weatherRoot.weather ? (Math.round(weatherRoot.weather.temperatureC) + "°C") : ""
+                                    text: weatherRoot.weather ? weatherRoot.formatTemp(weatherRoot.weather.temperatureC) : ""
                                     color: weatherRoot.isNeon
                                         ? Qt.lighter(weatherRoot.neonHaloColor, 1.48)
                                         : weatherRoot.resolvedColor
                                     font.pixelSize: Math.max(18, Math.round(34 * weatherRoot.unitScale))
                                     font.weight: Font.DemiBold
-                                    font.family: weatherRoot.isCyber ? "monospace" : ""
+                                    font.family: weatherRoot.resolvedFont
                                     font.letterSpacing: weatherRoot.isNeon || weatherRoot.isCyber ? 1.5 : 0
                                     renderType: Text.NativeRendering
                                 }
                             }
 
                             Text {
+                                visible: weatherRoot.showCity
                                 text: weatherRoot.weather
                                     ? (weatherRoot.isCyber ? weatherRoot.weather.resolvedCity.toUpperCase() : weatherRoot.weather.resolvedCity)
                                     : ""
                                 color: Qt.rgba(weatherRoot.resolvedColor.r, weatherRoot.resolvedColor.g, weatherRoot.resolvedColor.b, 0.90)
                                 font.pixelSize: Math.max(11, Math.round(16 * weatherRoot.unitScale))
                                 font.weight: Font.Medium
-                                font.family: weatherRoot.isCyber ? "monospace" : ""
+                                font.family: weatherRoot.resolvedFont
                                 style: weatherRoot.isNeon ? Text.Normal : Text.Outline
                                 styleColor: Qt.rgba(0, 0, 0, 0.55)
                                 anchors.verticalCenter: parent.verticalCenter
@@ -287,14 +329,11 @@ Item {
                         }
 
                         Text {
-                            text: weatherRoot.weather
-                                ? (weatherRoot.weather.conditionText
-                                   + "  •  " + Math.round(weatherRoot.weather.windKmh) + " км/год"
-                                   + "  •  " + weatherRoot.weather.humidityPct + "%")
-                                : ""
+                            visible: text.length > 0
+                            text: weatherRoot.detailLine()
                             color: Qt.rgba(weatherRoot.resolvedColor.r, weatherRoot.resolvedColor.g, weatherRoot.resolvedColor.b, 0.86)
                             font.pixelSize: Math.max(10, Math.round(13 * weatherRoot.unitScale))
-                            font.family: weatherRoot.isCyber ? "monospace" : ""
+                            font.family: weatherRoot.resolvedFont
                             style: weatherRoot.isNeon ? Text.Normal : Text.Outline
                             styleColor: Qt.rgba(0, 0, 0, 0.58)
                             renderType: Text.NativeRendering
