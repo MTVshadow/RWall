@@ -725,6 +725,10 @@ void RWallItem::onRustNotify(void *userData) {
 }
 
 void RWallItem::hoverMoveEvent(QHoverEvent *event) {
+    if (!isVisible() || m_isPreview || m_paused || (m_viewId != 0 && rwall_is_paused(m_viewId) != 0)) {
+        QQuickItem::hoverMoveEvent(event);
+        return;
+    }
     if (width() > 1.0 && height() > 1.0) {
         const QPointF p = event->position();
         m_mouseTarget = QPointF(
@@ -745,9 +749,27 @@ void RWallItem::hoverMoveEvent(QHoverEvent *event) {
     QQuickItem::hoverMoveEvent(event);
 }
 
+void RWallItem::itemChange(ItemChange change, const ItemChangeData &value) {
+    QQuickItem::itemChange(change, value);
+    if (change == ItemVisibleHasChanged) {
+        if (!value.boolValue) {
+            m_fxRepaintTimer.stop();
+            m_mouseTimer.stop();
+            m_mouseVel = 0.0f;
+        } else {
+            updateMousePolling();
+            update();
+        }
+    }
+}
+
 void RWallItem::updateMousePolling() {
+    const bool enginePaused = m_paused || (m_viewId != 0 && rwall_is_paused(m_viewId) != 0);
     const bool wantMouse =
-        isVisible() && (m_mouseParallax > 0.001 || (m_effectsMask & ((1 << 13) | (1 << 3))) != 0) && !m_paused;
+        isVisible()
+        && !m_isPreview
+        && !enginePaused
+        && (m_mouseParallax > 0.001 || (m_effectsMask & ((1 << 13) | (1 << 3))) != 0);
     if (wantMouse) {
         if (!m_mouseTimer.isActive()) {
             m_mouseTimer.setInterval(16);
@@ -1478,6 +1500,7 @@ void RWallItem::setIsPreview(bool preview) {
         return;
     }
     m_isPreview = preview;
+    updateMousePolling();
     Q_EMIT isPreviewChanged();
 }
 
@@ -2012,6 +2035,31 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
     if (m_viewId != 0 && rwall_acquire_frame(m_viewId, &state) != 0) {
         auto frameGuard = std::make_shared<RustFrameGuard>(state.handle);
         const bool isPaused = state.paused != 0;
+
+        // Keep QML `paused` property synced with Rust-side pause reasons
+        // (GameMode, LockScreen, Battery, CLI `rwall pause`) so ALL QML animations
+        // (vinyl spin, widget effects, timers) drop cleanly to 0% GPU while paused!
+        if (isPaused != m_paused) {
+            auto token = m_token;
+            if (QCoreApplication *app = QCoreApplication::instance()) {
+                QMetaObject::invokeMethod(
+                    app,
+                    [token, isPaused]() {
+                        if (token->alive.load(std::memory_order_acquire) && token->item) {
+                            if (token->item->m_paused != isPaused) {
+                                token->item->m_paused = isPaused;
+                                if (isPaused) {
+                                    token->item->m_fxRepaintTimer.stop();
+                                }
+                                token->item->updateMousePolling();
+                                Q_EMIT token->item->pausedChanged();
+                            }
+                        }
+                    },
+                    Qt::QueuedConnection
+                );
+            }
+        }
 
         if (state.generation != node->uploadedGen && state.data != nullptr && state.width > 0 && state.height > 0) {
             PlaneTextures newTex = uploadFrameTextures(window(), state, frameGuard);

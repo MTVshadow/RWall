@@ -13,6 +13,7 @@ Item {
     property string colorMode: "white"        // white | auto | custom
     property color customColor: "#FFFFFF"
     property color accentColor: "#73D9FF"
+    property bool audioReactEnabled: false
     property double audioKick: 0.0
     property bool paused: false
 
@@ -42,21 +43,14 @@ Item {
     readonly property int marginY: Math.round(Math.max(24, height * 0.052))
     readonly property int glowPad: Math.round(28 * unitScale)
 
-    property double glowBreath: 1.0
-    SequentialAnimation on glowBreath {
-        running: weatherRoot.visible && weatherRoot.hasGlow && !weatherRoot.paused
-        loops: Animation.Infinite
-        NumberAnimation { from: 0.82; to: 1.15; duration: 2200; easing.type: Easing.InOutSine }
-        NumberAnimation { from: 1.15; to: 0.82; duration: 2200; easing.type: Easing.InOutSine }
-    }
-
     Item {
         id: anchorBox
         width: card.width + weatherRoot.glowPad * 2
         height: card.height + weatherRoot.glowPad * 2
         opacity: weatherRoot.widgetOpacity
         scale: 1.0 + Math.min(0.05, weatherRoot.audioKick * 0.020)
-        layer.enabled: (weatherRoot.hasGlow || weatherRoot.audioKick > 0.08) && weatherRoot.widgetOpacity < 0.99
+        // Stable FBO flag (never toggled per beat to prevent GPU FBO thrashing)
+        layer.enabled: weatherRoot.hasGlow && weatherRoot.widgetOpacity < 0.99
         x: {
             let baseX = (weatherRoot.width - card.width) * 0.5
             if (weatherRoot.widgetPosition.indexOf("left") !== -1) baseX = weatherRoot.marginX
@@ -70,7 +64,7 @@ Item {
             return baseY - weatherRoot.glowPad
         }
 
-        // True GPU Gaussian Neon Glow behind the card (pulses with audio kick!)
+        // True GPU Gaussian Neon Glow behind the card (0 FPS idle, pulses smoothly on audio kick!)
         MultiEffect {
             visible: weatherRoot.hasGlow
             source: weatherRoot.hasGlow ? cardContainer : null
@@ -82,13 +76,17 @@ Item {
             saturation: 0.45
             colorization: weatherRoot.isNeon ? 0.82 : 0.48
             colorizationColor: weatherRoot.neonHaloColor
-            opacity: Math.min(1.0, (weatherRoot.isNeon ? 0.85 : 0.55) * weatherRoot.glowBreath + weatherRoot.audioKick * 0.35)
+            opacity: Math.min(1.0, (weatherRoot.isNeon ? 0.86 : 0.58) + weatherRoot.audioKick * 0.35)
         }
 
-        // Second tighter core glow for unmistakable real neon tubes (flares on kick)
+        // Second tighter core glow — source stays statically bound so beats modulate opacity with 0 FBO reallocations
         MultiEffect {
-            visible: weatherRoot.isNeon || weatherRoot.audioKick > 0.08
-            source: (weatherRoot.isNeon || weatherRoot.audioKick > 0.08) ? cardContainer : null
+            readonly property bool pipelineActive: weatherRoot.isNeon || weatherRoot.audioReactEnabled
+            opacity: weatherRoot.isNeon
+                ? Math.min(1.0, 0.80 + weatherRoot.audioKick * 0.40)
+                : Math.min(0.80, weatherRoot.audioKick * 0.60)
+            visible: pipelineActive && opacity > 0.01
+            source: pipelineActive ? cardContainer : null
             anchors.fill: cardContainer
             blurEnabled: true
             blur: Math.min(1.0, 0.48 + weatherRoot.audioKick * 0.35)
@@ -96,9 +94,6 @@ Item {
             brightness: Math.min(0.85, 0.12 + weatherRoot.audioKick * 0.55)
             colorization: 0.68
             colorizationColor: weatherRoot.neonHaloColor
-            opacity: weatherRoot.isNeon
-                ? Math.min(1.0, 0.78 * weatherRoot.glowBreath + weatherRoot.audioKick * 0.40)
-                : Math.min(0.80, weatherRoot.audioKick * 0.60)
         }
 
         Item {

@@ -15,6 +15,7 @@ Item {
     property color accentColor: "#73D9FF"
     property bool showGpu: true
     property bool showTemp: true
+    property bool audioReactEnabled: false
     property double audioKick: 0.0
     property bool paused: false
 
@@ -44,7 +45,8 @@ Item {
         height: card.height + sysRoot.glowPad * 2
         opacity: sysRoot.widgetOpacity
         scale: 1.0 + Math.min(0.05, sysRoot.audioKick * 0.020)
-        layer.enabled: (sysRoot.isNeon || sysRoot.audioKick > 0.08) && sysRoot.widgetOpacity < 0.99
+        // Stable FBO flag (never toggled per beat to prevent GPU FBO thrashing)
+        layer.enabled: sysRoot.isNeon && sysRoot.widgetOpacity < 0.99
         x: {
             let baseX = (sysRoot.width - card.width) * 0.5
             if (sysRoot.widgetPosition.indexOf("left") !== -1) baseX = sysRoot.marginPx
@@ -59,8 +61,12 @@ Item {
         }
 
         MultiEffect {
-            visible: sysRoot.isNeon || sysRoot.audioKick > 0.08
-            source: (sysRoot.isNeon || sysRoot.audioKick > 0.08) ? cardContainer : null
+            readonly property bool pipelineActive: sysRoot.isNeon || sysRoot.audioReactEnabled
+            opacity: sysRoot.isNeon
+                ? Math.min(1.0, 0.84 + sysRoot.audioKick * 0.35)
+                : Math.min(0.80, sysRoot.audioKick * 0.60)
+            visible: pipelineActive && opacity > 0.01
+            source: pipelineActive ? cardContainer : null
             anchors.fill: cardContainer
             blurEnabled: true
             blur: sysRoot.isNeon ? 0.95 : Math.min(0.95, 0.45 + sysRoot.audioKick * 0.45)
@@ -68,9 +74,6 @@ Item {
             brightness: Math.min(0.85, (sysRoot.isNeon ? 0.25 : 0.10) + sysRoot.audioKick * 0.50)
             colorization: 0.80
             colorizationColor: sysRoot.neonHaloColor
-            opacity: sysRoot.isNeon
-                ? Math.min(1.0, 0.84 + sysRoot.audioKick * 0.35)
-                : Math.min(0.80, sysRoot.audioKick * 0.60)
         }
 
         Item {

@@ -18,6 +18,7 @@ Item {
     property color accentColor: "#73D9FF"
     property string fontFamily: ""
     property string fontWeight: "auto"       // auto | light | normal | demibold | bold
+    property bool audioReactEnabled: false
     property double audioKick: 0.0
     property bool paused: false
 
@@ -168,7 +169,8 @@ Item {
         height: clockCard.height + clockRoot.glowPad * 2
         opacity: clockRoot.clockOpacity * clockRoot.pulseFactor
         scale: 1.0 + Math.min(0.06, clockRoot.audioKick * 0.025)
-        layer.enabled: (clockRoot.useGpuGlow || clockRoot.audioKick > 0.08) && (clockRoot.clockOpacity < 0.99)
+        // Stable FBO flag (never toggled on per-beat audioKick to avoid GPU FBO thrashing)
+        layer.enabled: clockRoot.useGpuGlow && (clockRoot.clockOpacity < 0.99)
 
         x: {
             let baseX = (clockRoot.width - clockCard.width) * 0.5
@@ -197,10 +199,14 @@ Item {
             opacity: Math.min(1.0, ((clockRoot.isNeon || clockRoot.clockEffect === "glow") ? 0.88 : 0.65) + clockRoot.audioKick * 0.28)
         }
 
-        // Tighter inner neon tube halo for crisp glow
+        // Tighter inner neon tube halo — source stays statically bound so beats modulate GPU opacity with 0 FBO reallocations
         MultiEffect {
-            visible: clockRoot.isNeon || clockRoot.clockEffect === "glow" || clockRoot.audioKick > 0.08
-            source: (clockRoot.isNeon || clockRoot.clockEffect === "glow" || clockRoot.audioKick > 0.08) ? clockContainer : null
+            readonly property bool pipelineActive: clockRoot.isNeon || clockRoot.clockEffect === "glow" || clockRoot.audioReactEnabled
+            opacity: (clockRoot.isNeon || clockRoot.clockEffect === "glow")
+                ? Math.min(1.0, 0.78 + clockRoot.audioKick * 0.35)
+                : Math.min(0.85, clockRoot.audioKick * 0.65)
+            visible: pipelineActive && opacity > 0.01
+            source: pipelineActive ? clockContainer : null
             anchors.fill: clockContainer
             blurEnabled: true
             blur: Math.min(1.0, 0.45 + clockRoot.audioKick * 0.35)
@@ -208,9 +214,6 @@ Item {
             brightness: Math.min(0.8, 0.15 + clockRoot.audioKick * 0.50)
             colorization: 0.70
             colorizationColor: clockRoot.neonHaloColor
-            opacity: (clockRoot.isNeon || clockRoot.clockEffect === "glow")
-                ? Math.min(1.0, 0.78 + clockRoot.audioKick * 0.35)
-                : Math.min(0.85, clockRoot.audioKick * 0.65)
         }
 
         Item {

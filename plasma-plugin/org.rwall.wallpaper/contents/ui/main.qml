@@ -237,6 +237,7 @@ WallpaperItem {
         colorMode: root.configuration.ClockColorMode || "white"
         customColor: root.configuration.ClockCustomColor || "#FFFFFF"
         accentColor: engineView.accentColor
+        audioReactEnabled: root.audioActiveForWidgets && root.configuration.ClockAudioReact === true
         audioKick: root.clockKickValue
         paused: engineView.paused
     }
@@ -254,6 +255,7 @@ WallpaperItem {
         accentColor: engineView.accentColor
         showGpu: root.configuration.SysMonShowGpu !== undefined ? root.configuration.SysMonShowGpu : true
         showTemp: root.configuration.SysMonShowTemp !== undefined ? root.configuration.SysMonShowTemp : true
+        audioReactEnabled: root.audioActiveForWidgets && root.configuration.SysMonAudioReact === true
         audioKick: root.sysMonKickValue
         paused: engineView.paused
     }
@@ -270,6 +272,7 @@ WallpaperItem {
         colorMode: root.configuration.WeatherColorMode || "white"
         customColor: root.configuration.WeatherCustomColor || "#FFFFFF"
         accentColor: engineView.accentColor
+        audioReactEnabled: root.audioActiveForWidgets && root.configuration.WeatherAudioReact === true
         audioKick: root.weatherKickValue
         paused: engineView.paused
     }

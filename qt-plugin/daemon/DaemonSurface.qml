@@ -216,6 +216,7 @@ Item {
             item.colorMode = Qt.binding(() => root.cfgStr("ClockColorMode", "white"))
             item.customColor = Qt.binding(() => root.cfgStr("ClockCustomColor", "#FFFFFF"))
             item.accentColor = Qt.binding(() => engineView.accentColor)
+            item.audioReactEnabled = Qt.binding(() => root.audioActiveForWidgets && root.cfgBool("ClockAudioReact", false))
             item.audioKick = Qt.binding(() => root.clockKickValue)
             item.paused = Qt.binding(() => engineView.paused)
         }
@@ -236,6 +237,7 @@ Item {
             item.accentColor = Qt.binding(() => engineView.accentColor)
             item.showGpu = Qt.binding(() => root.cfgBool("SysMonShowGpu", true))
             item.showTemp = Qt.binding(() => root.cfgBool("SysMonShowTemp", true))
+            item.audioReactEnabled = Qt.binding(() => root.audioActiveForWidgets && root.cfgBool("SysMonAudioReact", false))
             item.audioKick = Qt.binding(() => root.sysMonKickValue)
             item.paused = Qt.binding(() => engineView.paused)
         }
@@ -255,6 +257,7 @@ Item {
             item.colorMode = Qt.binding(() => root.cfgStr("WeatherColorMode", "white"))
             item.customColor = Qt.binding(() => root.cfgStr("WeatherCustomColor", "#FFFFFF"))
             item.accentColor = Qt.binding(() => engineView.accentColor)
+            item.audioReactEnabled = Qt.binding(() => root.audioActiveForWidgets && root.cfgBool("WeatherAudioReact", false))
             item.audioKick = Qt.binding(() => root.weatherKickValue)
             item.paused = Qt.binding(() => engineView.paused)
         }
