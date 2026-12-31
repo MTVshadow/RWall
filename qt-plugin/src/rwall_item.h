@@ -80,6 +80,9 @@ class RWallItem : public QQuickItem {
     Q_PROPERTY(QColor accentColor2 READ accentColor2 NOTIFY accentColorChanged)
     Q_PROPERTY(double audioBass READ audioBass NOTIFY audioBassChanged)
     Q_PROPERTY(double audioKick READ audioKick NOTIFY audioKickChanged)
+    Q_PROPERTY(double mouseX READ mouseX NOTIFY mousePosChanged)
+    Q_PROPERTY(double mouseY READ mouseY NOTIFY mousePosChanged)
+    Q_PROPERTY(double crtBulge READ crtBulge NOTIFY crtBulgeChanged)
     Q_PROPERTY(bool mprisPlaying READ mprisPlaying NOTIFY mprisChanged)
     Q_PROPERTY(QString mprisTitle READ mprisTitle NOTIFY mprisChanged)
     Q_PROPERTY(QString mprisArtist READ mprisArtist NOTIFY mprisChanged)
@@ -288,6 +291,14 @@ public:
     Q_INVOKABLE void setMprisPalette(const QColor &primary, const QColor &secondary);
     Q_INVOKABLE void clearMprisPalette();
 
+    double mouseX() const { return m_mouseSmooth.x(); }
+    double mouseY() const { return m_mouseSmooth.y(); }
+    double crtBulge() const {
+        const double iCrt = std::clamp(m_effectIntensity * static_cast<double>(m_fxParams[4][0]), 0.0, 1.0);
+        const double curve = std::clamp(static_cast<double>(m_fxParams[4][1]), 0.0, 2.0);
+        return 0.18 * iCrt * curve;
+    }
+
     bool mprisPlaying() const;
     QString mprisTitle() const;
     QString mprisArtist() const;
@@ -375,6 +386,8 @@ Q_SIGNALS:
     void accentColorChanged();
     void audioBassChanged();
     void audioKickChanged();
+    void mousePosChanged();
+    void crtBulgeChanged();
     void mprisChanged();
 
 protected:

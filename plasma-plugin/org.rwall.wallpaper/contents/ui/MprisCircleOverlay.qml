@@ -18,8 +18,14 @@ Item {
     property double circleScale: 1.0
     property double circleOpacity: 0.90
     property double audioBass: 0.0
+    property double audioKick: 0.0
+    property double mouseX: 0.5
+    property double mouseY: 0.5
+    property double mouseParallax: 0.0
+    property double fxAudioStrength: 0.85
     property bool crtActive: false
     property double crtIntensity: 0.0
+    property double crtBulge: -1.0
     property bool vizApplyEffects: false
     property color accentColor: "#73D9FF"
 
@@ -27,21 +33,57 @@ Item {
     readonly property double clampedCx: Math.max(0.05, Math.min(0.95, circleX))
     readonly property double clampedCy: Math.max(0.05, Math.min(0.95, circleY))
 
-    // Match the exact convex CRT dome magnification at (circleX, circleY) when CRT applies to the visualizer
-    readonly property double crtMag: {
-        if (!crtActive || !vizApplyEffects || crtIntensity <= 0.001) return 1.0
-        const nx = clampedCx * 2.0 - 1.0
-        const ny = clampedCy * 2.0 - 1.0
-        const dome = (1.0 - nx * nx) * (1.0 - ny * ny)
-        return 1.0 / Math.max(0.75, 1.0 - 0.18 * Math.max(0.0, Math.min(1.0, crtIntensity)) * dome)
+    // Exact inverse of wallpaper.frag parallax + audio zoom + convex CRT dome when vizApplyEffects is on
+    readonly property double effectiveBulge: (crtActive && vizApplyEffects)
+        ? (crtBulge >= 0.0 ? crtBulge : 0.18 * Math.max(0.0, Math.min(1.0, crtIntensity)))
+        : 0.0
+
+    readonly property double vizZoomPad: {
+        if (!vizApplyEffects) return 1.0
+        const p = Math.max(0.0, Math.min(1.0, mouseParallax))
+        const bassZoomScale = fxAudioStrength > 0.001
+            ? Math.max(0.25, Math.min(1.6, fxAudioStrength))
+            : 0.65
+        const z = 1.0 + p * 0.055 + (Math.max(0.0, audioBass) * 0.040 + Math.max(0.0, audioKick) * 0.022) * bassZoomScale
+        return z > 1.0005 ? z : 1.0
+    }
+
+    readonly property var warpedCenter: {
+        if (!vizApplyEffects) {
+            return { x: clampedCx, y: clampedCy, mag: 1.0 }
+        }
+        const p = Math.max(0.0, Math.min(1.0, mouseParallax))
+        const z = vizZoomPad
+        // Invert: uv = (crtUv - 0.5) / z + 0.5 + (0.5 - mousePos) * (0.042 * p)
+        let tx = 0.5 + ((clampedCx - 0.5) + (mouseX - 0.5) * (0.042 * p)) * z
+        let ty = 0.5 + ((clampedCy - 0.5) + (mouseY - 0.5) * (0.042 * p)) * z
+        let crtScale = 1.0
+        if (effectiveBulge > 0.0001) {
+            // Invert: warped = c * (1 - bulge * (1 - c.x^2) * (1 - c.y^2))
+            const wx = tx * 2.0 - 1.0
+            const wy = ty * 2.0 - 1.0
+            let cxn = wx
+            let cyn = wy
+            for (let it = 0; it < 2; ++it) {
+                const dome = Math.max(0.0, (1.0 - cxn * cxn) * (1.0 - cyn * cyn))
+                const denom = Math.max(0.70, 1.0 - effectiveBulge * dome)
+                cxn = wx / denom
+                cyn = wy / denom
+            }
+            const finalDome = Math.max(0.0, (1.0 - cxn * cxn) * (1.0 - cyn * cyn))
+            crtScale = 1.0 / Math.max(0.70, 1.0 - effectiveBulge * finalDome)
+            tx = cxn * 0.5 + 0.5
+            ty = cyn * 0.5 + 0.5
+        }
+        return { x: tx, y: ty, mag: z * crtScale }
     }
 
     readonly property double circleDiameter: Math.max(
         48,
-        Math.round(height * 0.312 * Math.max(0.35, Math.min(2.2, circleScale)) * crtMag)
+        Math.round(height * 0.312 * Math.max(0.35, Math.min(2.2, circleScale)))
     )
-    readonly property double cx: width * clampedCx
-    readonly property double cy: height * clampedCy
+    readonly property double cx: width * warpedCenter.x
+    readonly property double cy: height * warpedCenter.y
 
     visible: opacity > 0.01
     opacity: shouldShow ? Math.max(0.0, Math.min(1.0, circleOpacity)) : 0.0
@@ -165,13 +207,13 @@ Item {
         visible: mprisRoot.showArt && artLoader.status === Image.Ready
         width: mprisRoot.circleDiameter
         height: mprisRoot.circleDiameter
-        x: Math.round(mprisRoot.cx - width * 0.5)
-        y: Math.round(mprisRoot.cy - height * 0.5)
+        x: mprisRoot.cx - width * 0.5
+        y: mprisRoot.cy - height * 0.5
 
-        // Elastic kick pump synchronized with shader's `kickPump`
-        scale: 1.0 + Math.min(1.25, Math.max(0.0, mprisRoot.audioBass)) * 0.115
+        // Elastic kick pump synchronized with shader's `kickPump` + exact parallax/CRT magnification (GPU transform, 0 Canvas repaints!)
+        scale: mprisRoot.warpedCenter.mag * (1.0 + Math.min(1.25, Math.max(0.0, mprisRoot.audioBass)) * 0.115)
         Behavior on scale {
-            NumberAnimation { duration: 55; easing.type: Easing.OutQuad }
+            NumberAnimation { duration: 40; easing.type: Easing.OutQuad }
         }
 
         Canvas {
@@ -240,8 +282,8 @@ Item {
         height: trackCol.implicitHeight + 16
         radius: height * 0.5
         color: Qt.rgba(0.02, 0.02, 0.05, 0.52)
-        x: Math.round(mprisRoot.cx - width * 0.5)
-        y: Math.round(mprisRoot.cy + mprisRoot.circleDiameter * 0.85)
+        x: mprisRoot.cx - width * 0.5
+        y: mprisRoot.cy + mprisRoot.circleDiameter * mprisRoot.warpedCenter.mag * 0.85
 
         Column {
             id: trackCol

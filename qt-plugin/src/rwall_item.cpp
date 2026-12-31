@@ -728,7 +728,13 @@ void RWallItem::hoverMoveEvent(QHoverEvent *event) {
             std::clamp(p.y() / height(), 0.0, 1.0)
         );
         m_mouseIdleTicks = 0;
-        if (m_mouseParallax > 0.001 || (m_effectsMask & (1 << 13)) != 0) {
+        if (m_mouseParallax > 0.001 || (m_effectsMask & ((1 << 13) | (1 << 3))) != 0) {
+            if (!m_mouseTimer.isActive() || m_mouseTimer.interval() != 16) {
+                m_mouseTimer.setInterval(16);
+                if (!m_mouseTimer.isActive()) {
+                    m_mouseTimer.start();
+                }
+            }
             update();
         }
     }
@@ -737,10 +743,10 @@ void RWallItem::hoverMoveEvent(QHoverEvent *event) {
 
 void RWallItem::updateMousePolling() {
     const bool wantMouse =
-        isVisible() && (m_mouseParallax > 0.001 || (m_effectsMask & (1 << 13)) != 0) && !m_paused;
+        isVisible() && (m_mouseParallax > 0.001 || (m_effectsMask & ((1 << 13) | (1 << 3))) != 0) && !m_paused;
     if (wantMouse) {
         if (!m_mouseTimer.isActive()) {
-            m_mouseTimer.setInterval(33);
+            m_mouseTimer.setInterval(16);
             m_mouseTimer.start();
         }
     } else {
@@ -763,23 +769,24 @@ void RWallItem::pollMouseCursor() {
 
     const QPointF diff = m_mouseTarget - m_mouseSmooth;
     const double dist = std::hypot(diff.x(), diff.y());
-    if (dist > 0.0004 || m_mouseVel > 0.005f) {
-        m_mouseSmooth += diff * 0.20;
+    if (dist > 0.0003 || m_mouseVel > 0.005f) {
+        m_mouseSmooth += diff * 0.14;
         const float instantVel = static_cast<float>(std::min(dist * 18.0, 1.5));
-        m_mouseVel = m_mouseVel * 0.80f + instantVel * 0.20f;
+        m_mouseVel = m_mouseVel * 0.84f + instantVel * 0.16f;
         if (m_mouseVel < 0.004f) {
             m_mouseVel = 0.0f;
         }
         m_mouseIdleTicks = 0;
-        if (m_mouseTimer.interval() != 33) {
-            m_mouseTimer.setInterval(33);
+        if (m_mouseTimer.interval() != 16) {
+            m_mouseTimer.setInterval(16);
         }
+        Q_EMIT mousePosChanged();
         update();
     } else {
         m_mouseVel = 0.0f;
         ++m_mouseIdleTicks;
         // Drop to low-power 200ms check once cursor has settled (0 GPU repaints while still).
-        if (m_mouseIdleTicks > 15 && m_mouseTimer.interval() != 200) {
+        if (m_mouseIdleTicks > 20 && m_mouseTimer.interval() != 200) {
             m_mouseTimer.setInterval(200);
         }
     }
@@ -894,6 +901,7 @@ void RWallItem::setEffectIntensity(double intensity) {
     }
     m_effectIntensity = clamped;
     Q_EMIT effectIntensityChanged();
+    Q_EMIT crtBulgeChanged();
     if (isComponentComplete() && m_viewId != 0) {
         const int effMask = m_effectsMask | m_weatherEffectsMask;
         const double effInt = (m_effectsMask == 0 && m_weatherEffectsMask != 0)
@@ -1053,6 +1061,7 @@ void RWallItem::setEffectParamsJson(const QString &json) {
     m_effectParamsJson = json;
     parseEffectParamsJson();
     Q_EMIT effectParamsJsonChanged();
+    Q_EMIT crtBulgeChanged();
     update();
 }
 

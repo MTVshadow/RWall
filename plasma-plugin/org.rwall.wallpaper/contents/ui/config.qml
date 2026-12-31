@@ -275,7 +275,7 @@ ColumnLayout {
         Layout.minimumWidth: 0
         Layout.preferredWidth: 0
         Layout.maximumWidth: root.width
-        wideMode: root.width >= Kirigami.Units.gridUnit * 38
+        wideMode: root.width >= Kirigami.Units.gridUnit * 44
     }
 
     component WrapCheckBox : QQC2.CheckBox {
@@ -469,6 +469,7 @@ ColumnLayout {
             Rotation: root.cfg_Rotation,
             Transition: root.cfg_Transition,
             TransitionDuration: root.cfg_TransitionDuration,
+            TransitionAngle: root.cfg_TransitionAngle,
             PlaybackSpeed: root.cfg_PlaybackSpeed,
             EffectsMask: root.cfg_EffectsMask,
             EffectIntensity: root.cfg_EffectIntensity,
@@ -1154,6 +1155,25 @@ ColumnLayout {
         }
 
         FitRow {
+            Kirigami.FormData.label: "Кут переходу (°):"
+            visible: root.cfg_Transition === "wipe" || root.cfg_Transition === "wave"
+
+            FitSlider {
+                from: 0.0
+                to: 360.0
+                stepSize: 5.0
+                value: root.cfg_TransitionAngle
+                onMoved: root.cfg_TransitionAngle = value
+            }
+
+            QQC2.Label {
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(root.cfg_TransitionAngle) + "°"
+            }
+        }
+
+        FitRow {
             Kirigami.FormData.label: "Швидкість відео / GIF:"
 
             FitSlider {
@@ -1466,6 +1486,22 @@ ColumnLayout {
                 Layout.minimumWidth: Kirigami.Units.gridUnit * 3
                 horizontalAlignment: Text.AlignRight
                 text: Math.round(root.cfg_EffectIntensity * 100) + "%"
+            }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "3D-паралакс миші:"
+
+            FitSlider {
+                from: 0.0; to: 1.0; stepSize: 0.05
+                value: root.cfg_MouseParallax
+                onMoved: root.cfg_MouseParallax = value
+            }
+
+            QQC2.Label {
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(root.cfg_MouseParallax * 100) + "%"
             }
         }
 

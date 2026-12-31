@@ -206,8 +206,14 @@ WallpaperItem {
         circleScale: engineView.circleScale
         circleOpacity: engineView.circleOpacity
         audioBass: engineView.audioBass
+        audioKick: engineView.audioKick
+        mouseX: engineView.mouseX
+        mouseY: engineView.mouseY
+        mouseParallax: engineView.mouseParallax
+        fxAudioStrength: engineView.fxAudioStrength
         crtActive: (engineView.effectsMask & 16) !== 0
         crtIntensity: engineView.effectIntensity
+        crtBulge: engineView.crtBulge
         vizApplyEffects: engineView.vizApplyEffects
         accentColor: engineView.accentColor
     }
