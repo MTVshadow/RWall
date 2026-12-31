@@ -26,14 +26,21 @@
 - **Every format out of the box:**
   - **Images:** `PNG`, `JPEG` (`zune-jpeg`), `WebP`, `BMP`, `QOI` — scaled directly on the GPU.
   - **Streaming animations:** `GIF`, animated `WebP`, `APNG` — instant 1st-frame start without unpacking all frames into RAM.
-  - **Hardware-decoded video:** `MP4`, `WebM`, `MKV`, `MOV`, `AVI` via system **FFmpeg** with automatic GPU cascade: **VA-API (AMD / Intel)** → **NVDEC CUDA (NVIDIA)** → **VDPAU (legacy NVIDIA)** → multi-threaded CPU fallback, plus a **GPU YUV420P → RGB shader** (zero `swscale` overhead).
+  - **Hardware-decoded video:** `MP4`, `WebM`, `MKV`, `MOV`, `AVI` via system **FFmpeg** with automatic GPU cascade: **VA-API (AMD / Intel)** → **NVDEC CUDA (NVIDIA)** → **VDPAU (legacy NVIDIA)** → multi-threaded CPU fallback, plus **native NV12 pass-through** and **persistent zero-copy `QRhiTexture` (`R8`/`RG8`/`RGBA8`) in-place GPU uploads** (zero `QImage`/`QThreadPool` RGBA expansion, 4× lower PCIe bandwidth & video VRAM).
+- **Render Quality & Graphics Pipeline (per monitor):**
+  - **FPS Limit:** `Auto`, `15`, `24`, `30`, `45`, `60`, `75`, `90`, `120 FPS` — paces shader, mouse, and video frame publishing while preserving exact `1.0×` playback speed.
+  - **Anti-Aliasing:** `Off`, **FXAA** (edge-aware smoothing), or **SSAA 2× (RGSS)** (4-tap rotated-grid supersampling for crisp downscaling of 1440p/4K videos onto smaller screens).
+  - **Post-Processing:** `Off`, **Standard** (ACES Filmic tone mapping + vibrance + subtle vignette), or **Ultra** (+ Contrast-Adaptive Sharpening **CAS** + HDR highlight bloom).
+  - **Lighting:** `Off`, **Studio** (2.5D normal-mapped key light & specular relief), or **Dynamic** (cursor spotlight + audio-reactive edge rim lighting).
+  - **Reflections:** `Off`, **Glossy/Wet Floor** (animated Fresnel reflection along the lower screen), or **Screen Glass + Floor** (+ cursor-parallax glass sheen).
+  - **Background Blur & Customizable Vignette:** **General uniform blur** or **13-tap 2D Gaussian blur** (keeps visualizers & widgets sharp on top) with strength & radius sliders, plus a dedicated **Vignette** with strength, radius, softness, and `#HEX` color picker.
 - **Shared Media Pool:** multiple monitors or settings previews displaying the same video/GIF decode it **once** (no duplicate RAM or hardware-decoder sessions).
 - **Live GPU transitions:** `fade`, `wipe`, `grow`, `wave`, `pixelate`, `none` (with configurable duration & angle) — smoothly crossfade between images ↔ GIFs ↔ videos.
 - **Per-monitor independence & GPU transforms:** independent settings per display plus zero-cost horizontal/vertical flip and 90°/180°/270° rotation.
 
-### 14 Music-Reactive GPU Effects + 5 Live Weather Shaders
-- **14 combinable post-processing effects** — each with **4 dedicated fine-tuning sliders** and an individual **`🎵` kick/bass music-reaction toggle** (plus a `0–200%` global reaction slider):
-  `bw`, `glitch`, `film`, `stereo` (3D anaglyph), `crt` (edge-to-edge convex glass CRT, no black bars), `bloom`, `pixel`, `sepia`, `neon` (with kick-reactive edge glow great for Ambilight/LED strips), `vaporwave`, `rain`, `matrix`, `thermal`, `ripple` (kick-driven shockwaves + cursor waves).
+### 15 Music-Reactive GPU Effects + 5 Live Weather Shaders
+- **15 combinable post-processing effects** — each with **4 dedicated fine-tuning sliders** and an individual **`🎵` kick/bass/hi-hat music-reaction toggle** (plus a `0–200%` global reaction slider):
+  `bw`, `glitch`, `film`, `stereo` (3D anaglyph), `crt` (edge-to-edge convex glass CRT, no black bars), `bloom`, `pixel`, `sepia`, `neon` (with kick-reactive edge glow great for Ambilight/LED strips), `vaporwave`, `rain`, `matrix`, `thermal`, `ripple` (kick-driven shockwaves + cursor waves), and **`glints`** (4-point diamond starbursts, bokeh & cursor/beat-reactive anamorphic lens flares).
 - **Interactive 3D Mouse Parallax:** smooth cursor-driven depth shift & zoom (accessible in both *Wallpaper* and *Effects* tabs), with exact shader-locked alignment for the MPRIS vinyl cover and track label.
 - **Custom user GLSL shaders:** load your own `.frag` / `.qsb` shaders from `~/.config/rwall/shaders/`.
 - **5 procedural GPU weather shaders:** `snow`, `fog`, `rain`, `storm` (with sheet lightning), and `sun` (sunbeams / twinkling night stars) — synced automatically with real-world weather via Open-Meteo, plus optional night dimming.
@@ -49,10 +56,14 @@
 - **Optional FX routing:** pass equalizers and circles through active GPU shaders (e.g. CRT, 3D Stereo, Glitch, Bloom).
 - **MPRIS Integration** (Spotify, browsers, MPV, Tauon, etc.): spinning vinyl album art & track label synced pixel-for-pixel with the audio circle (including 3D parallax, bass zoom, and CRT curvature), plus optional live palette extraction from album covers.
 
-### Desktop Widgets (Rendered Behind Desktop Icons)
-- **Clock (9 styles):** Minimal, Glass, Neon, Analog Dial, Cyberpunk HUD, Glitch, Retro LED, Aurora, and **3D Mechanical Flip Clock** (split-flap hours/minutes/seconds with real X-axis folding animation) — plus 5 combinable effects, custom font & weight picker, and independent music pulse.
-- **Live Weather (Open-Meteo, no API key):** 7 widget styles including true GPU Gaussian Neon glow, temperature, feels-like, wind, humidity, auto-synced GPU weather effects, and independent music pulse.
-- **System Monitor:** lightweight CPU, RAM, GPU, VRAM, and temperature HUD with native multi-vendor telemetry and independent music pulse.
+### Desktop Widgets (Rendered Behind Desktop Icons — 100% Cross-WM Compatible)
+All 6 desktop widgets have **zero KDE Plasma runtime dependencies** (work identically on KDE Plasma 6, Hyprland, Sway, Niri, i3, bspwm, X11, and GNOME) and include **extended per-widget customization** (fine X/Y screen offset, custom system font picker, card backdrop opacity & `#HEX` color, corner radius, border thickness, and independent audio kick reactivity):
+- **Clock (9 styles):** Minimal, Glass, Neon, Analog Dial, Cyberpunk HUD, Glitch, Retro LED, Aurora, and **3D Mechanical Flip Clock** (split-flap hours/minutes/seconds with real X-axis folding animation) — plus explicit **Seconds (`HH:MM` / `HH:MM:SS`)** selector, 5 combinable effects, custom font/weight & letter spacing.
+- **System Monitor & Disk Storage (6 styles):** Minimal, Glass, Neon, Cyberpunk HUD, Aurora, and 1-line Compact Pill — tracks **CPU, RAM, GPU, VRAM, Temperatures**, and **Disk / Storage partitions** (auto-detects `/`, `/home`, mounted drives, and FUSE/`rclone` mounts like `GoogleDrive`, or custom comma-separated paths) with per-metric toggles and selectable refresh interval (`1/2/5 s`).
+- **Live Weather (Open-Meteo, no API key):** 7 widget styles including true GPU Gaussian Neon glow, `°C` / `°F` toggle, per-field toggles (city, condition, wind, humidity), and auto-synced GPU weather shaders.
+- **Network Speed Monitor (6 styles):** real-time **Download ↓ / Upload ↑** speeds directly from `/proc/net/dev`, live dual-color **Sparkline graph**, active interface badge (auto or pinned interface), and optional session traffic totals (`GB`).
+- **Battery & Wireless Devices (6 styles):** tracks laptop batteries, UPS, Bluetooth headphones, wireless mice, keyboards, gamepads, and styluses via **non-blocking async UPower D-Bus** with automatic **`/sys/class/power_supply` kernel fallback** (works on minimal tiling WMs even without `upowerd`).
+- **MPRIS Vinyl Cover & Track Label:** pixel-locked to the 360° audio circle with 3D parallax & CRT dome sync.
 
 ### Gallery, Profiles, Theme Packs & Zero-Cost Game Mode
 - **Built-in Wallpaper Gallery:** async thumbnail cache (`~/.cache/rwall/thumbs/`), Drag & Drop, Favorites, and **one-click Steam Workshop (Wallpaper Engine) video/image importer**.
@@ -184,7 +195,7 @@ rwall playlist --stop
 
 # GPU effects (combine freely with '+' or ',')
 rwall effect glitch+stereo --intensity 0.8
-rwall effect crt+bloom --intensity 0.75
+rwall effect crt+bloom+glints --intensity 0.75
 rwall effect noir | vhs | 3dglitch | cyberpunk | retro | rainynight | music
 rwall effect none
 
