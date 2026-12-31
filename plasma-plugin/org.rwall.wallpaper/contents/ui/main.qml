@@ -37,6 +37,12 @@ WallpaperItem {
     readonly property double weatherKickValue: (audioActiveForWidgets && root.configuration.WeatherAudioReact === true)
         ? Math.min(1.6, engineView.audioKick * (root.configuration.WeatherAudioStrength !== undefined ? root.configuration.WeatherAudioStrength : 1.0))
         : 0.0
+    readonly property double netKickValue: (audioActiveForWidgets && root.configuration.NetAudioReact === true)
+        ? Math.min(1.6, engineView.audioKick * (root.configuration.NetAudioStrength !== undefined ? root.configuration.NetAudioStrength : 1.0))
+        : 0.0
+    readonly property double devKickValue: (audioActiveForWidgets && root.configuration.DevAudioReact === true)
+        ? Math.min(1.6, engineView.audioKick * (root.configuration.DevAudioStrength !== undefined ? root.configuration.DevAudioStrength : 1.0))
+        : 0.0
 
     RWallWeather {
         id: weatherWatcher
@@ -286,6 +292,8 @@ WallpaperItem {
         showGpu: root.configuration.SysMonShowGpu !== undefined ? root.configuration.SysMonShowGpu : true
         showVram: root.configuration.SysMonShowVram !== undefined ? root.configuration.SysMonShowVram : true
         showTemp: root.configuration.SysMonShowTemp !== undefined ? root.configuration.SysMonShowTemp : true
+        showDisks: root.configuration.SysMonShowDisks !== undefined ? root.configuration.SysMonShowDisks : true
+        diskPaths: root.configuration.SysMonDiskPaths || ""
         showBars: root.configuration.SysMonShowBars !== undefined ? root.configuration.SysMonShowBars : true
         updateIntervalMs: root.configuration.SysMonIntervalMs !== undefined ? root.configuration.SysMonIntervalMs : 2000
         audioReactEnabled: root.audioActiveForWidgets && root.configuration.SysMonAudioReact === true
@@ -319,6 +327,60 @@ WallpaperItem {
         accentColor: engineView.accentColor
         audioReactEnabled: root.audioActiveForWidgets && root.configuration.WeatherAudioReact === true
         audioKick: root.weatherKickValue
+        paused: engineView.paused
+    }
+
+    // Live Network Speed & Sparkline Monitor (/proc/net/dev)
+    NetworkOverlay {
+        anchors.fill: parent
+        active: !root.isLockScreen && (root.configuration.NetEnabled === true)
+        widgetStyle: root.configuration.NetStyle || "glass"
+        widgetPosition: root.configuration.NetPosition || "bottom-right"
+        widgetScale: root.configuration.NetScale !== undefined ? root.configuration.NetScale : 1.0
+        widgetOpacity: root.configuration.NetOpacity !== undefined ? root.configuration.NetOpacity : 0.90
+        colorMode: root.configuration.NetColorMode || "white"
+        customColor: root.configuration.NetCustomColor || "#FFFFFF"
+        fontFamily: root.configuration.NetFont || ""
+        offsetX: root.configuration.NetOffsetX !== undefined ? root.configuration.NetOffsetX : 0.0
+        offsetY: root.configuration.NetOffsetY !== undefined ? root.configuration.NetOffsetY : 0.0
+        bgOpacity: root.configuration.NetBgOpacity !== undefined ? root.configuration.NetBgOpacity : -1.0
+        bgColor: root.configuration.NetBgColor || "#0D1018"
+        cornerRadius: root.configuration.NetRadius !== undefined ? root.configuration.NetRadius : -1
+        borderWidth: root.configuration.NetBorderWidth !== undefined ? root.configuration.NetBorderWidth : -1
+        interfaceName: root.configuration.NetInterface || ""
+        showGraph: root.configuration.NetShowGraph !== undefined ? root.configuration.NetShowGraph : true
+        showInterface: root.configuration.NetShowInterface !== undefined ? root.configuration.NetShowInterface : true
+        showTotal: root.configuration.NetShowTotal === true
+        updateIntervalMs: root.configuration.NetIntervalMs !== undefined ? root.configuration.NetIntervalMs : 1000
+        accentColor: engineView.accentColor
+        audioReactEnabled: root.audioActiveForWidgets && root.configuration.NetAudioReact === true
+        audioKick: root.netKickValue
+        paused: engineView.paused
+    }
+
+    // Battery & Wireless Peripheral Charge Widget (UPower D-Bus)
+    DevicesOverlay {
+        anchors.fill: parent
+        active: !root.isLockScreen && (root.configuration.DevEnabled === true)
+        widgetStyle: root.configuration.DevStyle || "glass"
+        widgetPosition: root.configuration.DevPosition || "top-center"
+        widgetScale: root.configuration.DevScale !== undefined ? root.configuration.DevScale : 1.0
+        widgetOpacity: root.configuration.DevOpacity !== undefined ? root.configuration.DevOpacity : 0.90
+        colorMode: root.configuration.DevColorMode || "white"
+        customColor: root.configuration.DevCustomColor || "#FFFFFF"
+        fontFamily: root.configuration.DevFont || ""
+        offsetX: root.configuration.DevOffsetX !== undefined ? root.configuration.DevOffsetX : 0.0
+        offsetY: root.configuration.DevOffsetY !== undefined ? root.configuration.DevOffsetY : 0.0
+        bgOpacity: root.configuration.DevBgOpacity !== undefined ? root.configuration.DevBgOpacity : -1.0
+        bgColor: root.configuration.DevBgColor || "#0D1018"
+        cornerRadius: root.configuration.DevRadius !== undefined ? root.configuration.DevRadius : -1
+        borderWidth: root.configuration.DevBorderWidth !== undefined ? root.configuration.DevBorderWidth : -1
+        showBars: root.configuration.DevShowBars !== undefined ? root.configuration.DevShowBars : true
+        showTimeLeft: root.configuration.DevShowTimeLeft !== undefined ? root.configuration.DevShowTimeLeft : true
+        showWhenEmpty: root.configuration.DevShowWhenEmpty === true
+        accentColor: engineView.accentColor
+        audioReactEnabled: root.audioActiveForWidgets && root.configuration.DevAudioReact === true
+        audioKick: root.devKickValue
         paused: engineView.paused
     }
 }

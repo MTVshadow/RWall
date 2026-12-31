@@ -25,6 +25,8 @@ Item {
     property bool showGpu: true
     property bool showVram: true
     property bool showTemp: true
+    property bool showDisks: true
+    property string diskPaths: ""
     property bool showBars: true
     property int updateIntervalMs: 2000
     property bool audioReactEnabled: false
@@ -57,6 +59,7 @@ Item {
         active: sysRoot.visible
         paused: sysRoot.paused
         intervalMs: Math.max(500, Math.min(10000, sysRoot.updateIntervalMs))
+        diskPaths: sysRoot.diskPaths
     }
 
     Item {
@@ -216,6 +219,17 @@ Item {
                         font.weight: Font.Medium
                         renderType: Text.NativeRendering
                     }
+                    Repeater {
+                        model: sysRoot.showDisks ? stats.disks : []
+                        Text {
+                            text: modelData.label + " " + modelData.percent + "%"
+                            color: Qt.rgba(sysRoot.resolvedColor.r, sysRoot.resolvedColor.g, sysRoot.resolvedColor.b, 0.84)
+                            font.family: sysRoot.resolvedValueFont
+                            font.pixelSize: Math.max(10, Math.round(13 * sysRoot.unitScale))
+                            font.weight: Font.Medium
+                            renderType: Text.NativeRendering
+                        }
+                    }
                 }
 
                 Column {
@@ -314,6 +328,22 @@ Item {
                         labelText: "VRAM"
                         ratio: stats.vramTotalGb > 0 ? (stats.vramUsedGb / stats.vramTotalGb) : 0
                         valueText: stats.vramUsedGb.toFixed(1) + "/" + stats.vramTotalGb.toFixed(0) + " GB"
+                    }
+
+                    Repeater {
+                        model: sysRoot.showDisks ? stats.disks : []
+                        MetricRow {
+                            labelText: modelData.label
+                            ratio: modelData.percent / 100.0
+                            valueText: {
+                                const tot = modelData.totalGb
+                                const usd = modelData.usedGb
+                                if (tot >= 1000.0) {
+                                    return (usd / 1024.0).toFixed(2) + "/" + (tot / 1024.0).toFixed(1) + " TB"
+                                }
+                                return Math.round(usd) + "/" + Math.round(tot) + " GB"
+                            }
+                        }
                     }
                 }
             }

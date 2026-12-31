@@ -1,8 +1,10 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <QTimer>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 #include <cstdint>
 
@@ -12,6 +14,7 @@ class RWallSystemStats : public QObject {
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY pausedChanged)
     Q_PROPERTY(int intervalMs READ intervalMs WRITE setIntervalMs NOTIFY intervalMsChanged)
+    Q_PROPERTY(QString diskPaths READ diskPaths WRITE setDiskPaths NOTIFY diskPathsChanged)
     Q_PROPERTY(int cpuPercent READ cpuPercent NOTIFY statsChanged)
     Q_PROPERTY(double ramUsedGb READ ramUsedGb NOTIFY statsChanged)
     Q_PROPERTY(double ramTotalGb READ ramTotalGb NOTIFY statsChanged)
@@ -22,6 +25,7 @@ class RWallSystemStats : public QObject {
     Q_PROPERTY(double vramTotalGb READ vramTotalGb NOTIFY statsChanged)
     Q_PROPERTY(int cpuTempC READ cpuTempC NOTIFY statsChanged)
     Q_PROPERTY(int gpuTempC READ gpuTempC NOTIFY statsChanged)
+    Q_PROPERTY(QVariantList disks READ disks NOTIFY statsChanged)
 
 public:
     explicit RWallSystemStats(QObject *parent = nullptr);
@@ -35,6 +39,9 @@ public:
     int intervalMs() const { return m_intervalMs; }
     void setIntervalMs(int ms);
 
+    QString diskPaths() const { return m_diskPaths; }
+    void setDiskPaths(const QString &paths);
+
     int cpuPercent() const { return m_cpuPercent; }
     double ramUsedGb() const { return m_ramUsedGb; }
     double ramTotalGb() const { return m_ramTotalGb; }
@@ -45,6 +52,7 @@ public:
     double vramTotalGb() const { return m_vramTotalGb; }
     int cpuTempC() const { return m_cpuTempC; }
     int gpuTempC() const { return m_gpuTempC; }
+    QVariantList disks() const { return m_disks; }
 
     Q_INVOKABLE void sampleNow();
 
@@ -52,6 +60,7 @@ Q_SIGNALS:
     void activeChanged();
     void pausedChanged();
     void intervalMsChanged();
+    void diskPathsChanged();
     void statsChanged();
 
 private:
@@ -60,6 +69,7 @@ private:
     void readCpu();
     void readMem();
     void readGpuAndTemps();
+    void readDisks(bool force);
 
     QTimer m_timer;
     bool m_active = false;
@@ -87,4 +97,7 @@ private:
     double m_vramTotalGb = 0.0;
     int m_cpuTempC = 0;
     int m_gpuTempC = 0;
+    QString m_diskPaths;
+    QVariantList m_disks;
+    QElapsedTimer m_diskTimer;
 };

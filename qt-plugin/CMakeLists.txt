@@ -30,6 +30,10 @@ qt_add_qml_module(rwallqml
         src/gallery_model.cpp
         src/system_stats_watcher.h
         src/system_stats_watcher.cpp
+        src/network_stats_watcher.h
+        src/network_stats_watcher.cpp
+        src/devices_watcher.h
+        src/devices_watcher.cpp
         src/weather_watcher.h
         src/weather_watcher.cpp
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/org/rwall"

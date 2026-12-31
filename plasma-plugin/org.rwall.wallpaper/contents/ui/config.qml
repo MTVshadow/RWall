@@ -161,10 +161,54 @@ ColumnLayout {
     property bool cfg_WeatherShowCondition: true
     property bool cfg_WeatherShowWind: true
     property bool cfg_WeatherShowHumidity: true
+    property bool cfg_SysMonShowDisks: true
+    property string cfg_SysMonDiskPaths: ""
+    property bool cfg_NetEnabled: false
+    property string cfg_NetStyle: "glass"
+    property string cfg_NetPosition: "bottom-right"
+    property double cfg_NetScale: 1.0
+    property double cfg_NetOpacity: 0.90
+    property string cfg_NetColorMode: "white"
+    property string cfg_NetCustomColor: "#FFFFFF"
+    property string cfg_NetFont: ""
+    property double cfg_NetOffsetX: 0.0
+    property double cfg_NetOffsetY: 0.0
+    property double cfg_NetBgOpacity: -1.0
+    property string cfg_NetBgColor: "#0D1018"
+    property int cfg_NetRadius: -1
+    property int cfg_NetBorderWidth: -1
+    property string cfg_NetInterface: ""
+    property bool cfg_NetShowGraph: true
+    property bool cfg_NetShowInterface: true
+    property bool cfg_NetShowTotal: false
+    property int cfg_NetIntervalMs: 1000
+    property bool cfg_NetAudioReact: false
+    property double cfg_NetAudioStrength: 1.0
+    property bool cfg_DevEnabled: false
+    property string cfg_DevStyle: "glass"
+    property string cfg_DevPosition: "top-center"
+    property double cfg_DevScale: 1.0
+    property double cfg_DevOpacity: 0.90
+    property string cfg_DevColorMode: "white"
+    property string cfg_DevCustomColor: "#FFFFFF"
+    property string cfg_DevFont: ""
+    property double cfg_DevOffsetX: 0.0
+    property double cfg_DevOffsetY: 0.0
+    property double cfg_DevBgOpacity: -1.0
+    property string cfg_DevBgColor: "#0D1018"
+    property int cfg_DevRadius: -1
+    property int cfg_DevBorderWidth: -1
+    property bool cfg_DevShowBars: true
+    property bool cfg_DevShowTimeLeft: true
+    property bool cfg_DevShowWhenEmpty: false
+    property bool cfg_DevAudioReact: false
+    property double cfg_DevAudioStrength: 1.0
 
     property bool clockAdvOpen: false
     property bool sysMonAdvOpen: false
     property bool weatherAdvOpen: false
+    property bool netAdvOpen: false
+    property bool devAdvOpen: false
 
     // Profiles & Day/Night runtime state loaded from Rust ProfilesStore
     property var profilesMap: ({})
@@ -693,7 +737,49 @@ ColumnLayout {
             WeatherShowCity: root.cfg_WeatherShowCity,
             WeatherShowCondition: root.cfg_WeatherShowCondition,
             WeatherShowWind: root.cfg_WeatherShowWind,
-            WeatherShowHumidity: root.cfg_WeatherShowHumidity
+            WeatherShowHumidity: root.cfg_WeatherShowHumidity,
+            SysMonShowDisks: root.cfg_SysMonShowDisks,
+            SysMonDiskPaths: root.cfg_SysMonDiskPaths,
+            NetEnabled: root.cfg_NetEnabled,
+            NetStyle: root.cfg_NetStyle,
+            NetPosition: root.cfg_NetPosition,
+            NetScale: root.cfg_NetScale,
+            NetOpacity: root.cfg_NetOpacity,
+            NetColorMode: root.cfg_NetColorMode,
+            NetCustomColor: root.cfg_NetCustomColor,
+            NetFont: root.cfg_NetFont,
+            NetOffsetX: root.cfg_NetOffsetX,
+            NetOffsetY: root.cfg_NetOffsetY,
+            NetBgOpacity: root.cfg_NetBgOpacity,
+            NetBgColor: root.cfg_NetBgColor,
+            NetRadius: root.cfg_NetRadius,
+            NetBorderWidth: root.cfg_NetBorderWidth,
+            NetInterface: root.cfg_NetInterface,
+            NetShowGraph: root.cfg_NetShowGraph,
+            NetShowInterface: root.cfg_NetShowInterface,
+            NetShowTotal: root.cfg_NetShowTotal,
+            NetIntervalMs: root.cfg_NetIntervalMs,
+            NetAudioReact: root.cfg_NetAudioReact,
+            NetAudioStrength: root.cfg_NetAudioStrength,
+            DevEnabled: root.cfg_DevEnabled,
+            DevStyle: root.cfg_DevStyle,
+            DevPosition: root.cfg_DevPosition,
+            DevScale: root.cfg_DevScale,
+            DevOpacity: root.cfg_DevOpacity,
+            DevColorMode: root.cfg_DevColorMode,
+            DevCustomColor: root.cfg_DevCustomColor,
+            DevFont: root.cfg_DevFont,
+            DevOffsetX: root.cfg_DevOffsetX,
+            DevOffsetY: root.cfg_DevOffsetY,
+            DevBgOpacity: root.cfg_DevBgOpacity,
+            DevBgColor: root.cfg_DevBgColor,
+            DevRadius: root.cfg_DevRadius,
+            DevBorderWidth: root.cfg_DevBorderWidth,
+            DevShowBars: root.cfg_DevShowBars,
+            DevShowTimeLeft: root.cfg_DevShowTimeLeft,
+            DevShowWhenEmpty: root.cfg_DevShowWhenEmpty,
+            DevAudioReact: root.cfg_DevAudioReact,
+            DevAudioStrength: root.cfg_DevAudioStrength
         }
     }
 
@@ -2436,9 +2522,18 @@ ColumnLayout {
             QQC2.CheckBox { text: "CPU";            checked: root.cfg_SysMonShowCpu;  onToggled: root.cfg_SysMonShowCpu = checked }
             QQC2.CheckBox { text: "RAM";            checked: root.cfg_SysMonShowRam;  onToggled: root.cfg_SysMonShowRam = checked }
             QQC2.CheckBox { text: "GPU";            checked: root.cfg_SysMonShowGpu;  onToggled: root.cfg_SysMonShowGpu = checked }
-            QQC2.CheckBox { text: "VRAM";           checked: root.cfg_SysMonShowVram; onToggled: root.cfg_SysMonShowVram = checked }
-            QQC2.CheckBox { text: "Температура °C"; checked: root.cfg_SysMonShowTemp; onToggled: root.cfg_SysMonShowTemp = checked }
-            QQC2.CheckBox { text: "Смужки (бари)";  checked: root.cfg_SysMonShowBars; onToggled: root.cfg_SysMonShowBars = checked }
+            QQC2.CheckBox { text: "VRAM";           checked: root.cfg_SysMonShowVram;  onToggled: root.cfg_SysMonShowVram = checked }
+            QQC2.CheckBox { text: "Температура °C"; checked: root.cfg_SysMonShowTemp;  onToggled: root.cfg_SysMonShowTemp = checked }
+            QQC2.CheckBox { text: "Диски (Storage)"; checked: root.cfg_SysMonShowDisks; onToggled: root.cfg_SysMonShowDisks = checked }
+            QQC2.CheckBox { text: "Смужки (бари)";  checked: root.cfg_SysMonShowBars;  onToggled: root.cfg_SysMonShowBars = checked }
+        }
+
+        FitTextField {
+            Kirigami.FormData.label: "Шляхи дисків:"
+            visible: root.cfg_SysMonEnabled && root.cfg_SysMonShowDisks
+            text: root.cfg_SysMonDiskPaths
+            placeholderText: "Порожньо = авто (/, /home, диски, GoogleDrive) або через кому: /, ~/GoogleDrive"
+            onEditingFinished: root.cfg_SysMonDiskPaths = text
         }
 
         WrapCheckBox {
@@ -2801,6 +2896,334 @@ ColumnLayout {
             text: "М'яко приглушувати яскравість шпалери вночі (за даними Open-Meteo)"
             checked: root.cfg_WeatherNightDim
             onToggled: root.cfg_WeatherNightDim = checked
+        }
+
+        // ─── Мережевий монітор (Download ↓ / Upload ↑) ────────────────────────
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Мережевий монітор (Швидкість Download ↓ / Upload ↑)"
+        }
+
+        WrapCheckBox {
+            Kirigami.FormData.label: "Мережа:"
+            text: "Показувати швидкість завантаження/віддачі та живий графік трафіку"
+            checked: root.cfg_NetEnabled
+            onToggled: root.cfg_NetEnabled = checked
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Стиль:"
+            enabled: root.cfg_NetEnabled
+            model: root.widgetStyles; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetStyles, root.cfg_NetStyle)
+            onActivated: root.cfg_NetStyle = root.widgetStyles[currentIndex].value
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Позиція:"
+            enabled: root.cfg_NetEnabled
+            model: root.widgetPositions; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetPositions, root.cfg_NetPosition)
+            onActivated: root.cfg_NetPosition = root.widgetPositions[currentIndex].value
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Масштаб мережі:"
+            enabled: root.cfg_NetEnabled
+            FitSlider { from: 0.6; to: 1.8; stepSize: 0.05; value: root.cfg_NetScale; onMoved: root.cfg_NetScale = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_NetScale * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Прозорість мережі:"
+            enabled: root.cfg_NetEnabled
+            FitSlider { from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_NetOpacity; onMoved: root.cfg_NetOpacity = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_NetOpacity * 100) + "%" }
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Колір:"
+            enabled: root.cfg_NetEnabled
+            model: root.widgetColorModes; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetColorModes, root.cfg_NetColorMode)
+            onActivated: root.cfg_NetColorMode = root.widgetColorModes[currentIndex].value
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Колір (#HEX):"
+            visible: root.cfg_NetEnabled && root.cfg_NetColorMode === "custom"
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_NetCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            FitTextField { text: root.cfg_NetCustomColor; onEditingFinished: root.cfg_NetCustomColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("net", root.cfg_NetCustomColor) }
+        }
+
+        Flow {
+            Kirigami.FormData.label: "Елементи:"
+            enabled: root.cfg_NetEnabled
+            Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0
+            spacing: Kirigami.Units.largeSpacing
+
+            QQC2.CheckBox { text: "Графік (Sparkline)"; checked: root.cfg_NetShowGraph;     onToggled: root.cfg_NetShowGraph = checked }
+            QQC2.CheckBox { text: "Назва інтерфейсу";   checked: root.cfg_NetShowInterface; onToggled: root.cfg_NetShowInterface = checked }
+            QQC2.CheckBox { text: "Трафік за сесію";    checked: root.cfg_NetShowTotal;     onToggled: root.cfg_NetShowTotal = checked }
+        }
+
+        WrapCheckBox {
+            Kirigami.FormData.label: "🎵 Реакція на музику:"
+            enabled: root.cfg_NetEnabled
+            text: "Пульсація мережевого віджета в такт кіку"
+            checked: root.cfg_NetAudioReact
+            onToggled: {
+                root.cfg_NetAudioReact = checked
+                if (checked && !root.cfg_AudioReactive) root.cfg_AudioReactive = true
+            }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Сила реакції:"
+            visible: root.cfg_NetEnabled && root.cfg_NetAudioReact
+            FitSlider { from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_NetAudioStrength; onMoved: root.cfg_NetAudioStrength = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_NetAudioStrength * 100) + "%" }
+        }
+
+        QQC2.Button {
+            Kirigami.FormData.label: ""
+            visible: root.cfg_NetEnabled
+            flat: true
+            text: (root.netAdvOpen ? "▾ " : "▸ ") + "Розширена кастомізація мережі (інтерфейс, шрифт, зсув X/Y, фон, кути)"
+            onClicked: root.netAdvOpen = !root.netAdvOpen
+        }
+
+        FitTextField {
+            Kirigami.FormData.label: "Інтерфейс (порожньо=авто):"
+            visible: root.cfg_NetEnabled && root.netAdvOpen
+            text: root.cfg_NetInterface
+            placeholderText: "enp3s0, wlan0 або залиш порожнім"
+            onEditingFinished: root.cfg_NetInterface = text
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Шрифт:"
+            visible: root.cfg_NetEnabled && root.netAdvOpen
+            FitComboBox {
+                model: root.quickClockFonts; textRole: "label"
+                currentIndex: root.optionIndex(root.quickClockFonts, root.cfg_NetFont)
+                onActivated: root.cfg_NetFont = root.quickClockFonts[currentIndex].value
+            }
+            QQC2.Button {
+                text: "Шрифти…"
+                onClicked: {
+                    clockFontDialog.targetKey = "net"
+                    clockFontDialog.selectedFont = Qt.font({ family: root.cfg_NetFont || "monospace", pointSize: 14 })
+                    clockFontDialog.open()
+                }
+            }
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Оновлення:"
+            visible: root.cfg_NetEnabled && root.netAdvOpen
+            model: root.sysMonIntervals; textRole: "label"
+            currentIndex: root.optionIndex(root.sysMonIntervals, root.cfg_NetIntervalMs)
+            onActivated: root.cfg_NetIntervalMs = root.sysMonIntervals[currentIndex].value
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Зсув X / Y:"
+            visible: root.cfg_NetEnabled && root.netAdvOpen
+            FitSlider { from: -0.45; to: 0.45; stepSize: 0.01; value: root.cfg_NetOffsetX; onMoved: root.cfg_NetOffsetX = value }
+            QQC2.Label { Layout.minimumWidth: 40; horizontalAlignment: Text.AlignRight; text: (root.cfg_NetOffsetX >= 0 ? "+" : "") + Math.round(root.cfg_NetOffsetX * 100) + "%" }
+        }
+        FitRow {
+            Kirigami.FormData.label: "Зсув Y:"
+            visible: root.cfg_NetEnabled && root.netAdvOpen
+            FitSlider { from: -0.45; to: 0.45; stepSize: 0.01; value: root.cfg_NetOffsetY; onMoved: root.cfg_NetOffsetY = value }
+            QQC2.Label { Layout.minimumWidth: 40; horizontalAlignment: Text.AlignRight; text: (root.cfg_NetOffsetY >= 0 ? "+" : "") + Math.round(root.cfg_NetOffsetY * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Фон картки:"
+            visible: root.cfg_NetEnabled && root.netAdvOpen
+            FitSlider { from: -0.05; to: 1.0; stepSize: 0.05; value: root.cfg_NetBgOpacity < 0 ? -0.05 : root.cfg_NetBgOpacity; onMoved: root.cfg_NetBgOpacity = value < 0 ? -1.0 : value }
+            QQC2.Label { Layout.minimumWidth: 44; horizontalAlignment: Text.AlignRight; text: root.cfg_NetBgOpacity < 0 ? "Авто" : Math.round(root.cfg_NetBgOpacity * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Колір фону:"
+            visible: root.cfg_NetEnabled && root.netAdvOpen && root.cfg_NetBgOpacity >= 0
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_NetBgColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            FitTextField { text: root.cfg_NetBgColor; onEditingFinished: root.cfg_NetBgColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("netBg", root.cfg_NetBgColor) }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Заокруглення:"
+            visible: root.cfg_NetEnabled && root.netAdvOpen
+            FitSlider { from: -1; to: 40; stepSize: 1; value: root.cfg_NetRadius; onMoved: root.cfg_NetRadius = Math.round(value) }
+            QQC2.Label { Layout.minimumWidth: 44; horizontalAlignment: Text.AlignRight; text: root.cfg_NetRadius < 0 ? "Авто" : root.cfg_NetRadius + " px" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Товщина рамки:"
+            visible: root.cfg_NetEnabled && root.netAdvOpen
+            FitSlider { from: -1; to: 5; stepSize: 1; value: root.cfg_NetBorderWidth; onMoved: root.cfg_NetBorderWidth = Math.round(value) }
+            QQC2.Label { Layout.minimumWidth: 44; horizontalAlignment: Text.AlignRight; text: root.cfg_NetBorderWidth < 0 ? "Авто" : root.cfg_NetBorderWidth + " px" }
+        }
+
+        // ─── Заряд пристроїв (Батарея / Bluetooth — UPower) ───────────────────
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Заряд пристроїв (Ноутбук, Bluetooth-навушники, миша, геймпад)"
+        }
+
+        WrapCheckBox {
+            Kirigami.FormData.label: "Заряд пристроїв:"
+            text: "Показувати рівень заряду батареї та бездротових девайсів (UPower)"
+            checked: root.cfg_DevEnabled
+            onToggled: root.cfg_DevEnabled = checked
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Стиль:"
+            enabled: root.cfg_DevEnabled
+            model: root.widgetStyles; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetStyles, root.cfg_DevStyle)
+            onActivated: root.cfg_DevStyle = root.widgetStyles[currentIndex].value
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Позиція:"
+            enabled: root.cfg_DevEnabled
+            model: root.widgetPositions; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetPositions, root.cfg_DevPosition)
+            onActivated: root.cfg_DevPosition = root.widgetPositions[currentIndex].value
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Масштаб:"
+            enabled: root.cfg_DevEnabled
+            FitSlider { from: 0.6; to: 1.8; stepSize: 0.05; value: root.cfg_DevScale; onMoved: root.cfg_DevScale = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_DevScale * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Прозорість:"
+            enabled: root.cfg_DevEnabled
+            FitSlider { from: 0.05; to: 1.0; stepSize: 0.05; value: root.cfg_DevOpacity; onMoved: root.cfg_DevOpacity = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_DevOpacity * 100) + "%" }
+        }
+
+        FitComboBox {
+            Kirigami.FormData.label: "Колір:"
+            enabled: root.cfg_DevEnabled
+            model: root.widgetColorModes; textRole: "label"
+            currentIndex: root.optionIndex(root.widgetColorModes, root.cfg_DevColorMode)
+            onActivated: root.cfg_DevColorMode = root.widgetColorModes[currentIndex].value
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Колір (#HEX):"
+            visible: root.cfg_DevEnabled && root.cfg_DevColorMode === "custom"
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_DevCustomColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            FitTextField { text: root.cfg_DevCustomColor; onEditingFinished: root.cfg_DevCustomColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("dev", root.cfg_DevCustomColor) }
+        }
+
+        Flow {
+            Kirigami.FormData.label: "Відображення:"
+            enabled: root.cfg_DevEnabled
+            Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0
+            spacing: Kirigami.Units.largeSpacing
+
+            QQC2.CheckBox { text: "Шкали заряду";         checked: root.cfg_DevShowBars;      onToggled: root.cfg_DevShowBars = checked }
+            QQC2.CheckBox { text: "Залишок часу";         checked: root.cfg_DevShowTimeLeft;  onToggled: root.cfg_DevShowTimeLeft = checked }
+            QQC2.CheckBox { text: "Показувати, якщо пусто"; checked: root.cfg_DevShowWhenEmpty; onToggled: root.cfg_DevShowWhenEmpty = checked }
+        }
+
+        WrapCheckBox {
+            Kirigami.FormData.label: "🎵 Реакція на музику:"
+            enabled: root.cfg_DevEnabled
+            text: "Пульсація віджета заряду в такт кіку"
+            checked: root.cfg_DevAudioReact
+            onToggled: {
+                root.cfg_DevAudioReact = checked
+                if (checked && !root.cfg_AudioReactive) root.cfg_AudioReactive = true
+            }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Сила реакції:"
+            visible: root.cfg_DevEnabled && root.cfg_DevAudioReact
+            FitSlider { from: 0.1; to: 2.0; stepSize: 0.05; value: root.cfg_DevAudioStrength; onMoved: root.cfg_DevAudioStrength = value }
+            QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_DevAudioStrength * 100) + "%" }
+        }
+
+        QQC2.Button {
+            Kirigami.FormData.label: ""
+            visible: root.cfg_DevEnabled
+            flat: true
+            text: (root.devAdvOpen ? "▾ " : "▸ ") + "Розширена кастомізація пристроїв (шрифт, зсув X/Y, фон, кути, рамка)"
+            onClicked: root.devAdvOpen = !root.devAdvOpen
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Шрифт:"
+            visible: root.cfg_DevEnabled && root.devAdvOpen
+            FitComboBox {
+                model: root.quickClockFonts; textRole: "label"
+                currentIndex: root.optionIndex(root.quickClockFonts, root.cfg_DevFont)
+                onActivated: root.cfg_DevFont = root.quickClockFonts[currentIndex].value
+            }
+            QQC2.Button {
+                text: "Шрифти…"
+                onClicked: {
+                    clockFontDialog.targetKey = "dev"
+                    clockFontDialog.selectedFont = Qt.font({ family: root.cfg_DevFont || "sans-serif", pointSize: 14 })
+                    clockFontDialog.open()
+                }
+            }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Зсув X:"
+            visible: root.cfg_DevEnabled && root.devAdvOpen
+            FitSlider { from: -0.45; to: 0.45; stepSize: 0.01; value: root.cfg_DevOffsetX; onMoved: root.cfg_DevOffsetX = value }
+            QQC2.Label { Layout.minimumWidth: 40; horizontalAlignment: Text.AlignRight; text: (root.cfg_DevOffsetX >= 0 ? "+" : "") + Math.round(root.cfg_DevOffsetX * 100) + "%" }
+        }
+        FitRow {
+            Kirigami.FormData.label: "Зсув Y:"
+            visible: root.cfg_DevEnabled && root.devAdvOpen
+            FitSlider { from: -0.45; to: 0.45; stepSize: 0.01; value: root.cfg_DevOffsetY; onMoved: root.cfg_DevOffsetY = value }
+            QQC2.Label { Layout.minimumWidth: 40; horizontalAlignment: Text.AlignRight; text: (root.cfg_DevOffsetY >= 0 ? "+" : "") + Math.round(root.cfg_DevOffsetY * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Фон картки:"
+            visible: root.cfg_DevEnabled && root.devAdvOpen
+            FitSlider { from: -0.05; to: 1.0; stepSize: 0.05; value: root.cfg_DevBgOpacity < 0 ? -0.05 : root.cfg_DevBgOpacity; onMoved: root.cfg_DevBgOpacity = value < 0 ? -1.0 : value }
+            QQC2.Label { Layout.minimumWidth: 44; horizontalAlignment: Text.AlignRight; text: root.cfg_DevBgOpacity < 0 ? "Авто" : Math.round(root.cfg_DevBgOpacity * 100) + "%" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Колір фону:"
+            visible: root.cfg_DevEnabled && root.devAdvOpen && root.cfg_DevBgOpacity >= 0
+            Rectangle { width: 24; height: 24; radius: 4; color: root.cfg_DevBgColor; border.width: 1; border.color: Kirigami.Theme.disabledTextColor }
+            FitTextField { text: root.cfg_DevBgColor; onEditingFinished: root.cfg_DevBgColor = text }
+            QQC2.Button { text: "Палітра…"; onClicked: root.openColorPicker("devBg", root.cfg_DevBgColor) }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Заокруглення:"
+            visible: root.cfg_DevEnabled && root.devAdvOpen
+            FitSlider { from: -1; to: 40; stepSize: 1; value: root.cfg_DevRadius; onMoved: root.cfg_DevRadius = Math.round(value) }
+            QQC2.Label { Layout.minimumWidth: 44; horizontalAlignment: Text.AlignRight; text: root.cfg_DevRadius < 0 ? "Авто" : root.cfg_DevRadius + " px" }
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Товщина рамки:"
+            visible: root.cfg_DevEnabled && root.devAdvOpen
+            FitSlider { from: -1; to: 5; stepSize: 1; value: root.cfg_DevBorderWidth; onMoved: root.cfg_DevBorderWidth = Math.round(value) }
+            QQC2.Label { Layout.minimumWidth: 44; horizontalAlignment: Text.AlignRight; text: root.cfg_DevBorderWidth < 0 ? "Авто" : root.cfg_DevBorderWidth + " px" }
         }
     }
 
@@ -3221,6 +3644,10 @@ ColumnLayout {
             else if (targetKey === "clockBg") root.cfg_ClockBgColor = hex
             else if (targetKey === "sysmonBg") root.cfg_SysMonBgColor = hex
             else if (targetKey === "weatherBg") root.cfg_WeatherBgColor = hex
+            else if (targetKey === "net") root.cfg_NetCustomColor = hex
+            else if (targetKey === "netBg") root.cfg_NetBgColor = hex
+            else if (targetKey === "dev") root.cfg_DevCustomColor = hex
+            else if (targetKey === "devBg") root.cfg_DevBgColor = hex
         }
     }
 
@@ -3231,6 +3658,8 @@ ColumnLayout {
         onAccepted: {
             if (targetKey === "sysmon") root.cfg_SysMonFont = selectedFont.family
             else if (targetKey === "weather") root.cfg_WeatherFont = selectedFont.family
+            else if (targetKey === "net") root.cfg_NetFont = selectedFont.family
+            else if (targetKey === "dev") root.cfg_DevFont = selectedFont.family
             else root.cfg_ClockFont = selectedFont.family
         }
     }

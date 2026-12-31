@@ -3,6 +3,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSet>
+#include <QStorageInfo>
+#include <QVariantMap>
 #include <algorithm>
 #include <cmath>
 #include <dlfcn.h>
@@ -145,6 +148,19 @@ void RWallSystemStats::setIntervalMs(int ms) {
     m_intervalMs = clamped;
     m_timer.setInterval(m_intervalMs);
     Q_EMIT intervalMsChanged();
+}
+
+void RWallSystemStats::setDiskPaths(const QString &paths) {
+    const QString trimmed = paths.trimmed();
+    if (m_diskPaths == trimmed) {
+        return;
+    }
+    m_diskPaths = trimmed;
+    Q_EMIT diskPathsChanged();
+    if (m_active && !m_paused) {
+        readDisks(true);
+        Q_EMIT statsChanged();
+    }
 }
 
 void RWallSystemStats::updateTimerState() {
@@ -327,9 +343,130 @@ void RWallSystemStats::readGpuAndTemps() {
     }
 }
 
+void RWallSystemStats::readDisks(bool force) {
+    if (!force && m_diskTimer.isValid() && m_diskTimer.elapsed() < 15000 && !m_disks.isEmpty()) {
+        return;
+    }
+    m_diskTimer.restart();
+
+    QVariantList result;
+    QSet<QByteArray> seenDevices;
+
+    auto appendStorage = [&](const QStorageInfo &info, const QString &customLabel) {
+        if (!info.isValid() || !info.isReady() || info.bytesTotal() <= 0) {
+            return;
+        }
+        const qint64 totalBytes = info.bytesTotal();
+        const qint64 availBytes = info.bytesAvailable();
+        const qint64 usedBytes = totalBytes >= availBytes ? (totalBytes - availBytes) : 0;
+        const double totalGb = static_cast<double>(totalBytes) / (1024.0 * 1024.0 * 1024.0);
+        const double usedGb = static_cast<double>(usedBytes) / (1024.0 * 1024.0 * 1024.0);
+        const int pct = std::clamp(static_cast<int>(std::lround(100.0 * static_cast<double>(usedBytes) / static_cast<double>(totalBytes))), 0, 100);
+
+        QString label = customLabel;
+        if (label.isEmpty()) {
+            const QString root = info.rootPath();
+            if (root == QLatin1String("/")) {
+                label = QStringLiteral("/");
+            } else if (root == QLatin1String("/home")) {
+                label = QStringLiteral("HOME");
+            } else {
+                label = QFileInfo(root).fileName();
+                if (label.isEmpty()) {
+                    label = root;
+                }
+                if (label.size() > 6) {
+                    label = label.left(6);
+                }
+            }
+        }
+
+        QVariantMap entry;
+        entry.insert(QStringLiteral("label"), label);
+        entry.insert(QStringLiteral("path"), info.rootPath());
+        entry.insert(QStringLiteral("usedGb"), usedGb);
+        entry.insert(QStringLiteral("totalGb"), totalGb);
+        entry.insert(QStringLiteral("percent"), pct);
+        result.append(entry);
+    };
+
+    if (!m_diskPaths.isEmpty()) {
+        const QStringList rawList = m_diskPaths.split(QLatin1Char(','), Qt::SkipEmptyParts);
+        for (const QString &raw : rawList) {
+            QString p = raw.trimmed();
+            if (p.startsWith(QLatin1String("~/"))) {
+                p = QDir::homePath() + p.mid(1);
+            }
+            if (p.isEmpty()) {
+                continue;
+            }
+            const QStorageInfo info(p);
+            QString lbl;
+            if (p == QLatin1String("/")) {
+                lbl = QStringLiteral("/");
+            } else if (p == QLatin1String("/home")) {
+                lbl = QStringLiteral("HOME");
+            } else {
+                lbl = QFileInfo(p).fileName();
+                if (lbl.size() > 6) lbl = lbl.left(6);
+            }
+            appendStorage(info, lbl);
+            if (result.size() >= 5) {
+                break;
+            }
+        }
+    } else {
+        // Auto-detect: always include `/`, plus separate `/home` and real mounted drives under /mnt, /media, /run/media
+        const QStorageInfo rootInfo(QStringLiteral("/"));
+        if (rootInfo.isValid() && rootInfo.bytesTotal() > 0) {
+            seenDevices.insert(rootInfo.device());
+            appendStorage(rootInfo, QStringLiteral("/"));
+        }
+        const QList<QStorageInfo> volumes = QStorageInfo::mountedVolumes();
+        for (const QStorageInfo &vol : volumes) {
+            if (result.size() >= 4) {
+                break;
+            }
+            if (!vol.isValid() || !vol.isReady() || vol.isReadOnly() || vol.bytesTotal() < (1024LL * 1024LL * 1024LL)) {
+                continue;
+            }
+            const QString rp = vol.rootPath();
+            if (rp == QLatin1String("/") || rp.startsWith(QLatin1String("/boot")) ||
+                rp.startsWith(QLatin1String("/efi")) || rp.startsWith(QLatin1String("/snap")) ||
+                rp.startsWith(QLatin1String("/var/")) || rp.startsWith(QLatin1String("/sys")) ||
+                rp.startsWith(QLatin1String("/proc")) || rp.startsWith(QLatin1String("/dev")) ||
+                rp.startsWith(QLatin1String("/tmp"))) {
+                continue;
+            }
+            const QByteArray fs = vol.fileSystemType().toLower();
+            if (fs == "tmpfs" || fs == "devtmpfs" || fs == "overlay" || fs == "squashfs" || fs == "ramfs") {
+                continue;
+            }
+            if (!vol.device().isEmpty() && seenDevices.contains(vol.device())) {
+                continue;
+            }
+            const bool interesting = (rp == QLatin1String("/home"))
+                || rp.startsWith(QLatin1String("/mnt/"))
+                || rp.startsWith(QLatin1String("/media/"))
+                || rp.startsWith(QLatin1String("/run/media/"))
+                || fs.contains("fuse");
+            if (!interesting) {
+                continue;
+            }
+            if (!vol.device().isEmpty()) {
+                seenDevices.insert(vol.device());
+            }
+            appendStorage(vol, QString());
+        }
+    }
+
+    m_disks = result;
+}
+
 void RWallSystemStats::sampleNow() {
     readCpu();
     readMem();
     readGpuAndTemps();
+    readDisks(false);
     Q_EMIT statsChanged();
 }

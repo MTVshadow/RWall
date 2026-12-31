@@ -449,5 +449,131 @@
         <entry name="WeatherShowHumidity" type="Bool">
             <default>true</default>
         </entry>
+        <entry name="SysMonShowDisks" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="SysMonDiskPaths" type="String">
+            <default></default>
+        </entry>
+        <entry name="NetEnabled" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="NetStyle" type="String">
+            <default>glass</default>
+        </entry>
+        <entry name="NetPosition" type="String">
+            <default>bottom-right</default>
+        </entry>
+        <entry name="NetScale" type="Double">
+            <default>1.0</default>
+        </entry>
+        <entry name="NetOpacity" type="Double">
+            <default>0.90</default>
+        </entry>
+        <entry name="NetColorMode" type="String">
+            <default>white</default>
+        </entry>
+        <entry name="NetCustomColor" type="String">
+            <default>#FFFFFF</default>
+        </entry>
+        <entry name="NetFont" type="String">
+            <default></default>
+        </entry>
+        <entry name="NetOffsetX" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="NetOffsetY" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="NetBgOpacity" type="Double">
+            <default>-1.0</default>
+        </entry>
+        <entry name="NetBgColor" type="String">
+            <default>#0D1018</default>
+        </entry>
+        <entry name="NetRadius" type="Int">
+            <default>-1</default>
+        </entry>
+        <entry name="NetBorderWidth" type="Int">
+            <default>-1</default>
+        </entry>
+        <entry name="NetInterface" type="String">
+            <default></default>
+        </entry>
+        <entry name="NetShowGraph" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="NetShowInterface" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="NetShowTotal" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="NetIntervalMs" type="Int">
+            <default>1000</default>
+        </entry>
+        <entry name="NetAudioReact" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="NetAudioStrength" type="Double">
+            <default>1.0</default>
+        </entry>
+        <entry name="DevEnabled" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="DevStyle" type="String">
+            <default>glass</default>
+        </entry>
+        <entry name="DevPosition" type="String">
+            <default>top-center</default>
+        </entry>
+        <entry name="DevScale" type="Double">
+            <default>1.0</default>
+        </entry>
+        <entry name="DevOpacity" type="Double">
+            <default>0.90</default>
+        </entry>
+        <entry name="DevColorMode" type="String">
+            <default>white</default>
+        </entry>
+        <entry name="DevCustomColor" type="String">
+            <default>#FFFFFF</default>
+        </entry>
+        <entry name="DevFont" type="String">
+            <default></default>
+        </entry>
+        <entry name="DevOffsetX" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="DevOffsetY" type="Double">
+            <default>0.0</default>
+        </entry>
+        <entry name="DevBgOpacity" type="Double">
+            <default>-1.0</default>
+        </entry>
+        <entry name="DevBgColor" type="String">
+            <default>#0D1018</default>
+        </entry>
+        <entry name="DevRadius" type="Int">
+            <default>-1</default>
+        </entry>
+        <entry name="DevBorderWidth" type="Int">
+            <default>-1</default>
+        </entry>
+        <entry name="DevShowBars" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="DevShowTimeLeft" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="DevShowWhenEmpty" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="DevAudioReact" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="DevAudioStrength" type="Double">
+            <default>1.0</default>
+        </entry>
     </group>
 </kcfg>

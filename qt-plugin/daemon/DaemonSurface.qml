@@ -59,6 +59,12 @@ Item {
     readonly property double weatherKickValue: (audioActiveForWidgets && root.cfgBool("WeatherAudioReact", false))
         ? Math.min(1.6, engineView.audioKick * root.cfgNum("WeatherAudioStrength", 1.0))
         : 0.0
+    readonly property double netKickValue: (audioActiveForWidgets && root.cfgBool("NetAudioReact", false))
+        ? Math.min(1.6, engineView.audioKick * root.cfgNum("NetAudioStrength", 1.0))
+        : 0.0
+    readonly property double devKickValue: (audioActiveForWidgets && root.cfgBool("DevAudioReact", false))
+        ? Math.min(1.6, engineView.audioKick * root.cfgNum("DevAudioStrength", 1.0))
+        : 0.0
 
     RWallWeather {
         id: weatherWatcher
@@ -268,6 +274,8 @@ Item {
             item.showGpu = Qt.binding(() => root.cfgBool("SysMonShowGpu", true))
             item.showVram = Qt.binding(() => root.cfgBool("SysMonShowVram", true))
             item.showTemp = Qt.binding(() => root.cfgBool("SysMonShowTemp", true))
+            item.showDisks = Qt.binding(() => root.cfgBool("SysMonShowDisks", true))
+            item.diskPaths = Qt.binding(() => root.cfgStr("SysMonDiskPaths", ""))
             item.showBars = Qt.binding(() => root.cfgBool("SysMonShowBars", true))
             item.updateIntervalMs = Qt.binding(() => Math.round(root.cfgNum("SysMonIntervalMs", 2000)))
             item.audioReactEnabled = Qt.binding(() => root.audioActiveForWidgets && root.cfgBool("SysMonAudioReact", false))
@@ -304,6 +312,66 @@ Item {
             item.accentColor = Qt.binding(() => engineView.accentColor)
             item.audioReactEnabled = Qt.binding(() => root.audioActiveForWidgets && root.cfgBool("WeatherAudioReact", false))
             item.audioKick = Qt.binding(() => root.weatherKickValue)
+            item.paused = Qt.binding(() => engineView.paused)
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.cfgBool("NetEnabled", false)
+        source: rwallUiUrl + "/NetworkOverlay.qml"
+        onLoaded: {
+            item.active = Qt.binding(() => root.cfgBool("NetEnabled", false))
+            item.widgetStyle = Qt.binding(() => root.cfgStr("NetStyle", "glass"))
+            item.widgetPosition = Qt.binding(() => root.cfgStr("NetPosition", "bottom-right"))
+            item.widgetScale = Qt.binding(() => root.cfgNum("NetScale", 1.0))
+            item.widgetOpacity = Qt.binding(() => root.cfgNum("NetOpacity", 0.90))
+            item.colorMode = Qt.binding(() => root.cfgStr("NetColorMode", "white"))
+            item.customColor = Qt.binding(() => root.cfgStr("NetCustomColor", "#FFFFFF"))
+            item.fontFamily = Qt.binding(() => root.cfgStr("NetFont", ""))
+            item.offsetX = Qt.binding(() => root.cfgNum("NetOffsetX", 0.0))
+            item.offsetY = Qt.binding(() => root.cfgNum("NetOffsetY", 0.0))
+            item.bgOpacity = Qt.binding(() => root.cfgNum("NetBgOpacity", -1.0))
+            item.bgColor = Qt.binding(() => root.cfgStr("NetBgColor", "#0D1018"))
+            item.cornerRadius = Qt.binding(() => Math.round(root.cfgNum("NetRadius", -1)))
+            item.borderWidth = Qt.binding(() => Math.round(root.cfgNum("NetBorderWidth", -1)))
+            item.interfaceName = Qt.binding(() => root.cfgStr("NetInterface", ""))
+            item.showGraph = Qt.binding(() => root.cfgBool("NetShowGraph", true))
+            item.showInterface = Qt.binding(() => root.cfgBool("NetShowInterface", true))
+            item.showTotal = Qt.binding(() => root.cfgBool("NetShowTotal", false))
+            item.updateIntervalMs = Qt.binding(() => Math.round(root.cfgNum("NetIntervalMs", 1000)))
+            item.accentColor = Qt.binding(() => engineView.accentColor)
+            item.audioReactEnabled = Qt.binding(() => root.audioActiveForWidgets && root.cfgBool("NetAudioReact", false))
+            item.audioKick = Qt.binding(() => root.netKickValue)
+            item.paused = Qt.binding(() => engineView.paused)
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.cfgBool("DevEnabled", false)
+        source: rwallUiUrl + "/DevicesOverlay.qml"
+        onLoaded: {
+            item.active = Qt.binding(() => root.cfgBool("DevEnabled", false))
+            item.widgetStyle = Qt.binding(() => root.cfgStr("DevStyle", "glass"))
+            item.widgetPosition = Qt.binding(() => root.cfgStr("DevPosition", "top-center"))
+            item.widgetScale = Qt.binding(() => root.cfgNum("DevScale", 1.0))
+            item.widgetOpacity = Qt.binding(() => root.cfgNum("DevOpacity", 0.90))
+            item.colorMode = Qt.binding(() => root.cfgStr("DevColorMode", "white"))
+            item.customColor = Qt.binding(() => root.cfgStr("DevCustomColor", "#FFFFFF"))
+            item.fontFamily = Qt.binding(() => root.cfgStr("DevFont", ""))
+            item.offsetX = Qt.binding(() => root.cfgNum("DevOffsetX", 0.0))
+            item.offsetY = Qt.binding(() => root.cfgNum("DevOffsetY", 0.0))
+            item.bgOpacity = Qt.binding(() => root.cfgNum("DevBgOpacity", -1.0))
+            item.bgColor = Qt.binding(() => root.cfgStr("DevBgColor", "#0D1018"))
+            item.cornerRadius = Qt.binding(() => Math.round(root.cfgNum("DevRadius", -1)))
+            item.borderWidth = Qt.binding(() => Math.round(root.cfgNum("DevBorderWidth", -1)))
+            item.showBars = Qt.binding(() => root.cfgBool("DevShowBars", true))
+            item.showTimeLeft = Qt.binding(() => root.cfgBool("DevShowTimeLeft", true))
+            item.showWhenEmpty = Qt.binding(() => root.cfgBool("DevShowWhenEmpty", false))
+            item.accentColor = Qt.binding(() => engineView.accentColor)
+            item.audioReactEnabled = Qt.binding(() => root.audioActiveForWidgets && root.cfgBool("DevAudioReact", false))
+            item.audioKick = Qt.binding(() => root.devKickValue)
             item.paused = Qt.binding(() => engineView.paused)
         }
     }
