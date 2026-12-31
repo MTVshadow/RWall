@@ -123,6 +123,8 @@ int32_t rwall_playlist_step(int32_t delta);
 
 void rwall_set_audio(uint64_t view_id, uint8_t enabled, float sensitivity);
 
+void rwall_set_audio_backend(uint8_t alsa_mode, const char *alsa_device);
+
 void rwall_set_fx_audio(uint64_t view_id, uint32_t mask, float strength);
 
 void rwall_set_audio_viz(uint64_t view_id, float eq_opacity, float circle_opacity, uint8_t apply_effects);

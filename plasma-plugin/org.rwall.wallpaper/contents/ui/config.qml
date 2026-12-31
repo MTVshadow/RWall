@@ -42,6 +42,8 @@ ColumnLayout {
     property double cfg_OverlayOpacity: 0.85
     property bool cfg_AudioReactive: false
     property double cfg_AudioSensitivity: 1.0
+    property bool cfg_AudioAlsaMode: false
+    property string cfg_AudioAlsaDevice: ""
     property int cfg_FxAudioMask: 16383
     property double cfg_FxAudioStrength: 0.85
     property bool cfg_WidgetAudioPulse: true
@@ -488,6 +490,8 @@ ColumnLayout {
             CustomShader: root.cfg_CustomShader,
             AudioReactive: root.cfg_AudioReactive,
             AudioSensitivity: root.cfg_AudioSensitivity,
+            AudioAlsaMode: root.cfg_AudioAlsaMode,
+            AudioAlsaDevice: root.cfg_AudioAlsaDevice,
             FxAudioMask: root.cfg_FxAudioMask,
             FxAudioStrength: root.cfg_FxAudioStrength,
             ClockAudioReact: root.cfg_ClockAudioReact,
@@ -1632,7 +1636,7 @@ ColumnLayout {
 
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
-            Kirigami.FormData.label: "Загальне захоплення звуку (PipeWire)"
+            Kirigami.FormData.label: "Загальне захоплення звуку (PipeWire / PulseAudio / ALSA)"
         }
 
         WrapCheckBox {
@@ -1640,6 +1644,37 @@ ColumnLayout {
             text: "Слухати системний звук (16-смуговий FFT + Auto-Gain)"
             checked: root.cfg_AudioReactive
             onToggled: root.cfg_AudioReactive = checked
+        }
+
+        WrapCheckBox {
+            Kirigami.FormData.label: "ALSA архітектура:"
+            text: "Використовувати окремий ланцюжок ALSA (arecord / snd-aloop / FIFO) замість PipeWire та PulseAudio"
+            checked: root.cfg_AudioAlsaMode
+            onToggled: root.cfg_AudioAlsaMode = checked
+        }
+
+        FitRow {
+            Kirigami.FormData.label: "Пристрій ALSA / FIFO:"
+            visible: root.cfg_AudioAlsaMode
+
+            FitTextField {
+                text: root.cfg_AudioAlsaDevice
+                placeholderText: "Авто (Loopback → default), або plughw:Loopback,1,0 / /tmp/mpd.fifo"
+                onEditingFinished: root.cfg_AudioAlsaDevice = text
+            }
+
+            QQC2.Button {
+                text: "Loopback"
+                onClicked: root.cfg_AudioAlsaDevice = "plughw:Loopback,1,0"
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: "Ядерний ALSA loopback (modprobe snd-aloop)"
+            }
+
+            QQC2.Button {
+                text: "✕"
+                enabled: root.cfg_AudioAlsaDevice.length > 0
+                onClicked: root.cfg_AudioAlsaDevice = ""
+            }
         }
 
         FitRow {

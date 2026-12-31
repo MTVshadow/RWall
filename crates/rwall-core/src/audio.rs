@@ -1,5 +1,8 @@
 use std::f32::consts::PI;
-use std::io::Read;
+use std::fs::OpenOptions;
+use std::io::{self, Read};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -31,6 +34,9 @@ pub struct AudioState {
     eq_custom_color_bits: [AtomicU32; 3],
     fx_audio_mask: AtomicU32,
     fx_audio_strength_bits: AtomicU32,
+    alsa_mode: AtomicBool,
+    alsa_device: Mutex<String>,
+    backend_gen: AtomicU32,
     bands_bits: [AtomicU32; 16],
     peaks_bits: [AtomicU32; 16],
     presence_bits: AtomicU32,
@@ -70,6 +76,9 @@ impl AudioState {
             ],
             fx_audio_mask: AtomicU32::new(0x3FFF),
             fx_audio_strength_bits: AtomicU32::new(0.85_f32.to_bits()),
+            alsa_mode: AtomicBool::new(false),
+            alsa_device: Mutex::new(String::new()),
+            backend_gen: AtomicU32::new(0),
             bands_bits: std::array::from_fn(|_| AtomicU32::new(0.0_f32.to_bits())),
             peaks_bits: std::array::from_fn(|_| AtomicU32::new(0.0_f32.to_bits())),
             presence_bits: AtomicU32::new(0.0_f32.to_bits()),
@@ -105,6 +114,35 @@ impl AudioState {
 
     pub fn fx_audio_strength(&self) -> f32 {
         f32::from_bits(self.fx_audio_strength_bits.load(Ordering::Relaxed))
+    }
+
+    pub fn alsa_mode(&self) -> bool {
+        self.alsa_mode.load(Ordering::Acquire)
+    }
+
+    pub fn alsa_device(&self) -> String {
+        self.alsa_device.lock().unwrap().clone()
+    }
+
+    pub fn set_backend(&self, alsa_mode: bool, alsa_device: &str) {
+        let trimmed = alsa_device.trim();
+        let changed = {
+            let mut dev = self.alsa_device.lock().unwrap();
+            let prev_mode = self.alsa_mode.swap(alsa_mode, Ordering::AcqRel);
+            let dev_changed = dev.as_str() != trimmed;
+            if dev_changed {
+                dev.clear();
+                dev.push_str(trimmed);
+            }
+            prev_mode != alsa_mode || dev_changed
+        };
+        if changed {
+            self.backend_gen.fetch_add(1, Ordering::AcqRel);
+            self.reset_levels();
+            self.kill_active_child();
+            let _g = self.wake_lock.lock().unwrap();
+            self.wake_cv.notify_all();
+        }
     }
 
     pub fn set_fx_audio_config(&self, mask: u32, strength: f32) {
@@ -415,36 +453,92 @@ pub fn analyze_spectrum(samples: &[f32], sensitivity: f32) -> (f32, f32, f32) {
     (bass, mid, high)
 }
 
-fn spawn_capture_process() -> Option<Child> {
-    // 1. Try `parec` on `@DEFAULT_MONITOR@` (standard PipeWire-Pulse monitor source).
-    let parec = Command::new("parec")
-        .args([
-            "--format=float32le",
-            "--rate=22050",
-            "--channels=1",
-            "--latency-msec=20",
-            "-d",
-            "@DEFAULT_MONITOR@",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn();
-    if let Ok(child) = parec {
-        return Some(child);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SampleFormat {
+    /// 32-bit IEEE float mono at 22050 Hz (parec / pw-record)
+    F32LeMono,
+    /// 16-bit signed PCM mono at 22050 Hz (ALSA arecord)
+    S16LeMono,
+    /// 16-bit signed PCM stereo at 44100 Hz (standard mpd / ALSA FIFO pipe, 2:1 decimated to 22050 Hz mono)
+    S16LeStereo44k,
+}
+
+impl SampleFormat {
+    fn frame_bytes(self) -> usize {
+        match self {
+            SampleFormat::F32LeMono => WINDOW_SAMPLES * 4,
+            SampleFormat::S16LeMono => WINDOW_SAMPLES * 2,
+            // 2 channels * 2 bytes * 2x sample rate (44100 -> 22050)
+            SampleFormat::S16LeStereo44k => WINDOW_SAMPLES * 8,
+        }
     }
 
-    // 2. Fallback to `pw-record` raw sink capture.
-    Command::new("pw-record")
+    fn decode_into(self, raw: &[u8], out: &mut [f32]) {
+        match self {
+            SampleFormat::F32LeMono => {
+                for (i, chunk) in raw.chunks_exact(4).take(out.len()).enumerate() {
+                    out[i] = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                }
+            }
+            SampleFormat::S16LeMono => {
+                for (i, chunk) in raw.chunks_exact(2).take(out.len()).enumerate() {
+                    out[i] = i16::from_le_bytes([chunk[0], chunk[1]]) as f32 / 32768.0;
+                }
+            }
+            SampleFormat::S16LeStereo44k => {
+                for (i, chunk) in raw.chunks_exact(8).take(out.len()).enumerate() {
+                    let l0 = i16::from_le_bytes([chunk[0], chunk[1]]) as f32;
+                    let r0 = i16::from_le_bytes([chunk[2], chunk[3]]) as f32;
+                    let l1 = i16::from_le_bytes([chunk[4], chunk[5]]) as f32;
+                    let r1 = i16::from_le_bytes([chunk[6], chunk[7]]) as f32;
+                    out[i] = ((l0 + r0 + l1 + r1) * 0.25) / 32768.0;
+                }
+            }
+        }
+    }
+}
+
+enum CaptureSource {
+    Process {
+        stdout: std::process::ChildStdout,
+        format: SampleFormat,
+    },
+    Fifo {
+        file: std::fs::File,
+        format: SampleFormat,
+    },
+}
+
+impl CaptureSource {
+    fn format(&self) -> SampleFormat {
+        match self {
+            CaptureSource::Process { format, .. } | CaptureSource::Fifo { format, .. } => *format,
+        }
+    }
+}
+
+fn alsa_has_loopback_card() -> bool {
+    std::fs::read_to_string("/proc/asound/cards")
+        .map(|s| s.contains("Loopback"))
+        .unwrap_or(false)
+}
+
+fn spawn_arecord(device: &str) -> Option<Child> {
+    Command::new("arecord")
         .args([
-            "--raw",
-            "--format=f32",
-            "--rate=22050",
-            "--channels=1",
-            "--latency=20ms",
-            "-P",
-            "stream.capture.sink=true",
-            "-",
+            "-q",
+            "-t",
+            "raw",
+            "-f",
+            "S16_LE",
+            "-r",
+            "22050",
+            "-c",
+            "1",
+            "-B",
+            "20000",
+            "-D",
+            device,
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -453,12 +547,176 @@ fn spawn_capture_process() -> Option<Child> {
         .ok()
 }
 
+/// Opens the selected audio capture backend chain cleanly:
+/// - Default (`alsa_mode == false`): PipeWire / PulseAudio (`parec` -> `pw-record`).
+/// - ALSA Architecture (`alsa_mode == true`): FIFO (if path given) or ALSA `arecord` (`device` or `Loopback` -> `default`).
+fn open_capture_source(
+    state: &AudioState,
+    alsa_mode: bool,
+    alsa_device: &str,
+    step: usize,
+) -> Option<(CaptureSource, usize)> {
+    if !alsa_mode {
+        // Dedicated PipeWire / PulseAudio chain (never invokes ALSA).
+        let candidates = 2usize;
+        let idx = step % candidates;
+        for offset in 0..candidates {
+            let pick = (idx + offset) % candidates;
+            let child_opt = match pick {
+                0 => Command::new("parec")
+                    .args([
+                        "--format=float32le",
+                        "--rate=22050",
+                        "--channels=1",
+                        "--latency-msec=20",
+                        "-d",
+                        "@DEFAULT_MONITOR@",
+                    ])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .ok(),
+                _ => Command::new("pw-record")
+                    .args([
+                        "--raw",
+                        "--format=f32",
+                        "--rate=22050",
+                        "--channels=1",
+                        "--latency=20ms",
+                        "-P",
+                        "stream.capture.sink=true",
+                        "-",
+                    ])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .ok(),
+            };
+            if let Some(mut child) = child_opt {
+                if let Some(stdout) = child.stdout.take() {
+                    let mut slot = state.active_child.lock().unwrap();
+                    *slot = Some(child);
+                    return Some((
+                        CaptureSource::Process {
+                            stdout,
+                            format: SampleFormat::F32LeMono,
+                        },
+                        pick,
+                    ));
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+        return None;
+    }
+
+    // Dedicated ALSA Architecture chain (never invokes PipeWire / PulseAudio).
+    let dev = alsa_device.trim();
+    if dev.starts_with('/') && Path::new(dev).exists() {
+        // Linux O_NONBLOCK (asm-generic/fcntl.h: 0o4000) keeps shutdown/reconfig non-blocking.
+        const LINUX_O_NONBLOCK: i32 = 0o4000;
+        if let Ok(file) = OpenOptions::new()
+            .read(true)
+            .custom_flags(LINUX_O_NONBLOCK)
+            .open(dev)
+        {
+            return Some((
+                CaptureSource::Fifo {
+                    file,
+                    format: SampleFormat::S16LeStereo44k,
+                },
+                0,
+            ));
+        }
+    }
+
+    let mut devices: Vec<String> = Vec::new();
+    if !dev.is_empty() && !dev.starts_with('/') {
+        devices.push(dev.to_string());
+    } else {
+        if alsa_has_loopback_card() {
+            devices.push("plughw:Loopback,1,0".to_string());
+            devices.push("hw:Loopback,1,0".to_string());
+        }
+        devices.push("default".to_string());
+    }
+
+    let count = devices.len();
+    let start = step % count;
+    for offset in 0..count {
+        let pick = (start + offset) % count;
+        if let Some(mut child) = spawn_arecord(&devices[pick]) {
+            if let Some(stdout) = child.stdout.take() {
+                let mut slot = state.active_child.lock().unwrap();
+                *slot = Some(child);
+                return Some((
+                    CaptureSource::Process {
+                        stdout,
+                        format: SampleFormat::S16LeMono,
+                    },
+                    pick,
+                ));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+    None
+}
+
+/// Reads exactly `buf.len()` bytes from either a blocking pipe or a non-blocking FIFO while
+/// staying responsive to pause/disable/backend switches.
+fn read_capture_frame(
+    source: &mut CaptureSource,
+    buf: &mut [u8],
+    state: &AudioState,
+    expected_gen: u32,
+) -> Result<bool, ()> {
+    match source {
+        CaptureSource::Process { stdout, .. } => {
+            stdout.read_exact(buf).map(|()| true).map_err(|_| ())
+        }
+        CaptureSource::Fifo { file, .. } => {
+            let mut filled = 0usize;
+            while filled < buf.len() {
+                if !state.should_capture()
+                    || state.backend_gen.load(Ordering::Acquire) != expected_gen
+                {
+                    return Err(());
+                }
+                match file.read(&mut buf[filled..]) {
+                    Ok(0) => {
+                        // Writer not connected or paused; return silent frame without spinning CPU.
+                        return Ok(false);
+                    }
+                    Ok(n) => {
+                        filled += n;
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                        if filled == 0 {
+                            thread::sleep(Duration::from_millis(20));
+                            return Ok(false);
+                        }
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => return Err(()),
+                }
+            }
+            Ok(true)
+        }
+    }
+}
+
 pub fn spawn_audio_worker(state: Arc<AudioState>, on_audio_active: impl Fn() + Send + 'static) {
     let _ = thread::Builder::new()
         .name("rwall-audio".to_string())
         .spawn(move || {
-            let mut raw_buf = vec![0u8; WINDOW_SAMPLES * 4];
+            let mut raw_buf = vec![0u8; WINDOW_SAMPLES * 8];
             let mut samples = vec![0.0_f32; WINDOW_SAMPLES];
+            let mut backend_step: usize = 0;
 
             loop {
                 // Sleep at 0% CPU whenever audio reactivity is disabled or Game Mode is paused.
@@ -469,48 +727,61 @@ pub fn spawn_audio_worker(state: Arc<AudioState>, on_audio_active: impl Fn() + S
                     }
                 }
 
-                let Some(mut child) = spawn_capture_process() else {
+                let backend_epoch = state.backend_gen.load(Ordering::Acquire);
+                let alsa_mode = state.alsa_mode();
+                let alsa_device = state.alsa_device();
+
+                let Some((mut source, chosen_idx)) =
+                    open_capture_source(&state, alsa_mode, &alsa_device, backend_step)
+                else {
+                    backend_step = backend_step.wrapping_add(1);
                     thread::sleep(Duration::from_secs(2));
                     continue;
                 };
 
-                let Some(mut stdout) = child.stdout.take() else {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    thread::sleep(Duration::from_secs(1));
-                    continue;
-                };
-
+                // Re-check immediately in case pause/disable/backend change raced with process spawn.
+                if !state.should_capture()
+                    || state.backend_gen.load(Ordering::Acquire) != backend_epoch
                 {
-                    let mut slot = state.active_child.lock().unwrap();
-                    *slot = Some(child);
-                }
-                // Re-check immediately in case pause/disable raced with process spawn.
-                if !state.should_capture() {
                     state.kill_active_child();
                 }
 
+                let frame_bytes = source.format().frame_bytes();
+                let format = source.format();
                 let mut smooth = [0.0_f32; 16];
                 let mut peaks = [0.0_f32; 16];
                 let mut peak_hold = [0u8; 16];
                 let mut agc_peak = 0.08_f32;
                 let mut presence = 0.0_f32;
                 let mut silent_frames: u32 = 0;
+                let mut received_frames: u64 = 0;
                 let mut last_notify = Instant::now() - Duration::from_secs(1);
                 let mut was_visible = false;
 
-                while state.should_capture() {
-                    if stdout.read_exact(&mut raw_buf).is_err() {
-                        break;
-                    }
-                    for (i, chunk) in raw_buf.chunks_exact(4).enumerate() {
-                        samples[i] = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                while state.should_capture()
+                    && state.backend_gen.load(Ordering::Acquire) == backend_epoch
+                {
+                    let has_data = match read_capture_frame(
+                        &mut source,
+                        &mut raw_buf[..frame_bytes],
+                        &state,
+                        backend_epoch,
+                    ) {
+                        Ok(flag) => flag,
+                        Err(()) => break,
+                    };
+
+                    if has_data {
+                        received_frames = received_frames.saturating_add(1);
+                        format.decode_into(&raw_buf[..frame_bytes], &mut samples);
+                    } else {
+                        samples.fill(0.0);
                     }
 
                     let (raw_bands, rms) = analyze_bands_raw(&samples);
 
                     // Detect audible music vs silence (noise gate ~ -58 dBFS)
-                    let is_audible = rms > 0.0012;
+                    let is_audible = has_data && rms > 0.0012;
                     if is_audible {
                         silent_frames = 0;
                         // Smooth fast fade-in (~0.25s at 43 Hz)
@@ -581,7 +852,7 @@ pub fn spawn_audio_worker(state: Arc<AudioState>, on_audio_active: impl Fn() + S
                     }
                 }
 
-                drop(stdout);
+                drop(source);
                 if let Some(mut child) = state.active_child.lock().unwrap().take() {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -589,6 +860,68 @@ pub fn spawn_audio_worker(state: Arc<AudioState>, on_audio_active: impl Fn() + S
                 state.reset_levels();
                 // Notify once so visualizers fade cleanly off on stop
                 on_audio_active();
+
+                // If the backend changed explicitly, start the new chain from index 0 immediately.
+                if state.backend_gen.load(Ordering::Acquire) != backend_epoch {
+                    backend_step = 0;
+                } else if state.should_capture() {
+                    if received_frames == 0 {
+                        // Candidate exited immediately (e.g. parec without pulse daemon or missing loopback):
+                        // advance to next candidate in the active chain cleanly.
+                        backend_step = chosen_idx.wrapping_add(1);
+                        thread::sleep(Duration::from_millis(600));
+                    } else {
+                        // Candidate worked fine previously; retry the same one after a short pause.
+                        backend_step = chosen_idx;
+                        thread::sleep(Duration::from_millis(300));
+                    }
+                }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sample_formats_decode_cleanly() {
+        let mut out = [0.0_f32; 2];
+
+        let mut f32_bytes = Vec::new();
+        f32_bytes.extend_from_slice(&0.5_f32.to_le_bytes());
+        f32_bytes.extend_from_slice(&(-0.25_f32).to_le_bytes());
+        SampleFormat::F32LeMono.decode_into(&f32_bytes, &mut out);
+        assert!((out[0] - 0.5).abs() < 1e-6);
+        assert!((out[1] + 0.25).abs() < 1e-6);
+
+        let mut s16_bytes = Vec::new();
+        s16_bytes.extend_from_slice(&16384_i16.to_le_bytes());
+        s16_bytes.extend_from_slice(&(-8192_i16).to_le_bytes());
+        SampleFormat::S16LeMono.decode_into(&s16_bytes, &mut out);
+        assert!((out[0] - 0.5).abs() < 1e-4);
+        assert!((out[1] + 0.25).abs() < 1e-4);
+
+        // Stereo 44.1kHz decimated 2:1 to mono 22.05kHz
+        let mut stereo_bytes = Vec::new();
+        for &v in &[16384_i16, 16384, 16384, 16384, -8192, -8192, -8192, -8192] {
+            stereo_bytes.extend_from_slice(&v.to_le_bytes());
+        }
+        SampleFormat::S16LeStereo44k.decode_into(&stereo_bytes, &mut out);
+        assert!((out[0] - 0.5).abs() < 1e-4);
+        assert!((out[1] + 0.25).abs() < 1e-4);
+    }
+
+    #[test]
+    fn backend_toggle_updates_mode_and_device() {
+        let state = AudioState::new();
+        assert!(!state.alsa_mode());
+        assert_eq!(state.alsa_device(), "");
+        state.set_backend(true, "  plughw:Loopback,1,0  ");
+        assert!(state.alsa_mode());
+        assert_eq!(state.alsa_device(), "plughw:Loopback,1,0");
+        state.set_backend(false, "");
+        assert!(!state.alsa_mode());
+        assert_eq!(state.alsa_device(), "");
+    }
 }

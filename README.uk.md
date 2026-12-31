@@ -32,8 +32,10 @@
 - **5 процедурних GPU-ефектів погоди:** `snow` (делікатний багатошаровий сніг), `fog`, `rain`, `storm` (злива з блискавками), `sun` (сонячні промені) + автоматична синхронізація з реальною погодою та нічне затемнення (`nightDim`).
 - **Ефект-накладання з файлу:** накладання анімованих `GIF` / `WebP` / `MP4` / `WebM` / прозорих `PNG` поверх основної шпалери (`screen`, `add`, `alpha`, `multiply`, `overlay`).
 
-### Аудіо-реакція (PipeWire FFT) та MPRIS
-- **512-точковий Radix-2 FFT + Auto-Gain** через PipeWire (`0% CPU / 0% GPU` у тиші).
+### Аудіо-реакція (PipeWire / PulseAudio / ALSA FFT) та MPRIS
+- **512-точковий Radix-2 FFT + Auto-Gain** (`0% CPU / 0% GPU` у тиші):
+  - **Стандартний ланцюжок (PipeWire / PulseAudio):** автоматичний `parec` → `pw-record`.
+  - **Окрема опція «ALSA архітектура» (у UI або `rwall audio --alsa=true`):** чистий ALSA-ланцюжок через `arecord` (автодетекція `snd-aloop` Loopback → `default`) або прямий PCM FIFO (`/tmp/mpd.fifo`) без жодної прив'язки до PipeWire/PulseAudio.
 - **25 стилів візуалізаторів:**
   - **13 стилів еквалайзера:** `bars`, `led`, `wave`, `classic`, `reflection`, `dots`, `mountain`, `blocks`, `cyber_grid`, `oscilloscope`, `flame`, `needles`, `horizon` (горизонтальна лінія-імпульс по центру, яка обходить аудіо-коло `—^—O—^—`) — з незалежним кольором, прозорістю, висотою, відступом над панеллю завдань, дзеркалюванням і тонким тюнінгом (щільність, ширина, світіння, peak-hold).
   - **12 стилів 360° аудіо-кола:** `wave`, `bars`, `shockwave`, `dual_bars`, `led_ring`, `dots_orbit`, `sunburst`, `polygon`, `helix`, `radar`, `eclipse`, `needles` — з налаштуванням позиції X/Y, масштабу, прозорості, кольору, швидкості обертання, товщини, амплітуди й світіння.

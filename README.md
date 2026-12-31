@@ -32,8 +32,10 @@
 - **5 procedural GPU weather shaders:** `snow`, `fog`, `rain`, `storm` (with sheet lightning), and `sun` (sunbeams / twinkling night stars) — synced automatically with real-world weather via Open-Meteo, plus optional night dimming.
 - **Media Overlay Layer:** composite animated `GIF`, `WebP`, `MP4`, `WebM`, or transparent `PNG` effects on top of your wallpaper (`screen`, `add`, `alpha`, `multiply`, `overlay`).
 
-### PipeWire Audio Reactivity (512-pt FFT) & MPRIS
-- **512-point Radix-2 FFT + Auto-Gain + Kick/Hi-Hat Transient Detector** via PipeWire (`0% CPU / 0% GPU` in silence).
+### PipeWire / PulseAudio / ALSA Audio Reactivity (512-pt FFT) & MPRIS
+- **512-point Radix-2 FFT + Auto-Gain + Kick/Hi-Hat Transient Detector** (`0% CPU / 0% GPU` in silence):
+  - **Default chain (PipeWire / PulseAudio):** automatic `parec` → `pw-record` capture.
+  - **Dedicated ALSA Architecture mode (opt-in toggle in UI or `rwall audio --alsa=true`):** clean ALSA-only chain via `arecord` (`snd-aloop` loopback auto-detection → `default`) or direct raw PCM FIFO (`/tmp/mpd.fifo`) with zero PipeWire/PulseAudio dependencies.
 - **25 built-in audio visualizer styles:**
   - **13 Equalizer styles:** `bars`, `classic`, `led`, `wave`, `reflection`, `dots`, `mountain`, `blocks`, `cyber_grid`, `oscilloscope`, `flame`, `needles`, and **`horizon`** (center plasma pulse line `—^—O—^—` that cleanly breaks around the audio circle). Includes independent color, opacity, height, taskbar offset, mirror mode, density, width, glow, and peak-hold controls.
   - **12 360° Audio Circle styles:** `wave`, `bars`, `shockwave`, `dual_bars`, `led_ring`, `dots_orbit`, `sunburst`, `polygon`, `helix`, `radar`, `eclipse`, `needles` — with X/Y position, scale, rotation speed, amplitude, line thickness, and glow tuning.

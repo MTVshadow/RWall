@@ -82,6 +82,14 @@ enum Commands {
         /// Which GPU effects react to music: all, none, or '+' separated names (e.g. neon+bloom+glitch)
         #[arg(long)]
         fx_react_mask: Option<String>,
+
+        /// Enable legacy ALSA audio capture chain (arecord / snd-aloop / FIFO) instead of PipeWire/PulseAudio (true/false)
+        #[arg(long)]
+        alsa: Option<bool>,
+
+        /// Optional ALSA PCM device (e.g. plughw:Loopback,1,0) or FIFO path (e.g. /tmp/mpd.fifo) when --alsa=true
+        #[arg(long)]
+        alsa_device: Option<String>,
     },
     /// Customize audio visualizer colors and circle placement/scale
     Viz {
@@ -522,6 +530,8 @@ fn main() -> ExitCode {
             apply_effects,
             fx_react,
             fx_react_mask,
+            alsa,
+            alsa_device,
         } => {
             let enabled = match state.as_deref().map(|s| s.to_ascii_lowercase()).as_deref() {
                 None => None,
@@ -551,6 +561,8 @@ fn main() -> ExitCode {
                 apply_effects,
                 fx_audio_mask: parsed_fx_mask,
                 fx_audio_strength: fx_react.map(|v| v.clamp(0.0, 2.0)),
+                alsa_mode: alsa,
+                alsa_device,
             }
         }
         Commands::Viz {

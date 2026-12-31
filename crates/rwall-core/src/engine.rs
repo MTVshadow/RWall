@@ -345,6 +345,7 @@ impl Engine {
                     loaded.eq_color_mode.as_u32(),
                     loaded.eq_custom_color,
                 );
+                audio.set_backend(loaded.audio_alsa_mode, &loaded.audio_alsa_device);
                 if loaded.audio_reactive {
                     audio.set_config(true, loaded.audio_sensitivity);
                 }
@@ -811,6 +812,20 @@ impl Engine {
         self.sync_audio_capture_state();
         for cb in callbacks {
             cb.invoke();
+        }
+    }
+
+    pub fn set_audio_backend(&self, alsa_mode: bool, alsa_device: &str, persist: bool) {
+        let clean_dev = alsa_device.trim().to_string();
+        self.audio.set_backend(alsa_mode, &clean_dev);
+        if persist {
+            let snap = {
+                let mut inner = self.state.lock().unwrap();
+                inner.persistent.audio_alsa_mode = alsa_mode;
+                inner.persistent.audio_alsa_device = clean_dev;
+                inner.persistent.clone()
+            };
+            snap.save();
         }
     }
 
@@ -1947,6 +1962,8 @@ impl Engine {
                 apply_effects,
                 fx_audio_mask,
                 fx_audio_strength,
+                alsa_mode,
+                alsa_device,
             } => {
                 let new_enabled = enabled.unwrap_or_else(|| self.audio.is_enabled());
                 let new_sens = sensitivity
@@ -1965,7 +1982,14 @@ impl Engine {
                 let new_fx_str = fx_audio_strength
                     .unwrap_or_else(|| self.audio.fx_audio_strength())
                     .clamp(0.0, 2.0);
+                let new_alsa_mode = alsa_mode.unwrap_or_else(|| self.audio.alsa_mode());
+                let new_alsa_dev = alsa_device
+                    .clone()
+                    .unwrap_or_else(|| self.audio.alsa_device());
 
+                if alsa_mode.is_some() || alsa_device.is_some() {
+                    self.set_audio_backend(new_alsa_mode, &new_alsa_dev, true);
+                }
                 self.set_audio_reactive(None, new_enabled, new_sens, true);
                 self.set_audio_viz(None, new_eq_op, new_circ_op, new_apply_fx, true);
                 if fx_audio_mask.is_some() || fx_audio_strength.is_some() {
@@ -1974,8 +1998,9 @@ impl Engine {
 
                 Response::Ok {
                     message: format!(
-                        "audio: {} (sens={new_sens:.2}, eq={:.0}%, circle={:.0}%, apply_fx={new_apply_fx}, fx_react={:.0}%)",
+                        "audio: {} (backend={}, sens={new_sens:.2}, eq={:.0}%, circle={:.0}%, apply_fx={new_apply_fx}, fx_react={:.0}%)",
                         if new_enabled { "on" } else { "off" },
+                        if new_alsa_mode { "alsa" } else { "pipewire/pulse" },
                         new_eq_op * 100.0,
                         new_circ_op * 100.0,
                         new_fx_str * 100.0

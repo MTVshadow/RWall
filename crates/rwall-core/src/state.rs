@@ -139,6 +139,10 @@ pub struct PersistentState {
     pub fx_audio_mask: u32,
     #[serde(default = "default_fx_audio_strength")]
     pub fx_audio_strength: f32,
+    #[serde(default)]
+    pub audio_alsa_mode: bool,
+    #[serde(default)]
+    pub audio_alsa_device: String,
 }
 
 impl Default for PersistentState {
@@ -167,6 +171,8 @@ impl Default for PersistentState {
             palette_sync_plasma: false,
             fx_audio_mask: default_fx_audio_mask(),
             fx_audio_strength: default_fx_audio_strength(),
+            audio_alsa_mode: false,
+            audio_alsa_device: String::new(),
         }
     }
 }

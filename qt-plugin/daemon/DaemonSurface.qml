@@ -93,6 +93,8 @@ Item {
         overlayOpacity: root.cfgNum("OverlayOpacity", 0.85)
         audioReactive: root.cfgBool("AudioReactive", false)
         audioSensitivity: root.cfgNum("AudioSensitivity", 1.0)
+        audioAlsaMode: root.cfgBool("AudioAlsaMode", false)
+        audioAlsaDevice: root.cfgStr("AudioAlsaDevice", "")
         fxAudioMask: Math.round(root.cfgNum("FxAudioMask", 16383))
         fxAudioStrength: root.cfgNum("FxAudioStrength", 0.85)
         eqOpacity: root.cfgNum("EqOpacity", 0.85)

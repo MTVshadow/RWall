@@ -257,6 +257,20 @@ pub extern "C" fn rwall_set_audio(view_id: u64, enabled: u8, sensitivity: f32) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rwall_set_audio_backend(alsa_mode: u8, alsa_device: *const c_char) {
+    let _ = catch_unwind(|| {
+        let dev = if alsa_device.is_null() {
+            String::new()
+        } else {
+            unsafe { CStr::from_ptr(alsa_device) }
+                .to_string_lossy()
+                .into_owned()
+        };
+        Engine::global().set_audio_backend(alsa_mode != 0, &dev, false);
+    });
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rwall_set_fx_audio(view_id: u64, mask: u32, strength: f32) {
     let _ = catch_unwind(|| {
         let target_view = if view_id == 0 { None } else { Some(view_id) };

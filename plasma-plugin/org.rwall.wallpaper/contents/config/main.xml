@@ -65,6 +65,12 @@
         <entry name="AudioSensitivity" type="Double">
             <default>1.0</default>
         </entry>
+        <entry name="AudioAlsaMode" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="AudioAlsaDevice" type="String">
+            <default></default>
+        </entry>
         <entry name="FxAudioMask" type="Int">
             <default>16383</default>
         </entry>

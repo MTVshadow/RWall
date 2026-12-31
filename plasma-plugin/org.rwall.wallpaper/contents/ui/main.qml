@@ -116,6 +116,8 @@ WallpaperItem {
         audioSensitivity: root.configuration.AudioSensitivity !== undefined
             ? root.configuration.AudioSensitivity
             : 1.0
+        audioAlsaMode: root.configuration.AudioAlsaMode === true
+        audioAlsaDevice: root.configuration.AudioAlsaDevice || ""
         fxAudioMask: root.configuration.FxAudioMask !== undefined
             ? root.configuration.FxAudioMask
             : 16383

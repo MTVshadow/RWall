@@ -625,6 +625,10 @@ void RWallItem::componentComplete() {
     if (m_speedConfigured && !qFuzzyCompare(m_playbackSpeed, 1.0)) {
         rwall_set_speed(m_viewId, static_cast<float>(m_playbackSpeed));
     }
+    if (m_audioBackendConfigured && !m_isPreview) {
+        const QByteArray devUtf8 = m_audioAlsaDevice.toUtf8();
+        rwall_set_audio_backend(m_audioAlsaMode ? 1 : 0, devUtf8.constData());
+    }
     if (m_audioConfigured && m_viewId != 0) {
         rwall_set_audio(m_viewId, m_audioReactive ? 1 : 0, static_cast<float>(m_audioSensitivity));
     }
@@ -1230,6 +1234,35 @@ void RWallItem::setAudioSensitivity(double sens) {
     Q_EMIT audioSensitivityChanged();
     if (isComponentComplete() && m_viewId != 0 && m_audioReactive) {
         rwall_set_audio(m_viewId, 1, static_cast<float>(m_audioSensitivity));
+    }
+}
+
+void RWallItem::setAudioAlsaMode(bool enabled) {
+    if (m_audioAlsaMode == enabled && !isComponentComplete()) {
+        m_audioBackendConfigured = true;
+        return;
+    }
+    m_audioAlsaMode = enabled;
+    m_audioBackendConfigured = true;
+    Q_EMIT audioAlsaModeChanged();
+    if (isComponentComplete() && !m_isPreview) {
+        const QByteArray devUtf8 = m_audioAlsaDevice.toUtf8();
+        rwall_set_audio_backend(m_audioAlsaMode ? 1 : 0, devUtf8.constData());
+    }
+}
+
+void RWallItem::setAudioAlsaDevice(const QString &device) {
+    const QString trimmed = device.trimmed();
+    if (m_audioAlsaDevice == trimmed && !isComponentComplete()) {
+        m_audioBackendConfigured = true;
+        return;
+    }
+    m_audioAlsaDevice = trimmed;
+    m_audioBackendConfigured = true;
+    Q_EMIT audioAlsaDeviceChanged();
+    if (isComponentComplete() && !m_isPreview) {
+        const QByteArray devUtf8 = m_audioAlsaDevice.toUtf8();
+        rwall_set_audio_backend(m_audioAlsaMode ? 1 : 0, devUtf8.constData());
     }
 }
 

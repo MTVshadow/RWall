@@ -329,6 +329,10 @@ pub enum Request {
         fx_audio_mask: Option<u32>,
         #[serde(default)]
         fx_audio_strength: Option<f32>,
+        #[serde(default)]
+        alsa_mode: Option<bool>,
+        #[serde(default)]
+        alsa_device: Option<String>,
     },
     SetVizStyle {
         #[serde(default)]

@@ -39,6 +39,8 @@ class RWallItem : public QQuickItem {
     Q_PROPERTY(double playbackSpeed READ playbackSpeed WRITE setPlaybackSpeed NOTIFY playbackSpeedChanged)
     Q_PROPERTY(bool audioReactive READ audioReactive WRITE setAudioReactive NOTIFY audioReactiveChanged)
     Q_PROPERTY(double audioSensitivity READ audioSensitivity WRITE setAudioSensitivity NOTIFY audioSensitivityChanged)
+    Q_PROPERTY(bool audioAlsaMode READ audioAlsaMode WRITE setAudioAlsaMode NOTIFY audioAlsaModeChanged)
+    Q_PROPERTY(QString audioAlsaDevice READ audioAlsaDevice WRITE setAudioAlsaDevice NOTIFY audioAlsaDeviceChanged)
     Q_PROPERTY(int fxAudioMask READ fxAudioMask WRITE setFxAudioMask NOTIFY fxAudioMaskChanged)
     Q_PROPERTY(double fxAudioStrength READ fxAudioStrength WRITE setFxAudioStrength NOTIFY fxAudioStrengthChanged)
     Q_PROPERTY(double eqOpacity READ eqOpacity WRITE setEqOpacity NOTIFY eqOpacityChanged)
@@ -171,6 +173,12 @@ public:
 
     double audioSensitivity() const { return m_audioSensitivity; }
     void setAudioSensitivity(double sens);
+
+    bool audioAlsaMode() const { return m_audioAlsaMode; }
+    void setAudioAlsaMode(bool enabled);
+
+    QString audioAlsaDevice() const { return m_audioAlsaDevice; }
+    void setAudioAlsaDevice(const QString &device);
 
     int fxAudioMask() const { return m_fxAudioMask; }
     void setFxAudioMask(int mask);
@@ -346,6 +354,8 @@ Q_SIGNALS:
     void playbackSpeedChanged();
     void audioReactiveChanged();
     void audioSensitivityChanged();
+    void audioAlsaModeChanged();
+    void audioAlsaDeviceChanged();
     void fxAudioMaskChanged();
     void fxAudioStrengthChanged();
     void eqOpacityChanged();
@@ -455,6 +465,9 @@ private:
     bool m_audioReactive = false;
     double m_audioSensitivity = 1.0;
     bool m_audioConfigured = false;
+    bool m_audioAlsaMode = false;
+    QString m_audioAlsaDevice;
+    bool m_audioBackendConfigured = false;
     int m_fxAudioMask = 0x3FFF;
     double m_fxAudioStrength = 0.85;
     bool m_fxAudioConfigured = false;
