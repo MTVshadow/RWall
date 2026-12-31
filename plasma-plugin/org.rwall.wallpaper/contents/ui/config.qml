@@ -349,7 +349,10 @@ ColumnLayout {
     readonly property var blurModeOptions: [
         { value: 0, label: "Вимкнено" },
         { value: 1, label: "Загальне розмиття фону (Рівномірне)" },
-        { value: 2, label: "Розмиття по Гаусу (Плавне Gaussian)" }
+        { value: 2, label: "Розмиття по Гаусу (Плавне Gaussian)" },
+        { value: 3, label: "Горизонтальні смуги (Рифлене розмиття по X)" },
+        { value: 4, label: "Вертикальні смуги (Рифлене скло по Y)" },
+        { value: 5, label: "Подвійні смуги X + Y (Матова клітинка / Скло)" }
     ]
     readonly property var sysMonIntervals: [
         { value: 1000, label: "1 секунда (Швидко)" },

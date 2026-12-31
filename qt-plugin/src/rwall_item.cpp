@@ -1245,7 +1245,7 @@ void RWallItem::setGraphicsStrength(double strength) {
 }
 
 void RWallItem::setBlurMode(int mode) {
-    const int clamped = std::clamp(mode, 0, 2);
+    const int clamped = std::clamp(mode, 0, 5);
     if (m_blurMode == clamped) return;
     m_blurMode = clamped;
     Q_EMIT blurModeChanged();

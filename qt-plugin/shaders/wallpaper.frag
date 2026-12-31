@@ -1016,29 +1016,116 @@ vec3 sampleBlurredBackground(vec2 uv, vec2 dstSize, float aaMode, float blurMode
     }
 
     // Mode 2: True 13-tap 2D Weighted Gaussian Blur (creamy photographic falloff, zero ringing)
-    vec2 r1 = px * (spread * 0.85);
-    vec2 r2 = px * (spread * 1.35);
-    vec2 r3 = px * (spread * 2.15);
-    vec3 gAcc = baseCol * 0.16;
-    gAcc += (
-        sampleMediaScene(clamp(uv + vec2( r1.x,  0.0),  vec2(0.0), vec2(1.0))).rgb +
-        sampleMediaScene(clamp(uv + vec2(-r1.x,  0.0),  vec2(0.0), vec2(1.0))).rgb +
-        sampleMediaScene(clamp(uv + vec2( 0.0,   r1.y), vec2(0.0), vec2(1.0))).rgb +
-        sampleMediaScene(clamp(uv + vec2( 0.0,  -r1.y), vec2(0.0), vec2(1.0))).rgb
-    ) * 0.115;
-    gAcc += (
-        sampleMediaScene(clamp(uv + vec2( r2.x,  r2.y), vec2(0.0), vec2(1.0))).rgb +
-        sampleMediaScene(clamp(uv + vec2(-r2.x,  r2.y), vec2(0.0), vec2(1.0))).rgb +
-        sampleMediaScene(clamp(uv + vec2( r2.x, -r2.y), vec2(0.0), vec2(1.0))).rgb +
-        sampleMediaScene(clamp(uv + vec2(-r2.x, -r2.y), vec2(0.0), vec2(1.0))).rgb
-    ) * 0.065;
-    gAcc += (
-        sampleMediaScene(clamp(uv + vec2( r3.x,  0.0),  vec2(0.0), vec2(1.0))).rgb +
-        sampleMediaScene(clamp(uv + vec2(-r3.x,  0.0),  vec2(0.0), vec2(1.0))).rgb +
-        sampleMediaScene(clamp(uv + vec2( 0.0,   r3.y), vec2(0.0), vec2(1.0))).rgb +
-        sampleMediaScene(clamp(uv + vec2( 0.0,  -r3.y), vec2(0.0), vec2(1.0))).rgb
-    ) * 0.030;
-    return mix(baseCol, gAcc, clamp(blurStr * 1.15, 0.0, 1.0));
+    if (blurMode < 2.5) {
+        vec2 r1 = px * (spread * 0.85);
+        vec2 r2 = px * (spread * 1.35);
+        vec2 r3 = px * (spread * 2.15);
+        vec3 gAcc = baseCol * 0.16;
+        gAcc += (
+            sampleMediaScene(clamp(uv + vec2( r1.x,  0.0),  vec2(0.0), vec2(1.0))).rgb +
+            sampleMediaScene(clamp(uv + vec2(-r1.x,  0.0),  vec2(0.0), vec2(1.0))).rgb +
+            sampleMediaScene(clamp(uv + vec2( 0.0,   r1.y), vec2(0.0), vec2(1.0))).rgb +
+            sampleMediaScene(clamp(uv + vec2( 0.0,  -r1.y), vec2(0.0), vec2(1.0))).rgb
+        ) * 0.115;
+        gAcc += (
+            sampleMediaScene(clamp(uv + vec2( r2.x,  r2.y), vec2(0.0), vec2(1.0))).rgb +
+            sampleMediaScene(clamp(uv + vec2(-r2.x,  r2.y), vec2(0.0), vec2(1.0))).rgb +
+            sampleMediaScene(clamp(uv + vec2( r2.x, -r2.y), vec2(0.0), vec2(1.0))).rgb +
+            sampleMediaScene(clamp(uv + vec2(-r2.x, -r2.y), vec2(0.0), vec2(1.0))).rgb
+        ) * 0.065;
+        gAcc += (
+            sampleMediaScene(clamp(uv + vec2( r3.x,  0.0),  vec2(0.0), vec2(1.0))).rgb +
+            sampleMediaScene(clamp(uv + vec2(-r3.x,  0.0),  vec2(0.0), vec2(1.0))).rgb +
+            sampleMediaScene(clamp(uv + vec2( 0.0,   r3.y), vec2(0.0), vec2(1.0))).rgb +
+            sampleMediaScene(clamp(uv + vec2( 0.0,  -r3.y), vec2(0.0), vec2(1.0))).rgb
+        ) * 0.030;
+        return mix(baseCol, gAcc, clamp(blurStr * 1.15, 0.0, 1.0));
+    }
+
+    // Modes 3, 4, 5: Directional Striped / Fluted-Glass Blur (Horizontal stripes, Vertical stripes, or Cross X+Y stripes)
+    float aspect = dstSize.x / max(dstSize.y, 1.0);
+    float bandCountY = max(6.0, 26.0 / sqrt(clamp(blurRad, 0.4, 3.0)));
+    float bandCountX = max(8.0, bandCountY * aspect);
+
+    if (blurMode < 3.5) {
+        // Mode 3: Horizontal Stripes Blur (fluted horizontal bands + 11-tap directional X streak blur)
+        float bandF = fract(uv.y * bandCountY);
+        float ribWave = (bandF - 0.5) * 2.0; // -1..+1 inside each horizontal stripe
+        float lensShiftY = sin(ribWave * 1.5707963) * (0.35 / bandCountY) * clamp(blurStr, 0.0, 1.0);
+        vec2 suv = vec2(uv.x, clamp(uv.y + lensShiftY, 0.0, 1.0));
+
+        float sx = px.x * spread * 1.65;
+        vec3 acc = sampleMediaScene(suv).rgb * 0.18;
+        acc += (sampleMediaScene(clamp(suv + vec2( sx * 0.65, 0.0), vec2(0.0), vec2(1.0))).rgb
+              + sampleMediaScene(clamp(suv - vec2( sx * 0.65, 0.0), vec2(0.0), vec2(1.0))).rgb) * 0.15;
+        acc += (sampleMediaScene(clamp(suv + vec2( sx * 1.40, 0.0), vec2(0.0), vec2(1.0))).rgb
+              + sampleMediaScene(clamp(suv - vec2( sx * 1.40, 0.0), vec2(0.0), vec2(1.0))).rgb) * 0.12;
+        acc += (sampleMediaScene(clamp(suv + vec2( sx * 2.25, 0.0), vec2(0.0), vec2(1.0))).rgb
+              + sampleMediaScene(clamp(suv - vec2( sx * 2.25, 0.0), vec2(0.0), vec2(1.0))).rgb) * 0.08;
+        acc += (sampleMediaScene(clamp(suv + vec2( sx * 3.20, 0.0), vec2(0.0), vec2(1.0))).rgb
+              + sampleMediaScene(clamp(suv - vec2( sx * 3.20, 0.0), vec2(0.0), vec2(1.0))).rgb) * 0.04;
+        acc += (sampleMediaScene(clamp(suv + vec2( sx * 4.20, 0.0), vec2(0.0), vec2(1.0))).rgb
+              + sampleMediaScene(clamp(suv - vec2( sx * 4.20, 0.0), vec2(0.0), vec2(1.0))).rgb) * 0.02;
+
+        // Subtle frosted glass rib specular highlight at stripe edge
+        float ribEdge = smoothstep(0.78, 0.98, abs(ribWave)) * 0.055 * blurStr;
+        float ribShade = 1.0 - smoothstep(0.84, 1.0, abs(ribWave)) * 0.07 * blurStr;
+        vec3 res = acc * ribShade + vec3(ribEdge);
+        return mix(baseCol, res, clamp(blurStr * 1.15, 0.0, 1.0));
+    }
+
+    if (blurMode < 4.5) {
+        // Mode 4: Vertical Stripes Blur (fluted vertical glass reeds + 11-tap directional Y streak blur)
+        float bandF = fract(uv.x * bandCountX);
+        float ribWave = (bandF - 0.5) * 2.0; // -1..+1 inside each vertical reed
+        float lensShiftX = sin(ribWave * 1.5707963) * (0.35 / bandCountX) * clamp(blurStr, 0.0, 1.0);
+        vec2 suv = vec2(clamp(uv.x + lensShiftX, 0.0, 1.0), uv.y);
+
+        float sy = px.y * spread * 1.65;
+        vec3 acc = sampleMediaScene(suv).rgb * 0.18;
+        acc += (sampleMediaScene(clamp(suv + vec2(0.0,  sy * 0.65), vec2(0.0), vec2(1.0))).rgb
+              + sampleMediaScene(clamp(suv - vec2(0.0,  sy * 0.65), vec2(0.0), vec2(1.0))).rgb) * 0.15;
+        acc += (sampleMediaScene(clamp(suv + vec2(0.0,  sy * 1.40), vec2(0.0), vec2(1.0))).rgb
+              + sampleMediaScene(clamp(suv - vec2(0.0,  sy * 1.40), vec2(0.0), vec2(1.0))).rgb) * 0.12;
+        acc += (sampleMediaScene(clamp(suv + vec2(0.0,  sy * 2.25), vec2(0.0), vec2(1.0))).rgb
+              + sampleMediaScene(clamp(suv - vec2(0.0,  sy * 2.25), vec2(0.0), vec2(1.0))).rgb) * 0.08;
+        acc += (sampleMediaScene(clamp(suv + vec2(0.0,  sy * 3.20), vec2(0.0), vec2(1.0))).rgb
+              + sampleMediaScene(clamp(suv - vec2(0.0,  sy * 3.20), vec2(0.0), vec2(1.0))).rgb) * 0.04;
+        acc += (sampleMediaScene(clamp(suv + vec2(0.0,  sy * 4.20), vec2(0.0), vec2(1.0))).rgb
+              + sampleMediaScene(clamp(suv - vec2(0.0,  sy * 4.20), vec2(0.0), vec2(1.0))).rgb) * 0.02;
+
+        float ribEdge = smoothstep(0.78, 0.98, abs(ribWave)) * 0.055 * blurStr;
+        float ribShade = 1.0 - smoothstep(0.84, 1.0, abs(ribWave)) * 0.07 * blurStr;
+        vec3 res = acc * ribShade + vec3(ribEdge);
+        return mix(baseCol, res, clamp(blurStr * 1.15, 0.0, 1.0));
+    }
+
+    // Mode 5: Cross Striped Glass Blur (Horizontal + Vertical frosted glass tiles & cross streaks)
+    float ribX = (fract(uv.x * bandCountX) - 0.5) * 2.0;
+    float ribY = (fract(uv.y * bandCountY) - 0.5) * 2.0;
+    vec2 suv = clamp(uv + vec2(
+        sin(ribX * 1.5707963) * (0.28 / bandCountX),
+        sin(ribY * 1.5707963) * (0.28 / bandCountY)
+    ) * clamp(blurStr, 0.0, 1.0), vec2(0.0), vec2(1.0));
+
+    vec2 stepXY = px * spread * 1.55;
+    vec3 acc = sampleMediaScene(suv).rgb * 0.20;
+    acc += (sampleMediaScene(clamp(suv + vec2( stepXY.x * 0.85, 0.0), vec2(0.0), vec2(1.0))).rgb
+          + sampleMediaScene(clamp(suv - vec2( stepXY.x * 0.85, 0.0), vec2(0.0), vec2(1.0))).rgb
+          + sampleMediaScene(clamp(suv + vec2(0.0,  stepXY.y * 0.85), vec2(0.0), vec2(1.0))).rgb
+          + sampleMediaScene(clamp(suv - vec2(0.0,  stepXY.y * 0.85), vec2(0.0), vec2(1.0))).rgb) * 0.11;
+    acc += (sampleMediaScene(clamp(suv + vec2( stepXY.x * 1.95, 0.0), vec2(0.0), vec2(1.0))).rgb
+          + sampleMediaScene(clamp(suv - vec2( stepXY.x * 1.95, 0.0), vec2(0.0), vec2(1.0))).rgb
+          + sampleMediaScene(clamp(suv + vec2(0.0,  stepXY.y * 1.95), vec2(0.0), vec2(1.0))).rgb
+          + sampleMediaScene(clamp(suv - vec2(0.0,  stepXY.y * 1.95), vec2(0.0), vec2(1.0))).rgb) * 0.065;
+    acc += (sampleMediaScene(clamp(suv + vec2( stepXY.x * 3.15, 0.0), vec2(0.0), vec2(1.0))).rgb
+          + sampleMediaScene(clamp(suv - vec2( stepXY.x * 3.15, 0.0), vec2(0.0), vec2(1.0))).rgb
+          + sampleMediaScene(clamp(suv + vec2(0.0,  stepXY.y * 3.15), vec2(0.0), vec2(1.0))).rgb
+          + sampleMediaScene(clamp(suv - vec2(0.0,  stepXY.y * 3.15), vec2(0.0), vec2(1.0))).rgb) * 0.025;
+
+    float gridEdge = max(smoothstep(0.80, 0.98, abs(ribX)), smoothstep(0.80, 0.98, abs(ribY)));
+    vec3 res = acc * (1.0 - gridEdge * 0.07 * blurStr) + vec3(gridEdge * 0.045 * blurStr);
+    return mix(baseCol, res, clamp(blurStr * 1.15, 0.0, 1.0));
 }
 
 vec2 rainLayer(vec2 uv, float aspect, float t, float scale) {
