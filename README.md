@@ -76,6 +76,7 @@
 | **Hyprland** | `rwall-daemon` (`wlr-layer-shell`) + `rwall gui` | Direct Hyprland IPC socket | `col.active_border` |
 | **Sway / Niri / River / Wayfire** | `rwall-daemon` (`wlr-layer-shell`) + `rwall gui` | `swaymsg` / `niri` IPC | Palette widgets |
 | **i3 / bspwm / Awesome / Openbox / X11** | `rwall-daemon` (`_NET_WM_WINDOW_TYPE_DESKTOP` via XCB) | `i3-msg` / `bspc` IPC | Palette widgets |
+| **GNOME 45–49 (Wayland)** | `rwall-daemon --gnome` + `rwall@rwall.org` Extension *(workaround)* | GNOME Shell Extension | Palette widgets |
 
 ### GPU, CPU & Audio Backends
 
@@ -141,6 +142,18 @@ cd RWall
   ```bash
   systemctl --user enable --now rwall-daemon
   ```
+- **GNOME 45–49 (Wayland workaround — Mutter does not implement `wlr-layer-shell`):**
+  `./scripts/build_and_install.sh` (or `PKGBUILD`) automatically installs the thin `rwall@rwall.org` GNOME Shell bridge extension (`gnome-extension/rwall@rwall.org/`), which catches `rwall-daemon --gnome` surfaces, hides them from Overview / Alt+Tab, reparents them onto `_backgroundGroup` behind icons/windows, and pauses playback on fullscreen apps.
+  ```bash
+  # 1. Log out and log back in once so GNOME Shell discovers the new extension
+  # 2. Enable the bridge extension:
+  gnome-extensions enable rwall@rwall.org
+  # 3. Start the daemon (auto-detects GNOME, or pass --gnome explicitly):
+  systemctl --user enable --now rwall-daemon
+  # 4. Configure wallpapers, shaders & widgets:
+  rwall gui
+  ```
+  *(Note: GNOME frequently changes internal Shell APIs across major releases, so this extension bridge is an explicit workaround for Mutter's lack of `wlr-layer-shell`.)*
 - **Open standalone Settings GUI (`RWall Studio`) on any WM:**
   ```bash
   rwall gui          # or: rwall-gui / rwall-daemon --settings

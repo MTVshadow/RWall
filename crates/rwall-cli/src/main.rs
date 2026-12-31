@@ -303,6 +303,10 @@ enum Commands {
         #[arg(short = 'w', long)]
         windowed: bool,
 
+        /// Use GNOME Wayland bridge mode (paired with the rwall@rwall.org GNOME Shell Extension)
+        #[arg(short = 'g', long)]
+        gnome: bool,
+
         /// Attach only to a specific monitor/output name (e.g. DP-1, HDMI-A-1)
         #[arg(short = 'o', long)]
         output: Option<String>,
@@ -894,10 +898,17 @@ fn main() -> ExitCode {
         Commands::Gui => {
             return launch_daemon_binary(&["--settings"], true);
         }
-        Commands::Daemon { windowed, output } => {
+        Commands::Daemon {
+            windowed,
+            gnome,
+            output,
+        } => {
             let mut args: Vec<String> = Vec::new();
             if windowed {
                 args.push("--windowed".to_string());
+            }
+            if gnome {
+                args.push("--gnome".to_string());
             }
             if let Some(o) = output {
                 args.push("--output".to_string());

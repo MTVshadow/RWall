@@ -158,6 +158,7 @@ public:
         WmWatcher *wm,
         const QString &uiDir,
         bool windowed,
+        bool gnomeMode,
         const QString &onlyOutput,
         QObject *parent = nullptr
     )
@@ -166,6 +167,7 @@ public:
           m_wm(wm),
           m_uiDir(uiDir),
           m_windowed(windowed),
+          m_gnomeMode(gnomeMode),
           m_onlyOutput(onlyOutput) {
         for (QScreen *s : QGuiApplication::screens()) {
             attachScreen(s);
@@ -206,10 +208,17 @@ private:
         ctx->setContextProperty(QStringLiteral("rwallUiUrl"), QUrl::fromLocalFile(m_uiDir).toString());
 
         const bool isWayland = QGuiApplication::platformName().contains(QStringLiteral("wayland"), Qt::CaseInsensitive);
+        const int screenIdx = std::max(0, static_cast<int>(QGuiApplication::screens().indexOf(screen)));
 
         if (m_windowed) {
             view->setTitle(QStringLiteral("RWall Daemon Preview — ") + outName);
             view->resize(1280, 720);
+        } else if (m_gnomeMode && isWayland) {
+            // GNOME Mutter lacks wlr-layer-shell; open a tagged frameless surface that
+            // the `rwall@rwall.org` GNOME Shell Extension reparents into `_backgroundGroup`.
+            view->setTitle(QStringLiteral("org.rwall.background:%1:%2").arg(screenIdx).arg(outName));
+            view->setFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
+            view->setGeometry(screen->geometry());
         } else if (isWayland) {
 #ifdef RWALL_HAVE_LAYER_SHELL_QT
             if (auto *ls = LayerShellQt::Window::get(view)) {
@@ -278,6 +287,7 @@ private:
     WmWatcher *m_wm = nullptr;
     QString m_uiDir;
     bool m_windowed = false;
+    bool m_gnomeMode = false;
     QString m_onlyOutput;
     QHash<QScreen *, QQuickView *> m_views;
 };
@@ -305,6 +315,10 @@ int main(int argc, char *argv[]) {
         {QStringLiteral("w"), QStringLiteral("windowed")},
         QStringLiteral("Run in a normal resizable preview window instead of Wayland background layer")
     );
+    QCommandLineOption gnomeOpt(
+        {QStringLiteral("g"), QStringLiteral("gnome")},
+        QStringLiteral("Use GNOME Wayland bridge mode (paired with the rwall@rwall.org GNOME Shell Extension)")
+    );
     QCommandLineOption outputOpt(
         {QStringLiteral("o"), QStringLiteral("output")},
         QStringLiteral("Attach only to a specific monitor/output name (e.g. DP-1, HDMI-A-1)"),
@@ -312,6 +326,7 @@ int main(int argc, char *argv[]) {
     );
     parser.addOption(settingsOpt);
     parser.addOption(windowedOpt);
+    parser.addOption(gnomeOpt);
     parser.addOption(outputOpt);
     parser.process(app);
 
@@ -323,6 +338,7 @@ int main(int argc, char *argv[]) {
     const QString uiDir = resolveUiDir();
     DaemonConfig daemonConfig;
     WmWatcher wmWatcher;
+    const bool gnomeMode = parser.isSet(gnomeOpt) || (wmWatcher.compositor() == QLatin1String("gnome"));
 
     if (openSettings) {
         QQmlApplicationEngine engine;
@@ -345,6 +361,7 @@ int main(int argc, char *argv[]) {
         &wmWatcher,
         uiDir,
         parser.isSet(windowedOpt),
+        gnomeMode,
         parser.value(outputOpt)
     );
     return app.exec();

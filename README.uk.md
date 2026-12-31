@@ -78,6 +78,7 @@
 | **Hyprland** | `rwall-daemon` (`wlr-layer-shell`) + `rwall gui` | Прямий Hyprland IPC сокет | `col.active_border` |
 | **Sway / Niri / River / Wayfire** | `rwall-daemon` (`wlr-layer-shell`) + `rwall gui` | `swaymsg` / `niri` IPC | Палітра віджетів |
 | **i3 / bspwm / Awesome / Openbox / X11** | `rwall-daemon` (`_NET_WM_WINDOW_TYPE_DESKTOP` через XCB) | `i3-msg` / `bspc` IPC | Палітра віджетів |
+| **GNOME 45–49 (Wayland)** | `rwall-daemon --gnome` + розширення `rwall@rwall.org` *(костиль)* | Розширення GNOME Shell | Палітра віджетів |
 
 ### Відеокарти, процесори та аудіо-архітектури
 
@@ -138,6 +139,18 @@ cd RWall
   ```bash
   systemctl --user enable --now rwall-daemon
   ```
+- **GNOME 45–49 (Wayland-костиль — Mutter не реалізує `wlr-layer-shell`):**
+  `./scripts/build_and_install.sh` (або `PKGBUILD`) автоматично встановлює тонке розширення-місток `rwall@rwall.org` (`gnome-extension/rwall@rwall.org/`), яке перехоплює вікна `rwall-daemon --gnome`, ховає їх із Overview / Alt+Tab, переносить у `_backgroundGroup` позаду вікон і паузить рендер у fullscreen.
+  ```bash
+  # 1. Раз перелогінься, щоб GNOME Shell підхопив нове розширення
+  # 2. Увімкни розширення-місток:
+  gnome-extensions enable rwall@rwall.org
+  # 3. Запусти демон (сам визначає GNOME або явно з --gnome):
+  systemctl --user enable --now rwall-daemon
+  # 4. Відкрий налаштування:
+  rwall gui
+  ```
+  *(Примітка: це вимушений костиль через політику GNOME Mutter без `wlr-layer-shell`; у майбутніх мажорних версіях GNOME може знадобитись оновити `shell-version` у `metadata.json`.)*
 - **Відкрити GUI налаштувань (`RWall Studio`) на будь-якому WM:**
   ```bash
   rwall gui          # або rwall-gui / rwall-daemon --settings

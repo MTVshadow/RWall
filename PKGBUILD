@@ -23,8 +23,10 @@ makedepends=(
 optdepends=(
     'libplasma: native KDE Plasma 6 desktop wallpaper plugin'
     'layer-shell-qt: native Wayland wlr-layer-shell background for Hyprland, Sway, Niri, River'
+    'gnome-shell: GNOME Wayland live wallpaper bridge extension (rwall@rwall.org)'
     'gamemode: automatic Game Mode pause via D-Bus'
     'pipewire-pulse: system audio reactivity via parec'
+    'alsa-utils: optional legacy ALSA audio capture chain (arecord)'
     'qt6-shadertools: on-the-fly compilation of custom user GLSL .frag shaders'
     'upower: automatic pause when running on laptop battery'
 )
@@ -65,6 +67,11 @@ package() {
     cp -r "$root_dir/plasma-plugin/org.rwall.wallpaper/"* "$dest/"
     install -dm755 "$dest/contents/ui/org/rwall"
     cp -r "$srcdir/qt-build/org/rwall/"* "$dest/contents/ui/org/rwall/"
+
+    # GNOME Shell Bridge Extension (workaround for Mutter lacking wlr-layer-shell)
+    local gnome_dest="$pkgdir/usr/share/gnome-shell/extensions/rwall@rwall.org"
+    install -Dm644 "$root_dir/gnome-extension/rwall@rwall.org/metadata.json" "$gnome_dest/metadata.json"
+    install -Dm644 "$root_dir/gnome-extension/rwall@rwall.org/extension.js" "$gnome_dest/extension.js"
 
     install -Dm644 "$root_dir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     install -Dm644 "$root_dir/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"

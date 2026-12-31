@@ -1,0 +1,14 @@
+{
+  "uuid": "rwall@rwall.org",
+  "name": "RWall Live Wallpaper Bridge",
+  "description": "Places RWall (rwall-daemon --gnome) GPU live wallpaper surfaces onto the GNOME Shell desktop background layer behind icons and windows (workaround for Mutter lacking wlr-layer-shell).",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49"
+  ],
+  "url": "https://github.com/MTVshadow/RWall",
+  "version": 1
+}

@@ -103,6 +103,8 @@ void WmWatcher::detectAndStart() {
     } else if (!qEnvironmentVariable("BSPWM_SOCKET").isEmpty() || desktop.contains(QStringLiteral("bspwm"))) {
         m_compositor = QStringLiteral("bspwm");
         startBspwm();
+    } else if (desktop.contains(QStringLiteral("gnome"))) {
+        m_compositor = QStringLiteral("gnome");
     } else {
         m_compositor = QStringLiteral("generic");
     }
