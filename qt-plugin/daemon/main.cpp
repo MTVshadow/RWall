@@ -24,6 +24,9 @@
 
 #ifdef RWALL_HAVE_XCB
 #include <xcb/xcb.h>
+#ifdef RWALL_HAVE_XCB_SHAPE
+#include <xcb/shape.h>
+#endif
 #include <cstring>
 #endif
 
@@ -61,6 +64,12 @@ void configureX11DesktopWindow(QQuickView *view, const QRect &geom) {
 
     const uint32_t overrideRedirect = 1;
     xcb_change_window_attributes(conn, win, XCB_CW_OVERRIDE_REDIRECT, &overrideRedirect);
+
+#ifdef RWALL_HAVE_XCB_SHAPE
+    // Make the background surface 100% click-through (empty X11 input shape) so clicking empty
+    // desktop space passes straight to i3wm / bspwm / root window for monitor & workspace focus!
+    xcb_shape_rectangles(conn, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT, XCB_CLIP_ORDERING_UNSORTED, win, 0, 0, 0, nullptr);
+#endif
 
     const xcb_atom_t wmType = internXcbAtom(conn, "_NET_WM_WINDOW_TYPE");
     const xcb_atom_t wmTypeDesktop = internXcbAtom(conn, "_NET_WM_WINDOW_TYPE_DESKTOP");
@@ -108,6 +117,9 @@ void configureX11DesktopWindow(QQuickView *view, const QRect &geom) {
         XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y | XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT | XCB_CONFIG_WINDOW_STACK_MODE,
         cfgValues
     );
+#ifdef RWALL_HAVE_XCB_SHAPE
+    xcb_shape_rectangles(conn, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT, XCB_CLIP_ORDERING_UNSORTED, win, 0, 0, 0, nullptr);
+#endif
     xcb_flush(conn);
 }
 
@@ -134,6 +146,9 @@ void lowerX11Window(QQuickView *view, const QRect &geom) {
         XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y | XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT | XCB_CONFIG_WINDOW_STACK_MODE,
         cfgValues
     );
+#ifdef RWALL_HAVE_XCB_SHAPE
+    xcb_shape_rectangles(conn, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT, XCB_CLIP_ORDERING_UNSORTED, win, 0, 0, 0, nullptr);
+#endif
     xcb_flush(conn);
 }
 #endif
@@ -269,11 +284,12 @@ private:
             view->setFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
             view->setGeometry(screen->geometry());
         } else {
-            // X11 native background surface: override_redirect + STACK_MODE_BELOW keeps it strictly
-            // behind all i3 / bspwm / AwesomeWM / Openbox windows and Polybar without WM reparenting.
+            // X11 native background surface: override_redirect + click-through input shape + STACK_MODE_BELOW
+            // keeps it strictly behind all i3 / bspwm / AwesomeWM / Openbox windows and never steals clicks.
             view->setFlags(
                 Qt::FramelessWindowHint
                 | Qt::X11BypassWindowManagerHint
+                | Qt::WindowTransparentForInput
                 | Qt::WindowStaysOnBottomHint
                 | Qt::WindowDoesNotAcceptFocus
             );
