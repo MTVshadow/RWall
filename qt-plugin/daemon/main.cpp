@@ -262,7 +262,8 @@ private:
             view->resize(1280, 720);
         } else if (m_gnomeMode && isWayland) {
             // GNOME Mutter lacks wlr-layer-shell; open a tagged click-through frameless surface
-            // that the `rwall@rwall.org` GNOME Shell Extension reparents into `_backgroundGroup`.
+            // locked to the target monitor's exact pixel size (min==max prevents Mutter from
+            // auto-maximizing or clamping the wallpaper to the primary monitor's workarea).
             view->setTitle(QStringLiteral("org.rwall.background:%1:%2").arg(screenIdx).arg(outName));
             view->setFlags(
                 Qt::FramelessWindowHint
@@ -270,6 +271,9 @@ private:
                 | Qt::WindowStaysOnBottomHint
                 | Qt::WindowDoesNotAcceptFocus
             );
+            const QSize sz = screen->geometry().size();
+            view->setMinimumSize(sz);
+            view->setMaximumSize(sz);
             view->setGeometry(screen->geometry());
         } else if (isWayland) {
 #ifdef RWALL_HAVE_LAYER_SHELL_QT
@@ -311,7 +315,12 @@ private:
         view->setSource(QUrl(QStringLiteral("qrc:/rwall-daemon/DaemonSurface.qml")));
 
         if (!m_windowed) {
-            connect(screen, &QScreen::geometryChanged, view, [view, isWayland](const QRect &geom) {
+            const bool lockSizeForGnome = m_gnomeMode && isWayland;
+            connect(screen, &QScreen::geometryChanged, view, [view, isWayland, lockSizeForGnome](const QRect &geom) {
+                if (lockSizeForGnome) {
+                    view->setMinimumSize(geom.size());
+                    view->setMaximumSize(geom.size());
+                }
                 view->setGeometry(geom);
 #ifdef RWALL_HAVE_XCB
                 if (!isWayland) {
@@ -366,6 +375,7 @@ private:
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("rwall-daemon"));
+    QGuiApplication::setDesktopFileName(QStringLiteral("rwall-daemon"));
     QCoreApplication::setApplicationVersion(QStringLiteral("0.6.0"));
     QCoreApplication::setOrganizationName(QStringLiteral("RWall"));
 

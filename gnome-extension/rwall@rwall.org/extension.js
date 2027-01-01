@@ -1,13 +1,14 @@
 /**
- * RWall Live Wallpaper Bridge for GNOME Shell (45–50)
+ * RWall Live Wallpaper Bridge for GNOME Shell (45–51)
  *
  * GNOME Mutter does not implement the Wayland `zwlr_layer_shell_v1` protocol,
  * so external apps cannot place themselves behind desktop windows on Wayland.
  * This extension catches `rwall-daemon --gnome` surfaces by their title prefix
  * (`org.rwall.background:<idx>:<connector>`), hides them from Overview and
- * Alt+Tab (both AppSwitcher and WindowSwitcher), matches them to their exact
+ * Alt+Tab (both AppSwitcher and WindowSwitcher), moves them to their exact
  * physical monitor by connector name, reparents their actors into
- * `Main.layoutManager._backgroundGroup`, and pauses each monitor individually
+ * `Main.layoutManager._backgroundGroup`, counteracts Mutter's top-bar workarea
+ * offset via Clutter translation + clipping, and pauses each monitor individually
  * when covered by a fullscreen or maximized window.
  */
 
@@ -42,9 +43,8 @@ function parseTitleInfo(title) {
     // Format: "org.rwall.background:<screenIndex>:<connectorName>"
     const rest = title.slice(RWALL_TITLE_PREFIX.length);
     const firstColon = rest.indexOf(':');
-    if (firstColon === -1) {
+    if (firstColon === -1)
         return {idx: Number.parseInt(rest, 10), connector: ''};
-    }
     const idx = Number.parseInt(rest.slice(0, firstColon), 10);
     const connector = rest.slice(firstColon + 1).trim();
     return {idx, connector};
@@ -83,11 +83,27 @@ function isWindowMaximizedBoth(win) {
     }
 }
 
+function safeUnmaximize(win) {
+    if (!isWindowMaximizedBoth(win) || typeof win.unmaximize !== 'function')
+        return;
+    try {
+        // GNOME 49–51 changed Meta.Window.unmaximize() to take 0 arguments; GNOME 45–48 takes MaximizeFlags.
+        if (win.unmaximize.length === 0)
+            win.unmaximize();
+        else
+            win.unmaximize(Meta.MaximizeFlags.BOTH);
+    } catch {
+        try {
+            win.unmaximize();
+        } catch {}
+    }
+}
+
 export default class RWallBridgeExtension extends Extension {
     enable() {
         this._signals = [];
-        this._managed = new Map(); // Meta.Window -> { actor, unmanageId, connector, monIdx }
-        this._pendingInspect = new Map(); // Meta.Window -> { titleId, unmanageId }
+        this._managed = new Map(); // Meta.Window -> { actor, unmanageId, posId, sizeId, refitId, connector, monIdx }
+        this._pendingInspect = new Map(); // Meta.Window -> { titleId, wmClassId, unmanageId }
         this._pendingMap = new Map(); // Meta.Window -> { mapId, unmanageId }
         this._pausedOutputs = new Set(); // connector names currently paused via fullscreen:<out>
         this._occludeTimeoutId = 0;
@@ -146,6 +162,10 @@ export default class RWallBridgeExtension extends Extension {
             this._scheduleOcclusionCheck();
         });
 
+        this._connect(global.display, 'workareas-changed', () => {
+            this._refitAll();
+        });
+
         this._connect(global.display, 'in-fullscreen-changed', () => {
             this._scheduleOcclusionCheck();
         });
@@ -185,9 +205,8 @@ export default class RWallBridgeExtension extends Extension {
             GLib.source_remove(this._occludeTimeoutId);
             this._occludeTimeoutId = 0;
         }
-        for (const out of this._pausedOutputs) {
+        for (const out of this._pausedOutputs)
             this._sendRWallPause(false, `fullscreen:${out}`);
-        }
         this._pausedOutputs.clear();
 
         if (this._cfgMonitor) {
@@ -218,15 +237,14 @@ export default class RWallBridgeExtension extends Extension {
         for (const {obj, id} of this._signals) {
             try {
                 obj.disconnect(id);
-            } catch {
-                // ignore already-destroyed objects
-            }
+            } catch {}
         }
         this._signals = [];
 
         // Disconnect pending window inspection / map signals cleanly
         for (const [win, p] of this._pendingInspect.entries()) {
             try { win.disconnect(p.titleId); } catch {}
+            try { win.disconnect(p.wmClassId); } catch {}
             try { win.disconnect(p.unmanageId); } catch {}
         }
         this._pendingInspect.clear();
@@ -238,9 +256,8 @@ export default class RWallBridgeExtension extends Extension {
         this._pendingMap.clear();
 
         // Return reparented actors cleanly to global.window_group
-        for (const [win, entry] of this._managed.entries()) {
+        for (const [win, entry] of this._managed.entries())
             this._releaseWindow(win, entry);
-        }
         this._managed.clear();
     }
 
@@ -304,27 +321,28 @@ export default class RWallBridgeExtension extends Extension {
             return;
         }
 
-        // Wayland clients often set their title asynchronously right after creation
+        // Wayland clients set title and app_id/wm-class asynchronously in arbitrary order
         const cleanupInspect = () => {
             const p = this._pendingInspect.get(win);
             if (!p) return;
             this._pendingInspect.delete(win);
             try { win.disconnect(p.titleId); } catch {}
+            try { win.disconnect(p.wmClassId); } catch {}
             try { win.disconnect(p.unmanageId); } catch {}
         };
 
-        const titleId = win.connect('notify::title', () => {
+        const checkNow = () => {
             if (isRWallBackgroundWindow(win)) {
                 cleanupInspect();
                 this._adoptWindow(win);
             }
-        });
+        };
 
-        const unmanageId = win.connect('unmanaged', () => {
-            cleanupInspect();
-        });
+        const titleId = win.connect('notify::title', checkNow);
+        const wmClassId = win.connect('notify::wm-class', checkNow);
+        const unmanageId = win.connect('unmanaged', cleanupInspect);
 
-        this._pendingInspect.set(win, {titleId, unmanageId});
+        this._pendingInspect.set(win, {titleId, wmClassId, unmanageId});
     }
 
     _adoptWindow(win) {
@@ -349,27 +367,46 @@ export default class RWallBridgeExtension extends Extension {
                     this._adoptWindow(win);
                 }
             });
-            const unmanageId = win.connect('unmanaged', () => {
-                cleanupMap();
-            });
+            const unmanageId = win.connect('unmanaged', cleanupMap);
             this._pendingMap.set(win, {mapId, unmanageId});
             return;
         }
 
-        const unmanageId = win.connect('unmanaged', () => {
-            const entry = this._managed.get(win);
-            if (entry) {
-                this._managed.delete(win);
-                try {
-                    win.disconnect(entry.unmanageId);
-                } catch {}
-            }
-        });
-
         const title = win.get_title() || '';
         const {connector} = parseTitleInfo(title);
         const monIdx = resolveMonitorIndex(title);
-        const entry = {actor, unmanageId, connector, monIdx};
+
+        const entry = {
+            actor,
+            unmanageId: 0,
+            posId: 0,
+            sizeId: 0,
+            refitId: 0,
+            connector,
+            monIdx,
+        };
+
+        entry.unmanageId = win.connect('unmanaged', () => {
+            const e = this._managed.get(win);
+            if (!e)
+                return;
+            this._managed.delete(win);
+            if (e.refitId) {
+                GLib.source_remove(e.refitId);
+                e.refitId = 0;
+            }
+            try { win.disconnect(e.unmanageId); } catch {}
+            try { win.disconnect(e.posId); } catch {}
+            try { win.disconnect(e.sizeId); } catch {}
+        });
+
+        entry.posId = win.connect('position-changed', () => {
+            this._syncActorTransform(win, entry);
+        });
+        entry.sizeId = win.connect('size-changed', () => {
+            this._syncActorTransform(win, entry);
+        });
+
         this._managed.set(win, entry);
 
         try {
@@ -381,6 +418,19 @@ export default class RWallBridgeExtension extends Extension {
 
         this._fitWindowToMonitor(win, entry);
         this._reparentToBackground(actor);
+        this._syncActorTransform(win, entry);
+
+        // Re-apply placement shortly after map once Mutter finishes async Wayland configure
+        entry.refitId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+            entry.refitId = 0;
+            if (this._managed.has(win)) {
+                this._fitWindowToMonitor(win, entry);
+                this._reparentToBackground(entry.actor);
+                this._syncActorTransform(win, entry);
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+
         this._scheduleOcclusionCheck();
     }
 
@@ -394,16 +444,26 @@ export default class RWallBridgeExtension extends Extension {
             return;
 
         try {
-            if (isWindowMaximizedBoth(win)) {
-                if (typeof win.unmaximize === 'function') {
-                    try {
-                        win.unmaximize(Meta.MaximizeFlags.BOTH);
-                    } catch {
-                        win.unmaximize();
-                    }
-                }
-            }
-            win.move_resize_frame(false, mon.x, mon.y, mon.width, mon.height);
+            safeUnmaximize(win);
+            if (typeof win.move_to_monitor === 'function' && win.get_monitor() !== monIdx)
+                win.move_to_monitor(monIdx);
+            win.move_resize_frame(true, mon.x, mon.y, mon.width, mon.height);
+        } catch {}
+        this._syncActorTransform(win, entry);
+    }
+
+    _syncActorTransform(win, entry) {
+        const actor = entry?.actor;
+        const mon = Main.layoutManager.monitors[entry?.monIdx];
+        if (!actor || !mon)
+            return;
+        try {
+            const rect = win.get_frame_rect();
+            // Mutter constrains normal windows below the top bar (workarea.y); translate the
+            // Clutter actor back to exact (mon.x, mon.y) and clip strictly to this monitor so
+            // multi-monitor wallpapers never overlap or leave a top-bar gap!
+            actor.set_translation(mon.x - rect.x, mon.y - rect.y, 0);
+            actor.set_clip(0, 0, mon.width, mon.height);
         } catch {}
     }
 
@@ -424,14 +484,20 @@ export default class RWallBridgeExtension extends Extension {
     }
 
     _releaseWindow(win, entry) {
-        try {
-            win.disconnect(entry.unmanageId);
-        } catch {}
+        if (entry.refitId) {
+            GLib.source_remove(entry.refitId);
+            entry.refitId = 0;
+        }
+        try { win.disconnect(entry.unmanageId); } catch {}
+        try { win.disconnect(entry.posId); } catch {}
+        try { win.disconnect(entry.sizeId); } catch {}
 
         const actor = entry.actor;
         if (!actor)
             return;
         try {
+            actor.set_translation(0, 0, 0);
+            actor.remove_clip();
             const parent = actor.get_parent();
             if (parent && parent !== global.window_group) {
                 parent.remove_child(actor);
