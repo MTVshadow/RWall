@@ -2219,6 +2219,7 @@ void RWallItem::reloadCustomShader() {
 }
 
 void RWallItem::resolveCustomShader(bool forceRebuild) {
+    const uint64_t gen = ++m_customShaderGen;
     auto setErr = [this](const QString &err) {
         if (m_customShaderError != err) {
             m_customShaderError = err;
@@ -2278,6 +2279,11 @@ void RWallItem::resolveCustomShader(bool forceRebuild) {
         && srcText.contains(QStringLiteral("rwallMain"));
 
     if (isSimpleScript) {
+        if (m_customShaderParamsJson.trimmed().isEmpty()) {
+            for (float &v : m_userParams) {
+                v = 1.0f;
+            }
+        }
         static const char *const kSwizzles[4] = {"x", "y", "z", "w"};
         QString paramDefines;
         int paramIdx = 0;
@@ -2481,7 +2487,8 @@ void main() {
         compileSource = (wrapperHeader + srcText + wrapperFooter).toUtf8();
     }
 
-    const QByteArray hashInput = QByteArrayLiteral("rwall-glsl-v1:") + compileSource;
+    const QByteArray hashInput =
+        QStringLiteral("rwall-glsl-v2-ubo%1:").arg(sizeof(WallpaperUbo)).toLatin1() + compileSource;
     const QByteArray hash = QCryptographicHash::hash(hashInput, QCryptographicHash::Sha1).toHex().left(16);
     const QString cacheDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/rwall-shaders");
     QDir().mkpath(cacheDir);
@@ -2506,8 +2513,10 @@ void main() {
     auto token = m_token;
     auto *proc = new QProcess(this);
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
-        [token, outQsb, proc](int exitCode, QProcess::ExitStatus status) {
-            if (token->alive.load(std::memory_order_acquire) && token->item) {
+        [token, gen, outQsb, proc](int exitCode, QProcess::ExitStatus status) {
+            if (token->alive.load(std::memory_order_acquire)
+                && token->item
+                && token->item->m_customShaderGen == gen) {
                 if (status == QProcess::NormalExit && exitCode == 0 && QFileInfo::exists(outQsb)) {
                     if (!token->item->m_customShaderError.isEmpty()) {
                         token->item->m_customShaderError.clear();

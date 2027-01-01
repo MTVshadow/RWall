@@ -58,6 +58,17 @@ WmWatcher::WmWatcher(QObject *parent)
     m_hyprPollDebounce.setInterval(80);
     connect(&m_hyprPollDebounce, &QTimer::timeout, this, &WmWatcher::pollHyprlandMonitors);
 
+    m_procPollDebounce.setSingleShot(true);
+    m_procPollDebounce.setInterval(80);
+    connect(&m_procPollDebounce, &QTimer::timeout, this, [this]() {
+        if (!m_pauseOnFullscreen) return;
+        if (m_compositor == QLatin1String("sway") || m_compositor == QLatin1String("i3")) {
+            pollSwayOrI3Fullscreen();
+        } else if (m_compositor == QLatin1String("bspwm")) {
+            pollBspwmFullscreen();
+        }
+    });
+
     detectAndStart();
 }
 
@@ -222,12 +233,12 @@ void WmWatcher::startSwayOrI3(const QString &msgBinary) {
     connect(m_eventProc, &QProcess::readyReadStandardOutput, this, [this]() {
         m_eventProc->readAllStandardOutput();
         if (m_pauseOnFullscreen) {
-            pollSwayOrI3Fullscreen();
+            m_procPollDebounce.start();
         }
     });
     m_eventProc->start(bin, {QStringLiteral("-m"), QStringLiteral("-t"), QStringLiteral("subscribe"), QStringLiteral("[\"window\",\"workspace\"]")});
     if (m_pauseOnFullscreen) {
-        pollSwayOrI3Fullscreen();
+        m_procPollDebounce.start();
     }
 }
 
@@ -235,10 +246,17 @@ void WmWatcher::pollSwayOrI3Fullscreen() {
     if (m_ipcMsgBin.isEmpty()) {
         return;
     }
+    if (m_procPollInFlight) {
+        m_procPollPending = true;
+        return;
+    }
+    m_procPollInFlight = true;
+    m_procPollPending = false;
     auto *proc = new QProcess(this);
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
         [this, proc](int exitCode, QProcess::ExitStatus status) {
-            if (status == QProcess::NormalExit && exitCode == 0) {
+            m_procPollInFlight = false;
+            if (m_pauseOnFullscreen && status == QProcess::NormalExit && exitCode == 0) {
                 const QJsonDocument doc = QJsonDocument::fromJson(proc->readAllStandardOutput());
                 if (doc.isObject()) {
                     QSet<QString> fs;
@@ -247,6 +265,10 @@ void WmWatcher::pollSwayOrI3Fullscreen() {
                 }
             }
             proc->deleteLater();
+            if (m_procPollPending && m_pauseOnFullscreen) {
+                m_procPollPending = false;
+                m_procPollDebounce.start();
+            }
         });
     proc->start(m_ipcMsgBin, {QStringLiteral("-t"), QStringLiteral("get_tree")});
 }
@@ -261,12 +283,12 @@ void WmWatcher::startBspwm() {
     connect(m_eventProc, &QProcess::readyReadStandardOutput, this, [this]() {
         m_eventProc->readAllStandardOutput();
         if (m_pauseOnFullscreen) {
-            pollBspwmFullscreen();
+            m_procPollDebounce.start();
         }
     });
     m_eventProc->start(bspc, {QStringLiteral("subscribe"), QStringLiteral("node_state"), QStringLiteral("desktop_focus"), QStringLiteral("node_remove")});
     if (m_pauseOnFullscreen) {
-        pollBspwmFullscreen();
+        m_procPollDebounce.start();
     }
 }
 
@@ -274,14 +296,25 @@ void WmWatcher::pollBspwmFullscreen() {
     if (m_ipcMsgBin.isEmpty()) {
         return;
     }
+    if (m_procPollInFlight) {
+        m_procPollPending = true;
+        return;
+    }
+    m_procPollInFlight = true;
+    m_procPollPending = false;
     auto *proc = new QProcess(this);
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
         [this, proc](int exitCode, QProcess::ExitStatus status) {
-            if (status == QProcess::NormalExit) {
+            m_procPollInFlight = false;
+            if (m_pauseOnFullscreen && status == QProcess::NormalExit) {
                 const bool hasFs = (exitCode == 0) && !proc->readAllStandardOutput().trimmed().isEmpty();
                 Q_EMIT fullscreenPauseChanged(QStringLiteral("fullscreen"), hasFs);
             }
             proc->deleteLater();
+            if (m_procPollPending && m_pauseOnFullscreen) {
+                m_procPollPending = false;
+                m_procPollDebounce.start();
+            }
         });
     proc->start(m_ipcMsgBin, {QStringLiteral("query"), QStringLiteral("-N"), QStringLiteral("-n"), QStringLiteral(".fullscreen.local")});
 }

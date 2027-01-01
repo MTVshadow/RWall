@@ -17,9 +17,16 @@
 
 namespace {
 // Main-thread deduplication registry so dual-monitor setups never play the same
-// ambient audio file twice with echo.
-QHash<QString, RWallAmbientPlayer *> g_ambientOwners;
-QList<RWallAmbientPlayer *> g_ambientInstances;
+// ambient audio file twice with echo. Function-local statics avoid static init/teardown order issues.
+QHash<QString, RWallAmbientPlayer *> &ambientOwners() {
+    static QHash<QString, RWallAmbientPlayer *> map;
+    return map;
+}
+
+QList<RWallAmbientPlayer *> &ambientInstances() {
+    static QList<RWallAmbientPlayer *> list;
+    return list;
+}
 
 QString normalizeAudioPath(const QString &raw) {
     QString s = raw.trimmed();
@@ -31,7 +38,7 @@ QString normalizeAudioPath(const QString &raw) {
 
 void updateGlobalAmbientFlag() {
     bool anyPlaying = false;
-    for (const RWallAmbientPlayer *inst : g_ambientInstances) {
+    for (const RWallAmbientPlayer *inst : ambientInstances()) {
         if (inst && inst->playing()) {
             anyPlaying = true;
             break;
@@ -43,13 +50,13 @@ void updateGlobalAmbientFlag() {
 
 RWallAmbientPlayer::RWallAmbientPlayer(QObject *parent)
     : QObject(parent) {
-    g_ambientInstances.append(this);
+    ambientInstances().append(this);
     m_fadeTimer.setInterval(30);
     connect(&m_fadeTimer, &QTimer::timeout, this, &RWallAmbientPlayer::onFadeTick);
 }
 
 RWallAmbientPlayer::~RWallAmbientPlayer() {
-    g_ambientInstances.removeAll(this);
+    ambientInstances().removeAll(this);
     m_fadeTimer.stop();
     teardownPlayer();
     releaseOwnership();
@@ -136,11 +143,11 @@ void RWallAmbientPlayer::releaseOwnership() {
         return;
     }
     const QString oldKey = m_ownedKey;
-    if (g_ambientOwners.value(oldKey) == this) {
-        g_ambientOwners.remove(oldKey);
+    if (ambientOwners().value(oldKey) == this) {
+        ambientOwners().remove(oldKey);
         m_ownedKey.clear();
         // Wake any standby monitor instance configured for the same track.
-        for (RWallAmbientPlayer *inst : g_ambientInstances) {
+        for (RWallAmbientPlayer *inst : ambientInstances()) {
             if (inst && inst != this && inst->m_active && !inst->m_source.isEmpty()) {
                 inst->syncPlayback();
             }
@@ -328,7 +335,7 @@ void RWallAmbientPlayer::syncPlayback() {
         releaseOwnership();
     }
 
-    RWallAmbientPlayer *currentOwner = g_ambientOwners.value(key, nullptr);
+    RWallAmbientPlayer *currentOwner = ambientOwners().value(key, nullptr);
     if (currentOwner && currentOwner != this) {
         // Another monitor surface is already playing this exact ambient file.
         teardownPlayer();
@@ -336,7 +343,7 @@ void RWallAmbientPlayer::syncPlayback() {
         return;
     }
 
-    g_ambientOwners.insert(key, this);
+    ambientOwners().insert(key, this);
     m_ownedKey = key;
 
     ensurePlayer();

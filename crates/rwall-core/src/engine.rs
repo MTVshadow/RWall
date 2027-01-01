@@ -10,10 +10,11 @@ use rwall_ipc::{
     VizColorMode, effects, socket_path,
 };
 use std::collections::{BTreeSet, HashMap};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -2872,7 +2873,11 @@ impl Engine {
                     }
 
                     match UnixListener::bind(&path) {
-                        Ok(l) => break l,
+                        Ok(l) => {
+                            // Restrict IPC socket to current user only (0600)
+                            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+                            break l;
+                        }
                         Err(e) => {
                             eprintln!("[rwall-core] failed to bind {}: {e}", path.display());
                             thread::sleep(Duration::from_secs(1));
@@ -2880,30 +2885,68 @@ impl Engine {
                     }
                 };
 
+                let active_clients = Arc::new(AtomicUsize::new(0));
+                const MAX_CONCURRENT_IPC_CLIENTS: usize = 8;
+
                 for stream in listener.incoming() {
                     let Ok(stream) = stream else {
                         continue;
                     };
+                    if active_clients.fetch_add(1, Ordering::AcqRel) >= MAX_CONCURRENT_IPC_CLIENTS {
+                        active_clients.fetch_sub(1, Ordering::AcqRel);
+                        drop(stream);
+                        continue;
+                    }
                     let engine_ref = Arc::clone(&engine);
-                    let _ = thread::Builder::new()
+                    let clients_ref = Arc::clone(&active_clients);
+                    if thread::Builder::new()
                         .name("rwall-ipc-conn".to_string())
-                        .spawn(move || handle_client(stream, &engine_ref));
+                        .spawn(move || {
+                            handle_client(stream, &engine_ref);
+                            clients_ref.fetch_sub(1, Ordering::AcqRel);
+                        })
+                        .is_err()
+                    {
+                        active_clients.fetch_sub(1, Ordering::AcqRel);
+                    }
                 }
             });
     }
 }
 
 fn handle_client(stream: UnixStream, engine: &Engine) {
+    const MAX_IPC_LINE_BYTES: u64 = 64 * 1024;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     let Ok(mut writer) = stream.try_clone() else {
         return;
     };
-    let reader = BufReader::new(stream);
-    for line in reader.lines() {
-        let Ok(line) = line else {
+    let mut reader = BufReader::new(stream);
+    let mut buf = Vec::with_capacity(1024);
+    loop {
+        buf.clear();
+        let read_res = reader
+            .by_ref()
+            .take(MAX_IPC_LINE_BYTES + 1)
+            .read_until(b'\n', &mut buf);
+        let Ok(n) = read_res else {
             break;
         };
+        if n == 0 {
+            break;
+        }
+        if (buf.len() as u64) > MAX_IPC_LINE_BYTES {
+            let err_resp = Response::Error {
+                message: "IPC request exceeds 64 KiB limit".to_string(),
+            };
+            if let Ok(mut json) = serde_json::to_string(&err_resp) {
+                json.push('\n');
+                let _ = writer.write_all(json.as_bytes());
+                let _ = writer.flush();
+            }
+            break;
+        }
+        let line = String::from_utf8_lossy(&buf);
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;

@@ -24,7 +24,13 @@ function isRWallBackgroundWindow(metaWindow) {
         return false;
     try {
         const title = metaWindow.get_title() || '';
-        return title.startsWith(RWALL_TITLE_PREFIX);
+        if (!title.startsWith(RWALL_TITLE_PREFIX))
+            return false;
+        const wmClass = (metaWindow.get_wm_class() || '').toLowerCase();
+        const wmInst = (metaWindow.get_wm_class_instance() || '').toLowerCase();
+        const appId = (typeof metaWindow.get_gtk_application_id === 'function'
+            ? (metaWindow.get_gtk_application_id() || '') : '').toLowerCase();
+        return wmClass.includes('rwall') || wmInst.includes('rwall') || appId.includes('rwall');
     } catch {
         return false;
     }
@@ -44,7 +50,9 @@ function parseMonitorIndex(title) {
 export default class RWallBridgeExtension extends Extension {
     enable() {
         this._signals = [];
-        this._managed = new Map(); // Meta.Window -> { actor, unmanageId, titleId }
+        this._managed = new Map(); // Meta.Window -> { actor, unmanageId }
+        this._pendingInspect = new Map(); // Meta.Window -> { titleId, unmanageId }
+        this._pendingMap = new Map(); // Meta.Window -> { mapId, unmanageId }
         this._pausedByFullscreen = false;
         this._fsTimeoutId = 0;
 
@@ -116,6 +124,19 @@ export default class RWallBridgeExtension extends Extension {
         }
         this._signals = [];
 
+        // Disconnect pending window inspection / map signals cleanly
+        for (const [win, p] of this._pendingInspect.entries()) {
+            try { win.disconnect(p.titleId); } catch {}
+            try { win.disconnect(p.unmanageId); } catch {}
+        }
+        this._pendingInspect.clear();
+
+        for (const [win, p] of this._pendingMap.entries()) {
+            try { global.window_manager.disconnect(p.mapId); } catch {}
+            try { win.disconnect(p.unmanageId); } catch {}
+        }
+        this._pendingMap.clear();
+
         // Return reparented actors cleanly to global.window_group
         for (const [win, entry] of this._managed.entries()) {
             this._releaseWindow(win, entry);
@@ -129,7 +150,7 @@ export default class RWallBridgeExtension extends Extension {
     }
 
     _inspectWindow(win) {
-        if (!win || this._managed.has(win))
+        if (!win || this._managed.has(win) || this._pendingInspect.has(win))
             return;
 
         if (isRWallBackgroundWindow(win)) {
@@ -138,23 +159,26 @@ export default class RWallBridgeExtension extends Extension {
         }
 
         // Wayland clients often set their title asynchronously right after creation
+        const cleanupInspect = () => {
+            const p = this._pendingInspect.get(win);
+            if (!p) return;
+            this._pendingInspect.delete(win);
+            try { win.disconnect(p.titleId); } catch {}
+            try { win.disconnect(p.unmanageId); } catch {}
+        };
+
         const titleId = win.connect('notify::title', () => {
             if (isRWallBackgroundWindow(win)) {
-                try {
-                    win.disconnect(titleId);
-                } catch {}
+                cleanupInspect();
                 this._adoptWindow(win);
             }
         });
 
         const unmanageId = win.connect('unmanaged', () => {
-            try {
-                win.disconnect(titleId);
-            } catch {}
-            try {
-                win.disconnect(unmanageId);
-            } catch {}
+            cleanupInspect();
         });
+
+        this._pendingInspect.set(win, {titleId, unmanageId});
     }
 
     _adoptWindow(win) {
@@ -163,15 +187,26 @@ export default class RWallBridgeExtension extends Extension {
 
         const actor = win.get_compositor_private();
         if (!actor) {
-            // Wait until Mutter maps the actor
+            if (this._pendingMap.has(win))
+                return;
+            // Wait until Mutter maps the actor (cleanly tracked for unmanaged/disable)
+            const cleanupMap = () => {
+                const p = this._pendingMap.get(win);
+                if (!p) return;
+                this._pendingMap.delete(win);
+                try { global.window_manager.disconnect(p.mapId); } catch {}
+                try { win.disconnect(p.unmanageId); } catch {}
+            };
             const mapId = global.window_manager.connect('map', (_wm, mappedActor) => {
                 if (mappedActor.get_meta_window() === win) {
-                    try {
-                        global.window_manager.disconnect(mapId);
-                    } catch {}
+                    cleanupMap();
                     this._adoptWindow(win);
                 }
             });
+            const unmanageId = win.connect('unmanaged', () => {
+                cleanupMap();
+            });
+            this._pendingMap.set(win, {mapId, unmanageId});
             return;
         }
 

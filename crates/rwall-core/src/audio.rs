@@ -339,14 +339,18 @@ impl AudioState {
     /// Feeds 22050 Hz mono float PCM from `RWallAmbientPlayer` (pre-volume) together with its
     /// linear playback volume so the visualizer FFT subtracts ambient sound cleanly.
     pub fn push_ambient_pcm(&self, mono_samples: &[f32], volume: f32) {
-        if mono_samples.is_empty() {
+        if mono_samples.is_empty() || !volume.is_finite() {
             return;
         }
         let vol = volume.clamp(0.0, 1.5);
         if let Ok(mut amb) = self.ambient_ref.lock() {
             amb.active = true;
             let now = Instant::now();
-            amb.pcm_accum.extend(mono_samples.iter().map(|&s| s * vol));
+            amb.pcm_accum.extend(
+                mono_samples
+                    .iter()
+                    .map(|&s| if s.is_finite() { s * vol } else { 0.0 }),
+            );
             // Bound accumulator in case a huge buffer arrives at once
             if amb.pcm_accum.len() > WINDOW_SAMPLES * 8 {
                 let excess = amb.pcm_accum.len() - WINDOW_SAMPLES * 4;
@@ -1079,5 +1083,21 @@ mod tests {
         let clean_rms_mix = (rms_mix * rms_mix - (amb_rms * 1.55).powi(2)).max(0.0).sqrt();
         assert!(clean_kick > 0.2, "expected 110Hz music band to punch through, got {clean_kick}");
         assert!(clean_rms_mix > 0.1, "expected mixed RMS to exceed rain floor, got {clean_rms_mix}");
+    }
+
+    #[test]
+    fn ambient_nan_inputs_do_not_poison_fft() {
+        let state = AudioState::new();
+        let bad = vec![f32::NAN; WINDOW_SAMPLES];
+        state.push_ambient_pcm(&bad, f32::NAN);
+        let (present, bands, rms) = state.ambient_envelope();
+        assert!(!present);
+        assert_eq!(rms, 0.0);
+        assert!(bands.iter().all(|v| v.is_finite()));
+
+        state.push_ambient_pcm(&bad, 0.5);
+        let (_, bands2, rms2) = state.ambient_envelope();
+        assert!(rms2.is_finite());
+        assert!(bands2.iter().all(|v| v.is_finite()));
     }
 }

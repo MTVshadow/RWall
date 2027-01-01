@@ -529,7 +529,29 @@ void RWallTools::openFolderInFileManager(const QString &dirPath) const {
     const QString local = normalizeScriptPath(dirPath);
     if (local.isEmpty()) return;
     QDir().mkpath(local);
-    QDesktopServices::openUrl(QUrl::fromLocalFile(local));
+    const QFileInfo fi(local);
+    if (!fi.exists() || !fi.isDir()) return;
+    QDesktopServices::openUrl(QUrl::fromLocalFile(fi.canonicalFilePath()));
+}
+
+bool RWallTools::isAllowedUserWidgetPath(const QString &path) const {
+    const QString raw = path.trimmed();
+    if (raw.isEmpty()) return false;
+    // Reject any remote or non-local URL scheme outright
+    if (raw.contains(QLatin1String("://")) && !raw.startsWith(QLatin1String("file://"))) {
+        return false;
+    }
+    const QString local = normalizeScriptPath(raw);
+    const QFileInfo fi(local);
+    if (!fi.exists() || !fi.isFile() || !local.endsWith(QLatin1String(".qml"), Qt::CaseInsensitive)) {
+        return false;
+    }
+    const QString widgetsCanonical = QFileInfo(userWidgetsDir()).canonicalFilePath();
+    const QString fileCanonical = fi.canonicalFilePath();
+    if (widgetsCanonical.isEmpty() || fileCanonical.isEmpty()) {
+        return false;
+    }
+    return fileCanonical.startsWith(widgetsCanonical + QLatin1Char('/'));
 }
 
 QString RWallTools::userAmbientDir() const {

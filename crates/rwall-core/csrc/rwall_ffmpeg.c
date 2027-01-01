@@ -104,6 +104,11 @@ static int extract_yuv420p(
         double scale = (dst_w > dst_h) ? ((double)max_dim / dst_w) : ((double)max_dim / dst_h);
         dst_w = ((int)(dst_w * scale)) & ~1;
         dst_h = ((int)(dst_h * scale)) & ~1;
+        if (dst_w < 2) dst_w = 2;
+        if (dst_h < 2) dst_h = 2;
+    }
+    if (src->format == AV_PIX_FMT_NONE) {
+        return -1;
     }
 
     size_t y_size = (size_t)dst_w * (size_t)dst_h;
@@ -652,7 +657,9 @@ int rwall_video_extract_thumb_rgb(
     }
 
     int rc = -1;
-    if (got_frame && frame->width > 0 && frame->height > 0) {
+    if (got_frame && frame->width > 0 && frame->height > 0 &&
+        frame->width <= 16384 && frame->height <= 16384 &&
+        frame->format != AV_PIX_FMT_NONE) {
         int dst_w = frame->width;
         int dst_h = frame->height;
         if ((uint32_t)dst_w > max_dim || (uint32_t)dst_h > max_dim) {

@@ -39,6 +39,7 @@ public:
     Q_INVOKABLE QVariantList listUserWidgets() const;
     Q_INVOKABLE bool installExampleScripts() const;
     Q_INVOKABLE void openFolderInFileManager(const QString &dirPath) const;
+    Q_INVOKABLE bool isAllowedUserWidgetPath(const QString &path) const;
 
     // Ambient / Atmosphere Audio Folder (~/.config/rwall/ambient)
     Q_INVOKABLE QString userAmbientDir() const;

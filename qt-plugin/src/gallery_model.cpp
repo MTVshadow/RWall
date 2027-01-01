@@ -12,6 +12,7 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QRunnable>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
 #include <algorithm>
@@ -223,19 +224,25 @@ void RWallGalleryModel::refresh() {
                     continue;
                 }
                 const QJsonObject obj = doc.object();
+                const QString subCanonical = sub.canonicalFilePath();
+                if (subCanonical.isEmpty()) {
+                    continue;
+                }
                 const QString relFile = obj.value(QStringLiteral("file")).toString();
                 if (relFile.isEmpty()) {
                     continue;
                 }
-                const QFileInfo mediaFi(sub.absoluteFilePath() + QLatin1Char('/') + relFile);
-                if (!mediaFi.exists() || !mediaFi.isFile()) {
+                const QFileInfo mediaFi(subCanonical + QLatin1Char('/') + relFile);
+                const QString mediaCanonical = mediaFi.canonicalFilePath();
+                if (!mediaFi.exists() || !mediaFi.isFile() ||
+                    !mediaCanonical.startsWith(subCanonical + QLatin1Char('/'))) {
                     continue;
                 }
                 const QString kind = classifyExtension(mediaFi.suffix());
                 if (kind.isEmpty()) {
                     continue;  // Skip proprietary WE .pkg scenes / web pages
                 }
-                const QString abs = mediaFi.absoluteFilePath();
+                const QString abs = mediaCanonical;
                 if (seen.contains(abs)) {
                     continue;
                 }
@@ -250,9 +257,11 @@ void RWallGalleryModel::refresh() {
 
                 // Prefer Wallpaper Engine's own bundled preview image for instant zero-CPU thumbnails!
                 const QString prevRel = obj.value(QStringLiteral("preview")).toString();
-                const QFileInfo prevFi(sub.absoluteFilePath() + QLatin1Char('/') + prevRel);
-                if (!prevRel.isEmpty() && prevFi.exists() && prevFi.isFile()) {
-                    e.thumbPath = prevFi.absoluteFilePath();
+                const QFileInfo prevFi(subCanonical + QLatin1Char('/') + prevRel);
+                const QString prevCanonical = prevFi.canonicalFilePath();
+                if (!prevRel.isEmpty() && prevFi.exists() && prevFi.isFile() &&
+                    prevCanonical.startsWith(subCanonical + QLatin1Char('/'))) {
+                    e.thumbPath = prevCanonical;
                     e.thumbReady = true;
                 } else {
                     e.thumbPath = cachePathFor(abs);
@@ -399,8 +408,9 @@ void RWallGalleryModel::saveFavorites() const {
     for (const QString &s : m_favorites) {
         arr.append(s);
     }
-    QFile f(path);
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    QSaveFile f(path);
+    if (f.open(QIODevice::WriteOnly)) {
         f.write(QJsonDocument(arr).toJson(QJsonDocument::Indented));
+        f.commit();
     }
 }

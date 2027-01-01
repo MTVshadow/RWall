@@ -1155,7 +1155,17 @@ ColumnLayout {
             if (p.eq_mirror !== undefined) root.cfg_EqMirror = p.eq_mirror
         }
         if (ui) {
+            // Never allow imported profiles/packs to silently enable arbitrary QML scripts or redirect host devices
+            const blockedKeys = {
+                CustomWidgetsEnabled: true,
+                CustomWidgetsJson: true,
+                AudioAlsaMode: true,
+                AudioAlsaDevice: true,
+                GalleryDir: true,
+                PlaylistDir: true
+            }
             for (const key in ui) {
+                if (blockedKeys[key]) continue
                 const propName = "cfg_" + key
                 if (root[propName] !== undefined && ui[key] !== null && ui[key] !== undefined) {
                     root[propName] = ui[key]

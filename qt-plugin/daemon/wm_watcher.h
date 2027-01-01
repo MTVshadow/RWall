@@ -56,9 +56,12 @@ private:
     QTimer m_hyprReconnectTimer;
     QTimer m_hyprPollDebounce;
 
-    // Sway / Niri event stream subprocess
+    // Sway / i3 / bspwm / Niri event stream subprocess + debounced polling
     QProcess *m_eventProc = nullptr;
     QByteArray m_procBuffer;
+    QTimer m_procPollDebounce;
+    bool m_procPollInFlight = false;
+    bool m_procPollPending = false;
 
     QColor m_lastAccent1;
     QColor m_lastAccent2;

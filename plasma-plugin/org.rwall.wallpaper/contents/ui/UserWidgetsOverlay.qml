@@ -1,4 +1,5 @@
 import QtQuick
+import org.rwall 1.0
 
 Item {
     id: host
@@ -6,6 +7,10 @@ Item {
     property bool active: false
     property string widgetPathsJson: "[]"
     property var rwallApi: null
+
+    RWallTools {
+        id: widgetTools
+    }
 
     readonly property var widgetPaths: {
         if (!host.active || !host.widgetPathsJson || host.widgetPathsJson.trim().length === 0) {
@@ -18,7 +23,12 @@ Item {
             for (let i = 0; i < arr.length; ++i) {
                 const raw = String(arr[i] || "").trim()
                 if (raw.length > 0 && out.indexOf(raw) === -1) {
-                    out.push(raw)
+                    // Enforce strict local-only .qml allowlist inside ~/.config/rwall/widgets/
+                    if (widgetTools.isAllowedUserWidgetPath(raw)) {
+                        out.push(raw)
+                    } else {
+                        console.warn("[RWall] Blocked untrusted or invalid custom widget path:", raw)
+                    }
                 }
             }
             return out
@@ -29,8 +39,8 @@ Item {
 
     function toFileUrl(p) {
         if (!p) return ""
-        if (p.indexOf("file://") === 0) return p
-        const encoded = p.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F")
+        const local = p.indexOf("file://") === 0 ? p.slice(7) : p
+        const encoded = local.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F")
         return "file://" + encoded
     }
 

@@ -660,6 +660,7 @@ private:
     float m_userParams[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     QString m_customShaderError;
     QString m_resolvedCustomQsb;
+    uint64_t m_customShaderGen = 0;
     double m_nightDim = 0.0;
     int m_weatherEffectsMask = 0;
     QString m_weatherEffect = QStringLiteral("none");
