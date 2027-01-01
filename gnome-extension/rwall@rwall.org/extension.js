@@ -1,17 +1,17 @@
 /**
  * RWall Live Wallpaper Bridge for GNOME Shell (45–51)
  *
- * GNOME Mutter does not implement the Wayland `zwlr_layer_shell_v1` protocol,
- * so external apps cannot place themselves behind desktop windows on Wayland.
- * This extension waits until `rwall-daemon --gnome` surfaces finish mapping
- * (`first-frame` / non-zero buffer), hides them from Overview and Alt+Tab,
- * moves each surface to its exact physical monitor by connector name, cancels
- * Mutter's map fade-in transition so opacity stays 255, reparents the actor
- * into `Main.layoutManager._backgroundGroup` above the static wallpaper,
- * translates out any top-bar workarea offset, and pauses each monitor
- * individually when covered by a fullscreen or maximized window.
+ * GNOME Mutter does not implement the Wayland `zwlr_layer_shell_v1` protocol.
+ * Instead of reparenting `MetaWindowActor` out of `global.window_group` (which
+ * breaks Mutter's scene-graph culling, map transitions, Overview, and multi-monitor
+ * bounds), this extension keeps each `rwall-daemon --gnome` window actor safely
+ * inside `global.window_group` with `opacity = 0` and `reactive = false`, and
+ * renders a live GPU `Clutter.Clone` of its `MetaSurfaceActor` child inside a
+ * dedicated container in `Main.layoutManager._backgroundGroup` positioned at
+ * exact physical monitor coordinates `(mon.x, mon.y, mon.width, mon.height)`.
  */
 
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -54,7 +54,6 @@ function resolveMonitorIndex(title) {
     const {idx, connector} = parseTitleInfo(title);
     const count = Main.layoutManager.monitors.length;
 
-    // Prefer exact Mutter connector lookup so Qt screen ordering differences never swap monitors
     if (connector) {
         try {
             const monMgr = global.backend?.get_monitor_manager?.();
@@ -114,7 +113,7 @@ function windowRect(win) {
 export default class RWallBridgeExtension extends Extension {
     enable() {
         this._signals = [];
-        this._managed = new Map(); // Meta.Window -> { actor, unmanageId, posId, sizeId, refitId, connector, monIdx }
+        this._managed = new Map(); // Meta.Window -> { actor, surfaceActor, clone, unmanageId, childAddedId, refitId, connector, monIdx }
         this._pendingInspect = new Map(); // Meta.Window -> { titleId, wmClassId, unmanageId }
         this._pendingReady = new Map(); // Meta.Window -> { mapId, firstFrameId, timerId, actor, unmanageId }
         this._pausedOutputs = new Set(); // connector names currently paused via fullscreen:<out>
@@ -123,6 +122,12 @@ export default class RWallBridgeExtension extends Extension {
         this._pauseOnMaximized = false;
         this._cfgMonitor = null;
         this._cfgMonitorId = 0;
+
+        this._bgContainer = new Clutter.Actor({
+            name: 'rwall-wallpaper-container',
+            reactive: false,
+        });
+        this._attachBgContainer();
 
         this._loadPausePolicies();
         this._watchConfigFile();
@@ -164,18 +169,21 @@ export default class RWallBridgeExtension extends Extension {
             };
         }
 
+        if (Main.layoutManager._backgroundGroup) {
+            this._connect(Main.layoutManager._backgroundGroup, 'child-added', () => {
+                this._raiseBgContainer();
+            });
+        }
+
         this._connect(global.display, 'window-created', (_disp, win) => {
             this._inspectWindow(win);
             this._scheduleOcclusionCheck();
         });
 
         this._connect(Main.layoutManager, 'monitors-changed', () => {
+            this._attachBgContainer();
             this._refitAll();
             this._scheduleOcclusionCheck();
-        });
-
-        this._connect(global.display, 'workareas-changed', () => {
-            this._refitAll();
         });
 
         this._connect(global.display, 'in-fullscreen-changed', () => {
@@ -183,6 +191,7 @@ export default class RWallBridgeExtension extends Extension {
         });
 
         this._connect(global.display, 'restacked', () => {
+            this._enforceSourceHidden();
             this._scheduleOcclusionCheck();
         });
 
@@ -191,14 +200,18 @@ export default class RWallBridgeExtension extends Extension {
         });
 
         this._connect(global.workspace_manager, 'active-workspace-changed', () => {
+            this._raiseBgContainer();
             this._scheduleOcclusionCheck();
         });
 
         this._connect(Main.overview, 'showing', () => {
+            this._raiseBgContainer();
             this._scheduleOcclusionCheck();
         });
 
         this._connect(Main.overview, 'hidden', () => {
+            this._raiseBgContainer();
+            this._enforceSourceHidden();
             this._scheduleOcclusionCheck();
         });
 
@@ -231,7 +244,6 @@ export default class RWallBridgeExtension extends Extension {
             this._cfgMonitorId = 0;
         }
 
-        // Restore patched prototypes
         if (this._origIsOverviewWindow) {
             Workspace.Workspace.prototype._isOverviewWindow = this._origIsOverviewWindow;
             this._origIsOverviewWindow = null;
@@ -264,11 +276,45 @@ export default class RWallBridgeExtension extends Extension {
         for (const [win, entry] of this._managed.entries())
             this._releaseWindow(win, entry);
         this._managed.clear();
+
+        if (this._bgContainer) {
+            try {
+                const parent = this._bgContainer.get_parent();
+                if (parent)
+                    parent.remove_child(this._bgContainer);
+                this._bgContainer.destroy();
+            } catch {}
+            this._bgContainer = null;
+        }
     }
 
     _connect(obj, signal, handler) {
         const id = obj.connect(signal, handler);
         this._signals.push({obj, id});
+    }
+
+    _attachBgContainer() {
+        const bgGroup = Main.layoutManager._backgroundGroup;
+        if (!bgGroup || !this._bgContainer)
+            return;
+        try {
+            const parent = this._bgContainer.get_parent();
+            if (parent && parent !== bgGroup)
+                parent.remove_child(this._bgContainer);
+            if (this._bgContainer.get_parent() !== bgGroup)
+                bgGroup.add_child(this._bgContainer);
+            this._raiseBgContainer();
+        } catch {}
+    }
+
+    _raiseBgContainer() {
+        const bgGroup = Main.layoutManager._backgroundGroup;
+        if (!bgGroup || !this._bgContainer)
+            return;
+        try {
+            if (this._bgContainer.get_parent() === bgGroup)
+                bgGroup.set_child_above_sibling(this._bgContainer, null);
+        } catch {}
     }
 
     _daemonConfigPath() {
@@ -368,18 +414,13 @@ export default class RWallBridgeExtension extends Extension {
         }
     }
 
-    /**
-     * Never touch `move_resize_frame` or reparent `MetaWindowActor` before Mutter has
-     * finished mapping & committing the first Wayland frame (`priv->is_ready`), otherwise
-     * Mutter rejects placement and leaves the actor hidden at opacity 0!
-     */
     _waitUntilReadyAndAdopt(win) {
         if (this._managed.has(win) || this._pendingReady.has(win))
             return;
 
         const existingActor = win.get_compositor_private();
         const existingRect = windowRect(win);
-        if (existingActor && existingRect.width > 0 && existingRect.height > 0) {
+        if (existingActor && existingRect.width > 0 && existingRect.height > 0 && existingActor.get_first_child()) {
             this._adoptReadyWindow(win, existingActor);
             return;
         }
@@ -410,12 +451,12 @@ export default class RWallBridgeExtension extends Extension {
                 GLib.source_remove(pending.timerId);
             pending.timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
                 pending.timerId = 0;
+                const actor = win.get_compositor_private() || pending.actor;
                 const r = windowRect(win);
-                if (win.get_compositor_private() && r.width > 0 && r.height > 0) {
+                if (actor && actor.get_first_child() && r.width > 0 && r.height > 0) {
                     finish();
                     return GLib.SOURCE_REMOVE;
                 }
-                // Retry once more if Wayland buffer commit is still in flight
                 if (this._pendingReady.has(win)) {
                     pending.timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
                         pending.timerId = 0;
@@ -438,7 +479,6 @@ export default class RWallBridgeExtension extends Extension {
         pending.mapId = global.window_manager.connect('map', (_wm, mappedActor) => {
             if (mappedActor?.get_meta_window?.() === win) {
                 pending.actor = mappedActor;
-                // Wait 120ms so WindowManager._mapWindow completes and priv->is_ready is true
                 scheduleSoon(120);
             }
         });
@@ -463,9 +503,10 @@ export default class RWallBridgeExtension extends Extension {
 
         const entry = {
             actor,
+            surfaceActor: null,
+            clone: null,
             unmanageId: 0,
-            posId: 0,
-            sizeId: 0,
+            childAddedId: 0,
             refitId: 0,
             connector,
             monIdx,
@@ -476,42 +517,44 @@ export default class RWallBridgeExtension extends Extension {
             if (!e)
                 return;
             this._managed.delete(win);
-            if (e.refitId) {
-                GLib.source_remove(e.refitId);
-                e.refitId = 0;
-            }
-            try { win.disconnect(e.unmanageId); } catch {}
-            try { win.disconnect(e.posId); } catch {}
-            try { win.disconnect(e.sizeId); } catch {}
+            this._cleanupEntry(win, e, false);
         });
 
-        entry.posId = win.connect('position-changed', () => {
-            this._syncActorTransform(win, entry);
-        });
-        entry.sizeId = win.connect('size-changed', () => {
-            this._syncActorTransform(win, entry);
+        entry.childAddedId = actor.connect('child-added', () => {
+            if (!entry.clone && this._managed.has(win))
+                this._attachClone(win, entry);
         });
 
         this._managed.set(win, entry);
 
+        // Keep the underlying MetaWindowActor inside global.window_group, sticky, below,
+        // non-reactive, and 100% transparent so Mutter manages it cleanly without ever
+        // showing it directly over any monitor.
         try {
             win.stick();
             win.lower();
             if (typeof win.make_below === 'function')
                 win.make_below();
+            safeUnmaximize(win);
+            if (typeof win.move_to_monitor === 'function' && win.get_monitor() !== monIdx)
+                win.move_to_monitor(monIdx);
         } catch {}
 
-        this._fitWindowToMonitor(win, entry);
-        this._reparentToBackground(actor);
-        this._syncActorTransform(win, entry);
+        this._hideSourceActor(actor);
+        this._attachClone(win, entry);
 
-        // One more pass after Mutter finishes any post-map configure/animation
+        // Re-check once after 400ms so Mutter finishes any map animation or output move
         entry.refitId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
             entry.refitId = 0;
             if (this._managed.has(win)) {
-                this._fitWindowToMonitor(win, entry);
-                this._reparentToBackground(entry.actor);
-                this._syncActorTransform(win, entry);
+                try {
+                    safeUnmaximize(win);
+                    if (typeof win.move_to_monitor === 'function' && win.get_monitor() !== entry.monIdx)
+                        win.move_to_monitor(entry.monIdx);
+                } catch {}
+                this._hideSourceActor(entry.actor);
+                this._attachClone(win, entry);
+                this._fitCloneToMonitor(entry);
             }
             return GLib.SOURCE_REMOVE;
         });
@@ -519,99 +562,113 @@ export default class RWallBridgeExtension extends Extension {
         this._scheduleOcclusionCheck();
     }
 
-    _fitWindowToMonitor(win, entry) {
-        const title = win.get_title() || '';
-        const monIdx = resolveMonitorIndex(title);
-        if (entry)
-            entry.monIdx = monIdx;
-        const mon = Main.layoutManager.monitors[monIdx];
+    _hideSourceActor(actor) {
+        if (!actor)
+            return;
+        try {
+            actor.remove_all_transitions();
+            actor.set_opacity(0);
+            actor.set_reactive(false);
+        } catch {}
+    }
+
+    _enforceSourceHidden() {
+        for (const entry of this._managed.values())
+            this._hideSourceActor(entry.actor);
+    }
+
+    _attachClone(win, entry) {
+        if (!this._bgContainer || !entry?.actor)
+            return;
+
+        const surfaceActor = entry.actor.get_first_child();
+        if (!surfaceActor)
+            return;
+
+        if (entry.clone && entry.surfaceActor === surfaceActor) {
+            this._fitCloneToMonitor(entry);
+            return;
+        }
+
+        if (entry.clone) {
+            try {
+                this._bgContainer.remove_child(entry.clone);
+                entry.clone.destroy();
+            } catch {}
+            entry.clone = null;
+        }
+
+        entry.surfaceActor = surfaceActor;
+        try {
+            surfaceActor.set_opacity(255);
+            const clone = new Clutter.Clone({
+                source: surfaceActor,
+                reactive: false,
+            });
+            entry.clone = clone;
+            this._bgContainer.add_child(clone);
+            this._raiseBgContainer();
+            this._fitCloneToMonitor(entry);
+            const mon = Main.layoutManager.monitors[entry.monIdx];
+            console.log(`[RWallBridge] cloned ${entry.connector || '?'} (${surfaceActor.constructor?.name}) -> mon=${entry.monIdx} (${mon?.x},${mon?.y} ${mon?.width}x${mon?.height})`);
+        } catch (err) {
+            console.error(`[RWallBridge] clone failed: ${err}`);
+        }
+    }
+
+    _fitCloneToMonitor(entry) {
+        if (!entry?.clone)
+            return;
+        const mon = Main.layoutManager.monitors[entry.monIdx];
         if (!mon)
             return;
-
-        const rect = windowRect(win);
-        if (rect.width <= 0 || rect.height <= 0)
-            return;
-
         try {
-            safeUnmaximize(win);
-            if (typeof win.move_to_monitor === 'function' && win.get_monitor() !== monIdx)
-                win.move_to_monitor(monIdx);
-            win.move_resize_frame(false, mon.x, mon.y, mon.width, mon.height);
-        } catch {}
-        this._syncActorTransform(win, entry);
-    }
-
-    _syncActorTransform(win, entry) {
-        const actor = entry?.actor;
-        const mon = Main.layoutManager.monitors[entry?.monIdx];
-        if (!actor || !mon)
-            return;
-        const rect = windowRect(win);
-        if (rect.width <= 0 || rect.height <= 0)
-            return;
-        try {
-            // Cancel any leftover Mutter map fade/scale tween so actor is always 100% opaque
-            actor.remove_all_transitions();
-            actor.set_opacity(255);
-            actor.set_scale(1.0, 1.0);
-            // Offset any Mutter top-bar workarea clamp so wallpaper aligns to exact (mon.x, mon.y)
-            const dx = mon.x - rect.x;
-            const dy = mon.y - rect.y;
-            actor.set_translation(dx, dy, 0);
-            actor.show();
-            console.log(`[RWallBridge] ${entry.connector || '?'} -> mon=${entry.monIdx} target=(${mon.x},${mon.y} ${mon.width}x${mon.height}) rect=(${rect.x},${rect.y} ${rect.width}x${rect.height}) trans=(${dx},${dy}) visible=${actor.visible} opacity=${actor.opacity}`);
+            entry.clone.set_position(mon.x, mon.y);
+            entry.clone.set_size(mon.width, mon.height);
+            entry.clone.set_opacity(255);
+            entry.clone.show();
         } catch {}
     }
 
-    _reparentToBackground(actor) {
-        const bgGroup = Main.layoutManager._backgroundGroup;
-        if (!bgGroup || !actor)
-            return;
-
-        try {
-            actor.remove_all_transitions();
-            const parent = actor.get_parent();
-            if (parent && parent !== bgGroup)
-                parent.remove_child(actor);
-            if (actor.get_parent() !== bgGroup)
-                bgGroup.add_child(actor);
-            // Keep live wallpaper strictly ABOVE GNOME's static MetaBackgroundActor children
-            bgGroup.set_child_above_sibling(actor, null);
-            actor.set_reactive(false);
-            actor.set_opacity(255);
-            actor.set_scale(1.0, 1.0);
-            actor.show();
-        } catch {}
-    }
-
-    _releaseWindow(win, entry) {
+    _cleanupEntry(win, entry, restoreActor) {
         if (entry.refitId) {
             GLib.source_remove(entry.refitId);
             entry.refitId = 0;
         }
         try { win.disconnect(entry.unmanageId); } catch {}
-        try { win.disconnect(entry.posId); } catch {}
-        try { win.disconnect(entry.sizeId); } catch {}
+        if (entry.childAddedId && entry.actor) {
+            try { entry.actor.disconnect(entry.childAddedId); } catch {}
+        }
+        if (entry.clone) {
+            try {
+                const parent = entry.clone.get_parent();
+                if (parent)
+                    parent.remove_child(entry.clone);
+                entry.clone.destroy();
+            } catch {}
+            entry.clone = null;
+        }
+        if (restoreActor && entry.actor) {
+            try {
+                entry.actor.set_opacity(255);
+                entry.actor.set_reactive(true);
+            } catch {}
+        }
+    }
 
-        const actor = entry.actor;
-        if (!actor)
-            return;
-        try {
-            actor.set_translation(0, 0, 0);
-            const parent = actor.get_parent();
-            if (parent && parent !== global.window_group) {
-                parent.remove_child(actor);
-                global.window_group.add_child(actor);
-            }
-            actor.set_reactive(true);
-        } catch {}
+    _releaseWindow(win, entry) {
+        this._cleanupEntry(win, entry, true);
     }
 
     _refitAll() {
         for (const [win, entry] of this._managed.entries()) {
-            this._fitWindowToMonitor(win, entry);
-            this._reparentToBackground(entry.actor);
+            const title = win.get_title() || '';
+            entry.monIdx = resolveMonitorIndex(title);
+            this._hideSourceActor(entry.actor);
+            this._attachClone(win, entry);
+            this._fitCloneToMonitor(entry);
         }
+        this._raiseBgContainer();
     }
 
     _connectorForMonitor(monIdx) {
