@@ -14,6 +14,7 @@
 #include <QQuickView>
 #include <QScreen>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QUrl>
 #include <memory>
 
@@ -40,7 +41,7 @@ xcb_atom_t internXcbAtom(xcb_connection_t *conn, const char *name) {
     return atom;
 }
 
-void configureX11DesktopWindow(QQuickView *view) {
+void configureX11DesktopWindow(QQuickView *view, const QRect &geom) {
     auto *x11App = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
     if (!x11App) {
         return;
@@ -50,13 +51,16 @@ void configureX11DesktopWindow(QQuickView *view) {
         return;
     }
 
-    // Create native X11 window BEFORE mapping so i3 / bspwm / Awesome / Openbox see
-    // _NET_WM_WINDOW_TYPE_DESKTOP on MapRequest and never tile or focus it.
+    // Create native X11 window BEFORE mapping with override_redirect=1 so tiling WMs
+    // (i3, bspwm, Awesome, dwm) never wrap, float, center, or raise it above user windows.
     view->create();
     const auto win = static_cast<xcb_window_t>(view->winId());
     if (win == XCB_WINDOW_NONE) {
         return;
     }
+
+    const uint32_t overrideRedirect = 1;
+    xcb_change_window_attributes(conn, win, XCB_CW_OVERRIDE_REDIRECT, &overrideRedirect);
 
     const xcb_atom_t wmType = internXcbAtom(conn, "_NET_WM_WINDOW_TYPE");
     const xcb_atom_t wmTypeDesktop = internXcbAtom(conn, "_NET_WM_WINDOW_TYPE_DESKTOP");
@@ -91,10 +95,23 @@ void configureX11DesktopWindow(QQuickView *view) {
         xcb_change_property(conn, XCB_PROP_MODE_REPLACE, win, wmDesktop, XCB_ATOM_CARDINAL, 32, 1, &allDesktops);
     }
 
+    const uint32_t cfgValues[5] = {
+        static_cast<uint32_t>(geom.x()),
+        static_cast<uint32_t>(geom.y()),
+        static_cast<uint32_t>(std::max(1, geom.width())),
+        static_cast<uint32_t>(std::max(1, geom.height())),
+        XCB_STACK_MODE_BELOW
+    };
+    xcb_configure_window(
+        conn,
+        win,
+        XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y | XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT | XCB_CONFIG_WINDOW_STACK_MODE,
+        cfgValues
+    );
     xcb_flush(conn);
 }
 
-void lowerX11Window(QQuickView *view) {
+void lowerX11Window(QQuickView *view, const QRect &geom) {
     auto *x11App = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
     if (!x11App) {
         return;
@@ -104,8 +121,19 @@ void lowerX11Window(QQuickView *view) {
     if (!conn || win == XCB_WINDOW_NONE) {
         return;
     }
-    const uint32_t stackMode = XCB_STACK_MODE_BELOW;
-    xcb_configure_window(conn, win, XCB_CONFIG_WINDOW_STACK_MODE, &stackMode);
+    const uint32_t cfgValues[5] = {
+        static_cast<uint32_t>(geom.x()),
+        static_cast<uint32_t>(geom.y()),
+        static_cast<uint32_t>(std::max(1, geom.width())),
+        static_cast<uint32_t>(std::max(1, geom.height())),
+        XCB_STACK_MODE_BELOW
+    };
+    xcb_configure_window(
+        conn,
+        win,
+        XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y | XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT | XCB_CONFIG_WINDOW_STACK_MODE,
+        cfgValues
+    );
     xcb_flush(conn);
 }
 #endif
@@ -241,15 +269,17 @@ private:
             view->setFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
             view->setGeometry(screen->geometry());
         } else {
-            // X11 native EWMH desktop surface (works cleanly in i3, bspwm, AwesomeWM, Openbox, XFCE, dwm)
+            // X11 native background surface: override_redirect + STACK_MODE_BELOW keeps it strictly
+            // behind all i3 / bspwm / AwesomeWM / Openbox windows and Polybar without WM reparenting.
             view->setFlags(
                 Qt::FramelessWindowHint
+                | Qt::X11BypassWindowManagerHint
                 | Qt::WindowStaysOnBottomHint
                 | Qt::WindowDoesNotAcceptFocus
             );
             view->setGeometry(screen->geometry());
 #ifdef RWALL_HAVE_XCB
-            configureX11DesktopWindow(view);
+            configureX11DesktopWindow(view, screen->geometry());
 #endif
         }
 
@@ -257,15 +287,28 @@ private:
         view->setSource(QUrl(QStringLiteral("qrc:/rwall-daemon/DaemonSurface.qml")));
 
         if (!m_windowed) {
-            connect(screen, &QScreen::geometryChanged, view, [view](const QRect &geom) {
+            connect(screen, &QScreen::geometryChanged, view, [view, isWayland](const QRect &geom) {
                 view->setGeometry(geom);
+#ifdef RWALL_HAVE_XCB
+                if (!isWayland) {
+                    lowerX11Window(view, geom);
+                }
+#else
+                Q_UNUSED(isWayland);
+#endif
             });
         }
 
         view->show();
 #ifdef RWALL_HAVE_XCB
         if (!m_windowed && !isWayland) {
-            lowerX11Window(view);
+            const QRect g = screen->geometry();
+            lowerX11Window(view, g);
+            QTimer::singleShot(150, view, [view, screen]() {
+                if (screen) {
+                    lowerX11Window(view, screen->geometry());
+                }
+            });
         }
 #endif
         m_views.insert(screen, view);

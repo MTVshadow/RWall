@@ -26,10 +26,21 @@ QString hyprlandSocketPath(const QString &sig, const QString &fileName) {
 
 void collectSwayFullscreen(const QJsonObject &node, const QString &currentOutput, QSet<QString> &out) {
     QString output = currentOutput;
-    if (node.value(QStringLiteral("type")).toString() == QLatin1String("output")) {
+    const QString type = node.value(QStringLiteral("type")).toString();
+    if (type == QLatin1String("output")) {
         output = node.value(QStringLiteral("name")).toString();
     }
-    if (node.value(QStringLiteral("fullscreen_mode")).toInt(0) > 0 && !output.isEmpty()) {
+    // In i3, output/workspace/scratchpad containers carry fullscreen_mode == 1 internally!
+    // Only treat real client windows (con / floating_con with X11 window ID, PID, or Wayland app_id)
+    // as fullscreen apps, and never match the virtual `__i3` scratchpad output.
+    const bool isClientWindow = (type == QLatin1String("con") || type == QLatin1String("floating_con"))
+        && (node.value(QStringLiteral("window")).toInt(0) > 0
+            || node.value(QStringLiteral("pid")).toInt(0) > 0
+            || !node.value(QStringLiteral("app_id")).toString().isEmpty());
+    if (isClientWindow
+        && node.value(QStringLiteral("fullscreen_mode")).toInt(0) > 0
+        && !output.isEmpty()
+        && output != QLatin1String("__i3")) {
         out.insert(output);
     }
     const QJsonArray nodes = node.value(QStringLiteral("nodes")).toArray();
