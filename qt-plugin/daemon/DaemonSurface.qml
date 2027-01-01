@@ -180,11 +180,16 @@ Item {
         }
     }
 
-    // Keep compositor fullscreen pause policy synced with user setting
+    // Keep compositor fullscreen & tiled-occlusion pause policies synced with user settings
     Binding {
         target: wmWatcher
         property: "pauseOnFullscreen"
         value: root.cfgBool("PauseOnFullscreen", true)
+    }
+    Binding {
+        target: wmWatcher
+        property: "pauseOnMaximized"
+        value: root.cfgBool("PauseOnMaximized", false)
     }
 
     Connections {

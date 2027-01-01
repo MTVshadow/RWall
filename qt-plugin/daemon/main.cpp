@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QHash>
+#include <QLockFile>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickView>
@@ -330,10 +331,14 @@ int main(int argc, char *argv[]) {
     parser.addOption(outputOpt);
     parser.process(app);
 
-    const QString exeName = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
+    // Use argv[0] (NOT applicationFilePath() which resolves symlinks via /proc/self/exe),
+    // so launching via symlink `rwall-gui -> rwall-daemon` opens Settings instead of a 2nd daemon!
+    const QString invokedName = (argc > 0 && argv[0])
+        ? QFileInfo(QString::fromLocal8Bit(argv[0])).fileName()
+        : QFileInfo(QCoreApplication::applicationFilePath()).fileName();
     const bool openSettings = parser.isSet(settingsOpt)
-        || exeName.contains(QStringLiteral("gui"), Qt::CaseInsensitive)
-        || exeName.contains(QStringLiteral("settings"), Qt::CaseInsensitive);
+        || invokedName.contains(QStringLiteral("gui"), Qt::CaseInsensitive)
+        || invokedName.contains(QStringLiteral("settings"), Qt::CaseInsensitive);
 
     const QString uiDir = resolveUiDir();
     DaemonConfig daemonConfig;
@@ -354,6 +359,19 @@ int main(int argc, char *argv[]) {
             return 1;
         }
         return app.exec();
+    }
+
+    // Prevent accidental duplicate wallpaper daemons on the same session (unless --windowed preview).
+    std::unique_ptr<QLockFile> daemonLock;
+    if (!parser.isSet(windowedOpt)) {
+        QString rtDir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+        if (rtDir.isEmpty()) rtDir = QDir::tempPath();
+        daemonLock = std::make_unique<QLockFile>(rtDir + QStringLiteral("/rwall-daemon.lock"));
+        daemonLock->setStaleLockTime(0);
+        if (!daemonLock->tryLock(50)) {
+            qWarning("[rwall-daemon] Another rwall-daemon instance is already running; exiting.");
+            return 0;
+        }
     }
 
     MultiMonitorDaemon daemon(

@@ -86,14 +86,27 @@ void WmWatcher::setPauseOnFullscreen(bool enabled) {
     }
     m_pauseOnFullscreen = enabled;
     Q_EMIT pauseOnFullscreenChanged();
-    if (!m_pauseOnFullscreen) {
+    if (!m_pauseOnFullscreen && !m_pauseOnMaximized) {
         clearAllFullscreenPauses();
     } else if (m_compositor == QLatin1String("hyprland")) {
         m_hyprPollDebounce.start();
     } else if (m_compositor == QLatin1String("sway") || m_compositor == QLatin1String("i3")) {
-        pollSwayOrI3Fullscreen();
+        m_procPollDebounce.start();
     } else if (m_compositor == QLatin1String("bspwm")) {
-        pollBspwmFullscreen();
+        m_procPollDebounce.start();
+    }
+}
+
+void WmWatcher::setPauseOnMaximized(bool enabled) {
+    if (m_pauseOnMaximized == enabled) {
+        return;
+    }
+    m_pauseOnMaximized = enabled;
+    Q_EMIT pauseOnMaximizedChanged();
+    if (!m_pauseOnFullscreen && !m_pauseOnMaximized) {
+        clearAllFullscreenPauses();
+    } else if (m_compositor == QLatin1String("hyprland")) {
+        m_hyprPollDebounce.start();
     }
 }
 
@@ -145,7 +158,7 @@ void WmWatcher::startHyprland() {
                     triggerPoll = true;
                 }
             }
-            if (triggerPoll && m_pauseOnFullscreen) {
+            if (triggerPoll && (m_pauseOnFullscreen || m_pauseOnMaximized)) {
                 m_hyprPollDebounce.start();
             }
         });
@@ -159,13 +172,13 @@ void WmWatcher::startHyprland() {
     const QString sock = hyprlandSocketPath(sig, QStringLiteral(".socket2.sock"));
     m_hyprSocket->abort();
     m_hyprSocket->connectToServer(sock);
-    if (m_pauseOnFullscreen) {
+    if (m_pauseOnFullscreen || m_pauseOnMaximized) {
         m_hyprPollDebounce.start();
     }
 }
 
 void WmWatcher::pollHyprlandMonitors() {
-    if (!m_pauseOnFullscreen || m_compositor != QLatin1String("hyprland")) {
+    if ((!m_pauseOnFullscreen && !m_pauseOnMaximized) || m_compositor != QLatin1String("hyprland")) {
         return;
     }
     const QString sig = qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE");
@@ -208,10 +221,15 @@ void WmWatcher::pollHyprlandMonitors() {
     QSet<QString> fsOutputs;
     for (const QJsonValue &cv : cliDoc.array()) {
         const QJsonObject c = cv.toObject();
-        // Hyprland `fullscreen` can be bool (older) or int bitmask (>0 means fullscreen)
+        if (c.value(QStringLiteral("hidden")).toBool(false) || !c.value(QStringLiteral("mapped")).toBool(true)) {
+            continue;
+        }
+        // Hyprland `fullscreen` can be bool (older) or int bitmask (>0 means fullscreen/maximized)
         const QJsonValue fsVal = c.value(QStringLiteral("fullscreen"));
         const bool isFs = fsVal.isBool() ? fsVal.toBool() : (fsVal.toInt(0) > 0);
-        if (!isFs || c.value(QStringLiteral("hidden")).toBool(false)) {
+        const bool isTiledCovering = !c.value(QStringLiteral("floating")).toBool(false);
+        const bool shouldPause = (m_pauseOnFullscreen && isFs) || (m_pauseOnMaximized && isTiledCovering);
+        if (!shouldPause) {
             continue;
         }
         const int wsId = c.value(QStringLiteral("workspace")).toObject().value(QStringLiteral("id")).toInt(-9999);
