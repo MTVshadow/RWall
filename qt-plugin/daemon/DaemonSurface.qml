@@ -26,7 +26,14 @@ Item {
         return v !== undefined && v !== null ? String(v) : defVal
     }
 
-    Component.onCompleted: reloadCfg()
+    Component.onCompleted: {
+        reloadCfg()
+        // Apply any outputs WmWatcher already detected as occluded before this surface finished loading
+        const occluded = wmWatcher.occludedOutputs()
+        for (let i = 0; i < occluded.length; ++i) {
+            engineView.setPaused(true, "fullscreen:" + occluded[i])
+        }
+    }
 
     Connections {
         target: daemonConfig
@@ -180,18 +187,8 @@ Item {
         }
     }
 
-    // Keep compositor fullscreen & tiled-occlusion pause policies synced with user settings
-    Binding {
-        target: wmWatcher
-        property: "pauseOnFullscreen"
-        value: root.cfgBool("PauseOnFullscreen", true)
-    }
-    Binding {
-        target: wmWatcher
-        property: "pauseOnMaximized"
-        value: root.cfgBool("PauseOnMaximized", false)
-    }
-
+    // WmWatcher pause policies (PauseOnFullscreen / PauseOnMaximized) are synced centrally
+    // from DaemonConfig in C++ to avoid multi-monitor Binding conflicts.
     Connections {
         target: wmWatcher
         function onFullscreenPauseChanged(reason, paused) {

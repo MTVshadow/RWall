@@ -2853,6 +2853,25 @@ impl Engine {
             .name("rwall-ipc".to_string())
             .spawn(move || {
                 let path = socket_path();
+                if let Some(parent) = path.parent() {
+                    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+                    if !parent.exists() {
+                        let _ = std::fs::DirBuilder::new()
+                            .recursive(true)
+                            .mode(0o700)
+                            .create(parent);
+                    }
+                    if let Ok(meta) = std::fs::symlink_metadata(parent) {
+                        let my_uid = rwall_ipc::current_uid();
+                        if !meta.file_type().is_dir() || (my_uid != 0 && meta.uid() != my_uid) {
+                            eprintln!(
+                                "[rwall-core] refusing unsafe IPC socket directory {}",
+                                parent.display()
+                            );
+                            return;
+                        }
+                    }
+                }
                 let mut warned_busy = false;
 
                 let listener = loop {

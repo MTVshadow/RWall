@@ -30,6 +30,9 @@ public:
     bool pauseOnMaximized() const { return m_pauseOnMaximized; }
     void setPauseOnMaximized(bool enabled);
 
+    /// Returns currently occluded/fullscreen output names (for late-attaching QML surfaces).
+    Q_INVOKABLE QStringList occludedOutputs() const;
+
     /// Syncs the compositor's active border accent color (currently Hyprland).
     Q_INVOKABLE void syncCompositorAccent(const QColor &primary, const QColor &secondary);
 
@@ -47,6 +50,7 @@ private:
     void startBspwm();
     void pollBspwmFullscreen();
     void startNiri();
+    void restartEventProcess();
     void applyFullscreenOutputs(const QSet<QString> &newFullscreen);
     void clearAllFullscreenPauses();
 
@@ -54,6 +58,7 @@ private:
     QString m_ipcMsgBin;
     bool m_pauseOnFullscreen = true;
     bool m_pauseOnMaximized = false;
+    bool m_shuttingDown = false;
     QSet<QString> m_fullscreenOutputs;
 
     // Hyprland socket2 IPC
@@ -62,10 +67,11 @@ private:
     QTimer m_hyprReconnectTimer;
     QTimer m_hyprPollDebounce;
 
-    // Sway / i3 / bspwm / Niri event stream subprocess + debounced polling
+    // Sway / i3 / bspwm / Niri event stream subprocess + debounced polling + auto-reconnect
     QProcess *m_eventProc = nullptr;
     QByteArray m_procBuffer;
     QTimer m_procPollDebounce;
+    QTimer m_eventRestartTimer;
     bool m_procPollInFlight = false;
     bool m_procPollPending = false;
 

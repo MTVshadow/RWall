@@ -114,14 +114,32 @@ pub mod effects {
     }
 }
 
+/// Returns the effective UID of the current process on Unix without external crates.
+#[cfg(unix)]
+pub fn current_uid() -> u32 {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata("/proc/self")
+        .map(|m| m.uid())
+        .unwrap_or(0)
+}
+
 /// Returns the default Unix domain socket path for `rwall`.
+/// When `XDG_RUNTIME_DIR` is unavailable, isolates the socket inside a per-UID
+/// `0700` directory (`/tmp/rwall-<uid>/rwall.sock`) instead of shared `/tmp/`.
 pub fn socket_path() -> PathBuf {
     if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR")
         && !runtime_dir.is_empty()
     {
         return PathBuf::from(runtime_dir).join("rwall.sock");
     }
-    PathBuf::from("/tmp/rwall.sock")
+    #[cfg(unix)]
+    {
+        PathBuf::from(format!("/tmp/rwall-{}", current_uid())).join("rwall.sock")
+    }
+    #[cfg(not(unix))]
+    {
+        PathBuf::from("/tmp/rwall.sock")
+    }
 }
 
 /// Returns the user config directory (`~/.config/rwall`).

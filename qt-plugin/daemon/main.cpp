@@ -9,6 +9,7 @@
 #include <QGuiApplication>
 #include <QHash>
 #include <QLockFile>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickView>
@@ -17,6 +18,8 @@
 #include <QTimer>
 #include <QUrl>
 #include <memory>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #ifdef RWALL_HAVE_LAYER_SHELL_QT
 #include <LayerShellQt/Window>
@@ -320,9 +323,10 @@ private:
         if (!m_windowed && !isWayland) {
             const QRect g = screen->geometry();
             lowerX11Window(view, g);
-            QTimer::singleShot(150, view, [view, screen]() {
-                if (screen) {
-                    lowerX11Window(view, screen->geometry());
+            QPointer<QScreen> safeScreen(screen);
+            QTimer::singleShot(150, view, [view, safeScreen]() {
+                if (safeScreen) {
+                    lowerX11Window(view, safeScreen->geometry());
                 }
             });
         }
@@ -402,6 +406,30 @@ int main(int argc, char *argv[]) {
     const QString uiDir = resolveUiDir();
     DaemonConfig daemonConfig;
     WmWatcher wmWatcher;
+    const auto syncWmPolicies = [&daemonConfig, &wmWatcher]() {
+        bool anyFullscreen = false;
+        bool anyMaximized = false;
+        const QStringList screens = connectedScreenNames();
+        if (screens.isEmpty()) {
+            const QVariantMap defCfg = daemonConfig.configForOutput(QString());
+            anyFullscreen = defCfg.value(QStringLiteral("PauseOnFullscreen"), true).toBool();
+            anyMaximized = defCfg.value(QStringLiteral("PauseOnMaximized"), false).toBool();
+        } else {
+            for (const QString &name : screens) {
+                const QVariantMap cfg = daemonConfig.configForOutput(name);
+                if (cfg.value(QStringLiteral("PauseOnFullscreen"), true).toBool()) {
+                    anyFullscreen = true;
+                }
+                if (cfg.value(QStringLiteral("PauseOnMaximized"), false).toBool()) {
+                    anyMaximized = true;
+                }
+            }
+        }
+        wmWatcher.setPauseOnFullscreen(anyFullscreen);
+        wmWatcher.setPauseOnMaximized(anyMaximized);
+    };
+    syncWmPolicies();
+    QObject::connect(&daemonConfig, &DaemonConfig::configChanged, &wmWatcher, syncWmPolicies);
     const bool gnomeMode = parser.isSet(gnomeOpt) || (wmWatcher.compositor() == QLatin1String("gnome"));
 
     if (openSettings) {
@@ -424,13 +452,28 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<QLockFile> daemonLock;
     if (!parser.isSet(windowedOpt)) {
         QString rtDir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
-        if (rtDir.isEmpty()) rtDir = QDir::tempPath();
-        daemonLock = std::make_unique<QLockFile>(rtDir + QStringLiteral("/rwall-daemon.lock"));
+        if (rtDir.isEmpty()) {
+            // Avoid world-writable /tmp race: use a private per-UID 0700 directory.
+            const QString privDir = QStringLiteral("/tmp/rwall-%1").arg(static_cast<qulonglong>(::geteuid()));
+            const QByteArray privBytes = QFile::encodeName(privDir);
+            ::mkdir(privBytes.constData(), 0700);
+            struct stat st {};
+            if (::lstat(privBytes.constData(), &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == ::geteuid()) {
+                ::chmod(privBytes.constData(), 0700);
+                rtDir = privDir;
+            } else {
+                qWarning("[rwall-daemon] Refusing unsafe fallback runtime dir %s", privBytes.constData());
+                return 1;
+            }
+        }
+        const QString lockPath = rtDir + QStringLiteral("/rwall-daemon.lock");
+        daemonLock = std::make_unique<QLockFile>(lockPath);
         daemonLock->setStaleLockTime(0);
         if (!daemonLock->tryLock(50)) {
             qWarning("[rwall-daemon] Another rwall-daemon instance is already running; exiting.");
             return 0;
         }
+        QFile::setPermissions(lockPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     }
 
     MultiMonitorDaemon daemon(

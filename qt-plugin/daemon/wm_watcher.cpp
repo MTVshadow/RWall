@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcessEnvironment>
 #include <QStandardPaths>
 
 namespace {
@@ -24,35 +25,122 @@ QString hyprlandSocketPath(const QString &sig, const QString &fileName) {
     return xdg.isEmpty() ? tmp : (xdg + QStringLiteral("/hypr/") + sig + QStringLiteral("/") + fileName);
 }
 
-void collectSwayFullscreen(const QJsonObject &node, const QString &currentOutput, QSet<QString> &out) {
-    QString output = currentOutput;
-    const QString type = node.value(QStringLiteral("type")).toString();
-    if (type == QLatin1String("output")) {
-        output = node.value(QStringLiteral("name")).toString();
+QProcessEnvironment cleanI3ProcessEnv(const QString &compositor) {
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    if (compositor == QLatin1String("i3")) {
+        const QString sock = env.value(QStringLiteral("I3SOCK"));
+        if (!sock.isEmpty() && !QFileInfo::exists(sock)) {
+            // If i3 restarted with a new socket path, strip stale I3SOCK so i3-msg
+            // automatically resolves the live socket from X11 root property I3_SOCKET_PATH.
+            env.remove(QStringLiteral("I3SOCK"));
+        }
     }
-    // In i3, output/workspace/scratchpad containers carry fullscreen_mode == 1 internally!
-    // Only treat real client windows (con / floating_con with X11 window ID, PID, or Wayland app_id)
-    // as fullscreen apps, and never match the virtual `__i3` scratchpad output.
-    const bool isClientWindow = (type == QLatin1String("con") || type == QLatin1String("floating_con"))
-        && (node.value(QStringLiteral("window")).toInt(0) > 0
-            || node.value(QStringLiteral("pid")).toInt(0) > 0
+    return env;
+}
+
+bool isSwayOrI3ClientWindow(const QJsonObject &node) {
+    const QString type = node.value(QStringLiteral("type")).toString();
+    return (type == QLatin1String("con") || type == QLatin1String("floating_con"))
+        && (node.value(QStringLiteral("window")).toInteger(0) > 0
+            || node.value(QStringLiteral("pid")).toInteger(0) > 0
             || !node.value(QStringLiteral("app_id")).toString().isEmpty());
-    if (isClientWindow
-        && node.value(QStringLiteral("fullscreen_mode")).toInt(0) > 0
-        && !output.isEmpty()
-        && output != QLatin1String("__i3")) {
-        out.insert(output);
+}
+
+void scanVisibleWorkspace(
+    const QJsonObject &node,
+    const QString &output,
+    bool inFloating,
+    bool checkFullscreen,
+    bool checkMaximized,
+    QSet<QString> &out
+) {
+    if (isSwayOrI3ClientWindow(node)) {
+        const bool isFs = node.value(QStringLiteral("fullscreen_mode")).toInt(0) > 0;
+        const bool isTiledCovering = !inFloating;
+        if ((checkFullscreen && isFs) || (checkMaximized && isTiledCovering)) {
+            out.insert(output);
+            return;
+        }
     }
     const QJsonArray nodes = node.value(QStringLiteral("nodes")).toArray();
     for (const QJsonValue &child : nodes) {
         if (child.isObject()) {
-            collectSwayFullscreen(child.toObject(), output, out);
+            scanVisibleWorkspace(child.toObject(), output, inFloating, checkFullscreen, checkMaximized, out);
+            if (out.contains(output)) {
+                return;
+            }
         }
     }
     const QJsonArray floating = node.value(QStringLiteral("floating_nodes")).toArray();
     for (const QJsonValue &child : floating) {
         if (child.isObject()) {
-            collectSwayFullscreen(child.toObject(), output, out);
+            scanVisibleWorkspace(child.toObject(), output, true, checkFullscreen, checkMaximized, out);
+            if (out.contains(output)) {
+                return;
+            }
+        }
+    }
+}
+
+// Inspects ONLY the currently visible workspace of each physical output in i3/Sway `get_tree`.
+// Hidden workspaces and the virtual `__i3` scratchpad output are ignored so background apps
+// never falsely pause an empty visible desktop, while any tiled or fullscreen window on the
+// visible workspace pauses strictly that monitor!
+void collectSwayOrI3Occluded(
+    const QJsonObject &root,
+    bool checkFullscreen,
+    bool checkMaximized,
+    QSet<QString> &out
+) {
+    if (!checkFullscreen && !checkMaximized) {
+        return;
+    }
+    const QJsonArray outputs = root.value(QStringLiteral("nodes")).toArray();
+    for (const QJsonValue &ov : outputs) {
+        if (!ov.isObject()) {
+            continue;
+        }
+        const QJsonObject outNode = ov.toObject();
+        if (outNode.value(QStringLiteral("type")).toString() != QLatin1String("output")) {
+            continue;
+        }
+        const QString outName = outNode.value(QStringLiteral("name")).toString();
+        if (outName.isEmpty() || outName == QLatin1String("__i3")) {
+            continue;
+        }
+        const QString currentWsName = outNode.value(QStringLiteral("current_workspace")).toString();
+
+        const QJsonArray outChildren = outNode.value(QStringLiteral("nodes")).toArray();
+        for (const QJsonValue &cv : outChildren) {
+            if (!cv.isObject()) {
+                continue;
+            }
+            const QJsonObject content = cv.toObject();
+            if (content.value(QStringLiteral("name")).toString() != QLatin1String("content")) {
+                continue;
+            }
+            // In both i3 and Sway, content["focus"][0] is the exact container ID of the
+            // currently visible workspace on this output.
+            qint64 visibleWsId = -1;
+            const QJsonArray focusArr = content.value(QStringLiteral("focus")).toArray();
+            if (!focusArr.isEmpty()) {
+                visibleWsId = focusArr.first().toInteger(-1);
+            }
+
+            const QJsonArray workspaces = content.value(QStringLiteral("nodes")).toArray();
+            for (const QJsonValue &wv : workspaces) {
+                if (!wv.isObject()) {
+                    continue;
+                }
+                const QJsonObject ws = wv.toObject();
+                const bool isVisible = (visibleWsId >= 0 && ws.value(QStringLiteral("id")).toInteger(-2) == visibleWsId)
+                    || ws.value(QStringLiteral("visible")).toBool(false)
+                    || (!currentWsName.isEmpty() && ws.value(QStringLiteral("name")).toString() == currentWsName);
+                if (!isVisible) {
+                    continue;
+                }
+                scanVisibleWorkspace(ws, outName, false, checkFullscreen, checkMaximized, out);
+            }
         }
     }
 }
@@ -72,7 +160,7 @@ WmWatcher::WmWatcher(QObject *parent)
     m_procPollDebounce.setSingleShot(true);
     m_procPollDebounce.setInterval(80);
     connect(&m_procPollDebounce, &QTimer::timeout, this, [this]() {
-        if (!m_pauseOnFullscreen) return;
+        if (!m_pauseOnFullscreen && !m_pauseOnMaximized) return;
         if (m_compositor == QLatin1String("sway") || m_compositor == QLatin1String("i3")) {
             pollSwayOrI3Fullscreen();
         } else if (m_compositor == QLatin1String("bspwm")) {
@@ -80,12 +168,20 @@ WmWatcher::WmWatcher(QObject *parent)
         }
     });
 
+    m_eventRestartTimer.setSingleShot(true);
+    m_eventRestartTimer.setInterval(1500);
+    connect(&m_eventRestartTimer, &QTimer::timeout, this, &WmWatcher::restartEventProcess);
+
     detectAndStart();
 }
 
 WmWatcher::~WmWatcher() {
+    m_shuttingDown = true;
+    m_eventRestartTimer.stop();
+    m_hyprReconnectTimer.stop();
     clearAllFullscreenPauses();
     if (m_eventProc) {
+        m_eventProc->disconnect(this);
         m_eventProc->kill();
         m_eventProc->waitForFinished(300);
     }
@@ -118,6 +214,10 @@ void WmWatcher::setPauseOnMaximized(bool enabled) {
         clearAllFullscreenPauses();
     } else if (m_compositor == QLatin1String("hyprland")) {
         m_hyprPollDebounce.start();
+    } else if (m_compositor == QLatin1String("sway")
+               || m_compositor == QLatin1String("i3")
+               || m_compositor == QLatin1String("bspwm")) {
+        m_procPollDebounce.start();
     }
 }
 
@@ -252,21 +352,57 @@ void WmWatcher::pollHyprlandMonitors() {
     applyFullscreenOutputs(fsOutputs);
 }
 
+void WmWatcher::restartEventProcess() {
+    if (m_shuttingDown) {
+        return;
+    }
+    if (m_compositor == QLatin1String("sway")) {
+        startSwayOrI3(QStringLiteral("swaymsg"));
+    } else if (m_compositor == QLatin1String("i3")) {
+        startSwayOrI3(QStringLiteral("i3-msg"));
+    } else if (m_compositor == QLatin1String("bspwm")) {
+        startBspwm();
+    } else if (m_compositor == QLatin1String("niri")) {
+        startNiri();
+    }
+}
+
 void WmWatcher::startSwayOrI3(const QString &msgBinary) {
     const QString bin = QStandardPaths::findExecutable(msgBinary);
     if (bin.isEmpty()) {
         return;
     }
     m_ipcMsgBin = bin;
+    if (m_eventProc) {
+        m_eventProc->disconnect(this);
+        if (m_eventProc->state() != QProcess::NotRunning) {
+            m_eventProc->kill();
+            m_eventProc->waitForFinished(200);
+        }
+        m_eventProc->deleteLater();
+        m_eventProc = nullptr;
+    }
     m_eventProc = new QProcess(this);
+    m_eventProc->setProcessEnvironment(cleanI3ProcessEnv(m_compositor));
     connect(m_eventProc, &QProcess::readyReadStandardOutput, this, [this]() {
         m_eventProc->readAllStandardOutput();
-        if (m_pauseOnFullscreen) {
+        if (m_pauseOnFullscreen || m_pauseOnMaximized) {
             m_procPollDebounce.start();
         }
     });
+    connect(m_eventProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+        [this](int, QProcess::ExitStatus) {
+            if (!m_shuttingDown && !m_eventRestartTimer.isActive()) {
+                m_eventRestartTimer.start();
+            }
+        });
+    connect(m_eventProc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError err) {
+        if (!m_shuttingDown && err == QProcess::FailedToStart && !m_eventRestartTimer.isActive()) {
+            m_eventRestartTimer.start();
+        }
+    });
     m_eventProc->start(bin, {QStringLiteral("-m"), QStringLiteral("-t"), QStringLiteral("subscribe"), QStringLiteral("[\"window\",\"workspace\"]")});
-    if (m_pauseOnFullscreen) {
+    if (m_pauseOnFullscreen || m_pauseOnMaximized) {
         m_procPollDebounce.start();
     }
 }
@@ -282,19 +418,20 @@ void WmWatcher::pollSwayOrI3Fullscreen() {
     m_procPollInFlight = true;
     m_procPollPending = false;
     auto *proc = new QProcess(this);
+    proc->setProcessEnvironment(cleanI3ProcessEnv(m_compositor));
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
         [this, proc](int exitCode, QProcess::ExitStatus status) {
             m_procPollInFlight = false;
-            if (m_pauseOnFullscreen && status == QProcess::NormalExit && exitCode == 0) {
+            if ((m_pauseOnFullscreen || m_pauseOnMaximized) && status == QProcess::NormalExit && exitCode == 0) {
                 const QJsonDocument doc = QJsonDocument::fromJson(proc->readAllStandardOutput());
                 if (doc.isObject()) {
-                    QSet<QString> fs;
-                    collectSwayFullscreen(doc.object(), QString(), fs);
-                    applyFullscreenOutputs(fs);
+                    QSet<QString> occluded;
+                    collectSwayOrI3Occluded(doc.object(), m_pauseOnFullscreen, m_pauseOnMaximized, occluded);
+                    applyFullscreenOutputs(occluded);
                 }
             }
             proc->deleteLater();
-            if (m_procPollPending && m_pauseOnFullscreen) {
+            if (m_procPollPending && (m_pauseOnFullscreen || m_pauseOnMaximized)) {
                 m_procPollPending = false;
                 m_procPollDebounce.start();
             }
@@ -308,15 +445,36 @@ void WmWatcher::startBspwm() {
         return;
     }
     m_ipcMsgBin = bspc;
+    if (m_eventProc) {
+        m_eventProc->disconnect(this);
+        if (m_eventProc->state() != QProcess::NotRunning) {
+            m_eventProc->kill();
+            m_eventProc->waitForFinished(200);
+        }
+        m_eventProc->deleteLater();
+        m_eventProc = nullptr;
+    }
     m_eventProc = new QProcess(this);
     connect(m_eventProc, &QProcess::readyReadStandardOutput, this, [this]() {
         m_eventProc->readAllStandardOutput();
-        if (m_pauseOnFullscreen) {
+        if (m_pauseOnFullscreen || m_pauseOnMaximized) {
             m_procPollDebounce.start();
         }
     });
-    m_eventProc->start(bspc, {QStringLiteral("subscribe"), QStringLiteral("node_state"), QStringLiteral("desktop_focus"), QStringLiteral("node_remove")});
-    if (m_pauseOnFullscreen) {
+    connect(m_eventProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+        [this](int, QProcess::ExitStatus) {
+            if (!m_shuttingDown && !m_eventRestartTimer.isActive()) {
+                m_eventRestartTimer.start();
+            }
+        });
+    m_eventProc->start(bspc, {
+        QStringLiteral("subscribe"),
+        QStringLiteral("node_add"),
+        QStringLiteral("node_state"),
+        QStringLiteral("desktop_focus"),
+        QStringLiteral("node_remove")
+    });
+    if (m_pauseOnFullscreen || m_pauseOnMaximized) {
         m_procPollDebounce.start();
     }
 }
@@ -335,17 +493,20 @@ void WmWatcher::pollBspwmFullscreen() {
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
         [this, proc](int exitCode, QProcess::ExitStatus status) {
             m_procPollInFlight = false;
-            if (m_pauseOnFullscreen && status == QProcess::NormalExit) {
-                const bool hasFs = (exitCode == 0) && !proc->readAllStandardOutput().trimmed().isEmpty();
-                Q_EMIT fullscreenPauseChanged(QStringLiteral("fullscreen"), hasFs);
+            if ((m_pauseOnFullscreen || m_pauseOnMaximized) && status == QProcess::NormalExit) {
+                const bool hasOccluding = (exitCode == 0) && !proc->readAllStandardOutput().trimmed().isEmpty();
+                Q_EMIT fullscreenPauseChanged(QStringLiteral("fullscreen"), hasOccluding);
             }
             proc->deleteLater();
-            if (m_procPollPending && m_pauseOnFullscreen) {
+            if (m_procPollPending && (m_pauseOnFullscreen || m_pauseOnMaximized)) {
                 m_procPollPending = false;
                 m_procPollDebounce.start();
             }
         });
-    proc->start(m_ipcMsgBin, {QStringLiteral("query"), QStringLiteral("-N"), QStringLiteral("-n"), QStringLiteral(".fullscreen.local")});
+    const QString querySel = m_pauseOnMaximized
+        ? QStringLiteral(".window.local.!hidden.!floating")
+        : QStringLiteral(".fullscreen.local");
+    proc->start(m_ipcMsgBin, {QStringLiteral("query"), QStringLiteral("-N"), QStringLiteral("-n"), querySel});
 }
 
 void WmWatcher::startNiri() {
@@ -353,6 +514,16 @@ void WmWatcher::startNiri() {
     if (niri.isEmpty()) {
         return;
     }
+    if (m_eventProc) {
+        m_eventProc->disconnect(this);
+        if (m_eventProc->state() != QProcess::NotRunning) {
+            m_eventProc->kill();
+            m_eventProc->waitForFinished(200);
+        }
+        m_eventProc->deleteLater();
+        m_eventProc = nullptr;
+    }
+    m_procBuffer.clear();
     m_eventProc = new QProcess(this);
     connect(m_eventProc, &QProcess::readyReadStandardOutput, this, [this]() {
         m_procBuffer.append(m_eventProc->readAllStandardOutput());
@@ -390,6 +561,12 @@ void WmWatcher::startNiri() {
             }
         }
     });
+    connect(m_eventProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+        [this](int, QProcess::ExitStatus) {
+            if (!m_shuttingDown && !m_eventRestartTimer.isActive()) {
+                m_eventRestartTimer.start();
+            }
+        });
     m_eventProc->start(niri, {QStringLiteral("msg"), QStringLiteral("-j"), QStringLiteral("event-stream")});
 }
 
@@ -405,6 +582,10 @@ void WmWatcher::applyFullscreenOutputs(const QSet<QString> &newFullscreen) {
         }
     }
     m_fullscreenOutputs = newFullscreen;
+}
+
+QStringList WmWatcher::occludedOutputs() const {
+    return QStringList(m_fullscreenOutputs.begin(), m_fullscreenOutputs.end());
 }
 
 void WmWatcher::clearAllFullscreenPauses() {
