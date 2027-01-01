@@ -2,13 +2,14 @@
 pkgname=rwall
 pkgver=0.6.0
 pkgrel=1
-pkgdesc="Fast Rust GPU wallpaper engine for KDE Plasma 6, Hyprland, Sway, Niri & X11 (Images, GIF/WebP/APNG, VA-API Video, 14 music-reactive GPU effects + 5 Weather effects, 25 Audio Visualizers, Clock/Weather/SysMon widgets, Gallery, Profiles, .rwall packs, Game Mode)"
+pkgdesc="Fast Rust + Qt6 GPU live wallpaper engine for KDE Plasma 6, Hyprland, Sway, Niri, X11 & GNOME (Video/GIF/WebP, 15 music-reactive FX, 25 visualizers + live shape editor, ambient audio, GLSL/QML scripting, 6 cross-WM widgets, Game Mode)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/MTVshadow/RWall"
 license=('GPL-3.0-or-later')
 depends=(
     'qt6-base'
     'qt6-declarative'
+    'qt6-multimedia'
     'kirigami'
     'ffmpeg'
 )
@@ -75,4 +76,5 @@ package() {
 
     install -Dm644 "$root_dir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     install -Dm644 "$root_dir/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 "$root_dir/SCRIPTING.md" "$pkgdir/usr/share/doc/$pkgname/SCRIPTING.md"
 }

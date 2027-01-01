@@ -16,7 +16,7 @@
   <sub>Real-time capture on Linux: FFT audio visualizers, music-reactive shaders, live snow &amp; weather, spinning MPRIS vinyl cover, 3D parallax &amp; clock styles · <a href="assets/demo.mp4">Download 720p MP4</a></sub>
 </p>
 
-**RWall** is a fast, lightweight GPU live wallpaper engine built with **Rust + Qt6 RHI/GLSL**. It brings hardware-accelerated video wallpapers, music-reactive shaders, 25 real-time audio visualizers, live desktop widgets, and a full GUI studio — while using a fraction of the RAM/VRAM of Wallpaper Engine and dropping to **`0% CPU / 0% GPU`** during games, fullscreen windows, screen lock, or silence.
+**RWall** is a fast, lightweight, 100% open-source GPU live wallpaper engine built with **Rust + Qt6 RHI/GLSL**. It brings hardware-accelerated video wallpapers, 15 music-reactive shaders, 25 real-time audio visualizers with live GPU shape constructors, ambient soundscapes, an open GLSL/QML scripting system, 6 cross-WM desktop widgets, and a full GUI studio — with zero paywalls, a fraction of the RAM/VRAM of Wallpaper Engine, and **`0% CPU / 0% GPU`** during games, fullscreen windows, screen lock, or silence.
 
 ---
 
@@ -57,7 +57,7 @@
   - **12 360° Audio Circle styles:** `wave`, `bars`, `shockwave`, `dual_bars`, `led_ring`, `dots_orbit`, `sunburst`, `polygon`, `helix`, `radar`, `eclipse`, `needles` — plus a **real-time GPU Shape Morphing Constructor** (morph any of the 12 styles into a triangle, square, diamond, pentagon, hexagon, star, or oval with 3–12 vertices, `-100%..+100%` morph, X/Y aspect, rotation, live contour preview, and custom user presets).
 - **Optional FX routing:** pass equalizers and circles through active GPU shaders (e.g. CRT, 3D Stereo, Glitch, Bloom).
 - **MPRIS Integration** (Spotify, browsers, MPV, Tauon, etc.): spinning vinyl album art & track label synced pixel-for-pixel with the audio circle (including 3D parallax, bass zoom, and CRT curvature), plus optional live palette extraction from album covers.
-- **Ambient / Atmosphere Audio Track:** loop any custom `.mp3`, `.ogg`, `.opus`, `.flac`, `.wav`, `.m4a`, or `.webm` soundscape (rain, forest, fireplace, etc.) from `~/.config/rwall/ambient/` or any folder — with smooth fade-in/out, multi-monitor echo prevention, automatic pause during fullscreen/games/lockscreen, and smart **MPRIS ducking (25%) / auto-pause** when music or videos play.
+- **Ambient / Atmosphere Audio Track (with Real-Time FFT Isolation):** loop any custom `.mp3`, `.ogg`, `.opus`, `.flac`, `.wav`, `.m4a`, or `.webm` soundscape (rain, forest, fireplace, etc.) from `~/.config/rwall/ambient/` or any folder — with smooth fade-in/out, multi-monitor echo prevention, automatic pause during fullscreen/games/lockscreen, smart **MPRIS ducking (25%) / auto-pause**, and **real-time 16-band FFT spectral cancellation** so equalizers, audio circles, and music-reactive effects react strictly to external music and never twitch from your ambient track.
 
 ### Desktop Widgets (Rendered Behind Desktop Icons — 100% Cross-WM Compatible)
 All 6 desktop widgets have **zero KDE Plasma runtime dependencies** (work identically on KDE Plasma 6, Hyprland, Sway, Niri, i3, bspwm, X11, and GNOME) and include **extended per-widget customization** (fine X/Y screen offset, custom system font picker, card backdrop opacity & `#HEX` color, corner radius, border thickness, and independent audio kick reactivity):
@@ -77,6 +77,22 @@ All 6 desktop widgets have **zero KDE Plasma runtime dependencies** (work identi
   - **Feral GameMode** (`gamemoded`) via D-Bus
   - **Fullscreen / maximized windows** per monitor (native KWin, **Hyprland**, **Sway**, **Niri**, **i3**, **bspwm** IPC)
   - **Screen lock** (`ScreenSaver`) and **laptop battery** (`UPower`)
+
+### Security & Hardening
+- **Opt-in local-only QML user widgets:** disabled by default; when enabled, `UserWidgetsOverlay` validates every path via C++ `canonicalFilePath()` and strictly restricts execution to local `.qml` files inside `~/.config/rwall/widgets/` (blocks remote URLs and symlink traversal).
+- **Hardened `.rwall` theme pack importer:** enforces archive & per-entry decompression limits (blocks ZIP bombs), checked offset arithmetic, asset extension allowlists, and strips security-sensitive keys (`CustomWidgetsEnabled`, `CustomWidgetsJson`, `AudioAlsaDevice`, etc.) so imported themes can never silently execute scripts or redirect host devices.
+- **Locked-down local IPC & Workshop scanner:** user-only (`0600`) Unix socket with 64 KiB request cap & concurrent client limit; canonical path containment on Steam Workshop `project.json` media & preview files; atomic `QSaveFile` writes for user configs and favorites.
+
+### User Data & Customization Folders
+
+| Path | Purpose |
+|---|---|
+| `~/.config/rwall/shaders/` | Custom ShaderToy-style `.glsl` / `.frag` / `.qsb` GPU scripts (see [SCRIPTING.md](SCRIPTING.md)) |
+| `~/.config/rwall/widgets/` | Custom opt-in `.qml` / JS desktop widgets (see [SCRIPTING.md](SCRIPTING.md)) |
+| `~/.config/rwall/ambient/` | Custom background ambient audio loops (`.mp3`, `.ogg`, `.opus`, `.flac`, `.wav`, `.m4a`, `.webm`) |
+| `~/.config/rwall/shape_presets.json` | Saved custom Circle & Equalizer shape presets (built-in presets remain protected) |
+| `~/.config/rwall/profiles.json` | Saved scene profiles & Day/Night schedule |
+| `~/.config/rwall/daemon.json` | Standalone multi-WM `rwall-daemon` per-monitor configuration |
 
 ---
 
@@ -108,7 +124,7 @@ All 6 desktop widgets have **zero KDE Plasma runtime dependencies** (work identi
 
 - **Arch Linux:**
   ```bash
-  sudo pacman -S --needed rust cargo cmake ninja qt6-base qt6-declarative qt6-shadertools kirigami ffmpeg
+  sudo pacman -S --needed rust cargo cmake ninja qt6-base qt6-declarative qt6-multimedia qt6-shadertools kirigami ffmpeg
   # For KDE Plasma 6 plugin:
   sudo pacman -S --needed libplasma
   # For Hyprland / Sway / Niri (Wayland wlr-layer-shell):
@@ -118,11 +134,11 @@ All 6 desktop widgets have **zero KDE Plasma runtime dependencies** (work identi
   ```
 - **Fedora:**
   ```bash
-  sudo dnf install rust cargo cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel kf6-kirigami-devel plasma-workspace-devel layer-shell-qt-devel ffmpeg-free-devel libxcb-devel
+  sudo dnf install rust cargo cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtmultimedia-devel qt6-qtshadertools-devel kf6-kirigami-devel plasma-workspace-devel layer-shell-qt-devel ffmpeg-free-devel libxcb-devel
   ```
 - **Ubuntu / Debian (Qt6 / Plasma 6):**
   ```bash
-  sudo apt install cargo rustc cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-shadertools-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libxcb1-dev
+  sudo apt install cargo rustc cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-multimedia-dev qt6-shadertools-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libxcb1-dev
   ```
 
 ---

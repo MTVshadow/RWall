@@ -16,9 +16,9 @@
   <sub>Запис у реальному часі на Linux: аудіо-візуалізатори FFT, музично-реактивні шейдери, живий сніг та погода, вінілова обкладинка MPRIS, 3D-паралакс і стилі годинника · <a href="assets/demo.mp4">Завантажити 720p MP4</a></sub>
 </p>
 
-**RWall** — швидкий, легкий GPU-рушій живих шпалер на **Rust + Qt6 RHI/GLSL** для **KDE Plasma 6** (нативний плагін шпалер) та **будь-яких Wayland/X11 віконних менеджерів** (**Hyprland, Sway, Niri, River, Wayfire, i3, bspwm, X11**) через автономний `rwall-daemon` + повноцінне вікно налаштувань `rwall-gui`.
+**RWall** — швидкий, легкий та повністю відкритий GPU-рушій живих шпалер на **Rust + Qt6 RHI/GLSL** для **KDE Plasma 6** (нативний плагін шпалер) та **будь-яких Wayland/X11 віконних менеджерів** (**Hyprland, Sway, Niri, River, Wayfire, i3, bspwm, X11, GNOME**) через автономний `rwall-daemon` + повноцінне вікно налаштувань `rwall-gui`.
 
-Створений як значно легша й швидша заміна важким рушіям на кшталт Wallpaper Engine: мінімальне споживання RAM/VRAM, нативне апаратне декодування відео (VA-API / NVDEC) та `0% CPU / 0% GPU` у тиші, на паузі або під час ігор.
+Створений як безкоштовна, відкрита й значно легша альтернатива важким пропрієтарним рушіям на кшталт Wallpaper Engine: читає всі популярні формати, має живий редактор форм візуалізаторів, відкриту систему GLSL/QML скриптів, фонову атмосферу з ізоляцією від FFT, мінімальне споживання RAM/VRAM, апаратне декодування відео (VA-API / NVDEC) та `0% CPU / 0% GPU` у тиші, на паузі або під час ігор.
 
 ---
 
@@ -59,7 +59,7 @@
   - **12 стилів 360° аудіо-кола:** `wave`, `bars`, `shockwave`, `dual_bars`, `led_ring`, `dots_orbit`, `sunburst`, `polygon`, `helix`, `radar`, `eclipse`, `needles` — плюс **живий GPU-конструктор форми** (плавний морфінг будь-якого з 12 стилів у трикутник, квадрат, ромб, п'ятикутник, гексагон, зірку чи овал: 3–12 вершин, морфінг `-100%..+100%`, пропорції X↔Y, поворот, живий контур-прев'ю та власні пресети).
 - **Пропускання візуалізаторів крізь активні GPU-ефекти** (CRT, 3D-стерео, глітч, bloom тощо).
 - **MPRIS-інтеграція** (Spotify, браузери, MPV, Tauon тощо): кругла вінілова обкладинка альбому й назва треку, синхронізовані піксель-в-піксель із колом (включно з 3D-паралаксом, бас-зумом та випуклістю CRT) + опційне вилучення палітри з обкладинки.
-- **Атмосферний аудіо-трек (фонові звуки):** зациклене відтворення будь-якого `.mp3`, `.ogg`, `.opus`, `.flac`, `.wav`, `.m4a` чи `.webm` (дощ, ліс, багаття тощо) із `~/.config/rwall/ambient/` або будь-якої папки — із плавним fade-in/fade-out, захистом від дублювання на кількох моніторах, автопаузою в іграх/повноекранному режимі та розумним **приглушенням до 25% або паузою під час музики/відео (MPRIS)**.
+- **Атмосферний аудіо-трек із FFT-ізоляцією:** зациклене відтворення будь-якого `.mp3`, `.ogg`, `.opus`, `.flac`, `.wav`, `.m4a` чи `.webm` (дощ, ліс, багаття тощо) із `~/.config/rwall/ambient/` або будь-якої папки — із плавним fade-in/fade-out, захистом від відлуння на кількох моніторах, автопаузою в іграх/повноекранному режимі, розумним **приглушенням до 25% або паузою під час музики/відео (MPRIS)** та **спектральним відніманням у реальному часі**, завдяки якому еквалайзер, коло й ефекти реагують виключно на музику і ніколи не смикаються від фонового звуку атмосфери.
 
 ### Вбудовані віджети поверх шпалер (позаду іконок — 100% сумісність на всіх WM)
 Усі 6 віджетів мають **нуль залежностей від KDE Plasma** (однаково працюють у KDE Plasma 6, Hyprland, Sway, Niri, i3, bspwm, X11 і GNOME) та підтримують **розширену кастомізацію** (точний зсув X/Y, вибір системного шрифту, прозорість і `#HEX` колір фону картки, заокруглення кутів, товщина рамки та незалежна аудіореакція):
@@ -79,6 +79,22 @@
   - **Feral GameMode** (`gamemoded`) через D-Bus
   - **Повноекранні / розгорнуті вікна** по моніторах (нативний KWin, **Hyprland**, **Sway**, **Niri**, **i3**, **bspwm** IPC)
   - **Блокування екрана** (`ScreenSaver`) та **робота від батареї** (`UPower`)
+
+### Безпека та захист
+- **Опційні локальні QML-віджети:** вимкнені за замовчуванням; при вмиканні `UserWidgetsOverlay` перевіряє кожен шлях через C++ `canonicalFilePath()` і суворо дозволяє запуск лише локальних `.qml` усередині `~/.config/rwall/widgets/` (блокує віддалені URL і вихід через симлінки).
+- **Захищений імпорт `.rwall` тем:** ліміти на розмір архіву й розпакування кожного запису (захист від ZIP-бомб), безпечна арифметика зміщень, білі списки розширень файлів та автоматичне вирізання чутливих ключів (`CustomWidgetsEnabled`, `CustomWidgetsJson`, `AudioAlsaDevice` тощо), щоб стороння тема не могла тихо запустити скрипт або підмінити пристрій.
+- **Ізольований IPC і сканер Workshop:** Unix-сокет із правами `0600` (лише поточний користувач), лімітом запиту `64 КБ` і обмеженням одночасних підключень; перевірка канонічних шляхів для `project.json` зі Steam Workshop; атомарний запис конфігів і «Улюблених» через `QSaveFile`.
+
+### Папки конфігурації та кастомізації
+
+| Шлях | Призначення |
+|---|---|
+| `~/.config/rwall/shaders/` | Власні GLSL-скрипти `.glsl` / `.frag` / `.qsb` у стилі ShaderToy (див. [SCRIPTING.md](SCRIPTING.md)) |
+| `~/.config/rwall/widgets/` | Користувацькі опційні `.qml` / JS віджети (див. [SCRIPTING.md](SCRIPTING.md)) |
+| `~/.config/rwall/ambient/` | Власні фонові аудіо-треки атмосфери (`.mp3`, `.ogg`, `.opus`, `.flac`, `.wav`, `.m4a`, `.webm`) |
+| `~/.config/rwall/shape_presets.json` | Збережені користувацькі пресети форм кола та еквалайзера (стандартні захищені) |
+| `~/.config/rwall/profiles.json` | Збережені профілі сцен та розклад «День / Ніч» |
+| `~/.config/rwall/daemon.json` | Конфігурація автономного `rwall-daemon` по моніторах |
 
 ---
 
@@ -110,7 +126,7 @@
 
 - **Arch Linux:**
   ```bash
-  sudo pacman -S --needed rust cargo cmake ninja qt6-base qt6-declarative qt6-shadertools kirigami ffmpeg
+  sudo pacman -S --needed rust cargo cmake ninja qt6-base qt6-declarative qt6-multimedia qt6-shadertools kirigami ffmpeg
   # Для KDE Plasma 6:
   sudo pacman -S --needed libplasma
   # Для Hyprland / Sway / Niri (Wayland wlr-layer-shell):
@@ -120,11 +136,11 @@
   ```
 - **Fedora:**
   ```bash
-  sudo dnf install rust cargo cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel kf6-kirigami-devel plasma-workspace-devel layer-shell-qt-devel ffmpeg-free-devel libxcb-devel
+  sudo dnf install rust cargo cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtmultimedia-devel qt6-qtshadertools-devel kf6-kirigami-devel plasma-workspace-devel layer-shell-qt-devel ffmpeg-free-devel libxcb-devel
   ```
 - **Ubuntu / Debian (Qt6 / Plasma 6):**
   ```bash
-  sudo apt install cargo rustc cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-shadertools-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libxcb1-dev
+  sudo apt install cargo rustc cmake ninja-build qt6-base-dev qt6-declarative-dev qt6-multimedia-dev qt6-shadertools-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libxcb1-dev
   ```
 
 ---
