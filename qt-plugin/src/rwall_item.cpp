@@ -70,8 +70,11 @@ struct alignas(16) WallpaperUbo {
     float vigCfg[4];    // vignetteEnabled (0/1), vignetteStrength (0..1), vignetteRadius (0.1..1.2), vignetteSoftness (0.03..1.0)
     float vigColor[4];  // vignetteColor.rgb, vignetteMode (0..5)
     float userParams[4]; // Custom GLSL script @param slots 0..3
+    float circleShape[4]; // sides (3..12), morph (-1..1), aspect (0.4..2.2), angleRad
+    float eqShape0[4];    // mode (0..4), curve (-1..1), tiltRad, width (0.25..1.0)
+    float eqShape1[4];    // offsetX (-0.45..0.45), reserved...
 };
-static_assert(sizeof(WallpaperUbo) == 832, "WallpaperUbo must match std140 layout");
+static_assert(sizeof(WallpaperUbo) == 880, "WallpaperUbo must match std140 layout");
 
 QSGMaterialType *materialTypeForShader(const QString &qsbPath) {
     static QSGMaterialType builtinType;
@@ -373,6 +376,9 @@ public:
     float vigCfg[4] = {0.0f, 0.55f, 0.62f, 0.45f};
     float vigColor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     float userParams[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    float circleShape[4] = {6.0f, 0.0f, 1.0f, 0.0f};
+    float eqShape0[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    float eqShape1[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     QString customFragQsb;
     bool hasOverlay = false;
     bool hasPrev = false;
@@ -517,6 +523,9 @@ public:
         std::memcpy(ubo.vigCfg, mat->vigCfg, sizeof(ubo.vigCfg));
         std::memcpy(ubo.vigColor, mat->vigColor, sizeof(ubo.vigColor));
         std::memcpy(ubo.userParams, mat->userParams, sizeof(ubo.userParams));
+        std::memcpy(ubo.circleShape, mat->circleShape, sizeof(ubo.circleShape));
+        std::memcpy(ubo.eqShape0, mat->eqShape0, sizeof(ubo.eqShape0));
+        std::memcpy(ubo.eqShape1, mat->eqShape1, sizeof(ubo.eqShape1));
 
         std::memcpy(buf->data(), &ubo, sizeof(ubo));
         return true;
@@ -2049,6 +2058,78 @@ void RWallItem::setEqCustomColor(const QString &hex) {
     }
 }
 
+void RWallItem::setCircleSides(int sides) {
+    const int clamped = std::clamp(sides, 3, 12);
+    if (m_circleSides == clamped) return;
+    m_circleSides = clamped;
+    Q_EMIT circleSidesChanged();
+    update();
+}
+
+void RWallItem::setCircleMorph(double morph) {
+    const double clamped = std::clamp(morph, -1.0, 1.0);
+    if (qFuzzyCompare(m_circleMorph + 2.0, clamped + 2.0)) return;
+    m_circleMorph = clamped;
+    Q_EMIT circleMorphChanged();
+    update();
+}
+
+void RWallItem::setCircleAspect(double aspect) {
+    const double clamped = std::clamp(aspect, 0.4, 2.2);
+    if (qFuzzyCompare(m_circleAspect, clamped)) return;
+    m_circleAspect = clamped;
+    Q_EMIT circleAspectChanged();
+    update();
+}
+
+void RWallItem::setCircleAngle(double deg) {
+    const double clamped = std::clamp(deg, -180.0, 180.0);
+    if (qFuzzyCompare(m_circleAngle + 360.0, clamped + 360.0)) return;
+    m_circleAngle = clamped;
+    Q_EMIT circleAngleChanged();
+    update();
+}
+
+void RWallItem::setEqShapeMode(int mode) {
+    const int clamped = std::clamp(mode, 0, 4);
+    if (m_eqShapeMode == clamped) return;
+    m_eqShapeMode = clamped;
+    Q_EMIT eqShapeModeChanged();
+    update();
+}
+
+void RWallItem::setEqCurve(double curve) {
+    const double clamped = std::clamp(curve, -1.0, 1.0);
+    if (qFuzzyCompare(m_eqCurve + 2.0, clamped + 2.0)) return;
+    m_eqCurve = clamped;
+    Q_EMIT eqCurveChanged();
+    update();
+}
+
+void RWallItem::setEqTilt(double deg) {
+    const double clamped = std::clamp(deg, -45.0, 45.0);
+    if (qFuzzyCompare(m_eqTilt + 90.0, clamped + 90.0)) return;
+    m_eqTilt = clamped;
+    Q_EMIT eqTiltChanged();
+    update();
+}
+
+void RWallItem::setEqWidth(double w) {
+    const double clamped = std::clamp(w, 0.25, 1.0);
+    if (qFuzzyCompare(m_eqWidth, clamped)) return;
+    m_eqWidth = clamped;
+    Q_EMIT eqWidthChanged();
+    update();
+}
+
+void RWallItem::setEqOffsetX(double x) {
+    const double clamped = std::clamp(x, -0.45, 0.45);
+    if (qFuzzyCompare(m_eqOffsetX + 1.0, clamped + 1.0)) return;
+    m_eqOffsetX = clamped;
+    Q_EMIT eqOffsetXChanged();
+    update();
+}
+
 void RWallItem::setMprisArtColor(bool enabled) {
     if (m_mprisArtColor == enabled) {
         return;
@@ -2267,6 +2348,9 @@ layout(std140, binding = 0) uniform buf {
     vec4 vigCfg;
     vec4 vigColor;
     vec4 userParams;
+    vec4 circleShape;
+    vec4 eqShape0;
+    vec4 eqShape1;
 } ubuf;
 
 layout(binding = 1) uniform sampler2D texCurr0;
@@ -2618,6 +2702,19 @@ QSGNode *RWallItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
     mat->vigColor[2] = static_cast<float>(vc.blueF());
     mat->vigColor[3] = static_cast<float>(m_vignetteMode);
     std::memcpy(mat->userParams, m_userParams, sizeof(mat->userParams));
+    constexpr float kDegToRad = 3.14159265f / 180.0f;
+    mat->circleShape[0] = static_cast<float>(m_circleSides);
+    mat->circleShape[1] = static_cast<float>(m_circleMorph);
+    mat->circleShape[2] = static_cast<float>(m_circleAspect);
+    mat->circleShape[3] = static_cast<float>(m_circleAngle) * kDegToRad;
+    mat->eqShape0[0] = static_cast<float>(m_eqShapeMode);
+    mat->eqShape0[1] = static_cast<float>(m_eqCurve);
+    mat->eqShape0[2] = static_cast<float>(m_eqTilt) * kDegToRad;
+    mat->eqShape0[3] = static_cast<float>(m_eqWidth);
+    mat->eqShape1[0] = static_cast<float>(m_eqOffsetX);
+    mat->eqShape1[1] = 0.0f;
+    mat->eqShape1[2] = 0.0f;
+    mat->eqShape1[3] = 0.0f;
 
     RWallRenderState state{};
     if (m_viewId != 0 && rwall_acquire_frame(m_viewId, &state) != 0) {

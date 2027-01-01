@@ -43,4 +43,9 @@ public:
     // Ambient / Atmosphere Audio Folder (~/.config/rwall/ambient)
     Q_INVOKABLE QString userAmbientDir() const;
     Q_INVOKABLE QVariantList listUserAmbientTracks() const;
+
+    // Custom Shape Presets (~/.config/rwall/shape_presets.json) for Circle & Equalizer
+    Q_INVOKABLE QVariantList listShapePresets(const QString &kind) const;
+    Q_INVOKABLE bool saveShapePreset(const QString &kind, const QString &name, const QVariantMap &data) const;
+    Q_INVOKABLE bool deleteShapePreset(const QString &kind, const QString &name) const;
 };

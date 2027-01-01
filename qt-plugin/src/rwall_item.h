@@ -69,6 +69,15 @@ class RWallItem : public QQuickItem {
     Q_PROPERTY(bool eqMirror READ eqMirror WRITE setEqMirror NOTIFY eqMirrorChanged)
     Q_PROPERTY(QString eqColorMode READ eqColorMode WRITE setEqColorMode NOTIFY eqColorModeChanged)
     Q_PROPERTY(QString eqCustomColor READ eqCustomColor WRITE setEqCustomColor NOTIFY eqCustomColorChanged)
+    Q_PROPERTY(int circleSides READ circleSides WRITE setCircleSides NOTIFY circleSidesChanged)
+    Q_PROPERTY(double circleMorph READ circleMorph WRITE setCircleMorph NOTIFY circleMorphChanged)
+    Q_PROPERTY(double circleAspect READ circleAspect WRITE setCircleAspect NOTIFY circleAspectChanged)
+    Q_PROPERTY(double circleAngle READ circleAngle WRITE setCircleAngle NOTIFY circleAngleChanged)
+    Q_PROPERTY(int eqShapeMode READ eqShapeMode WRITE setEqShapeMode NOTIFY eqShapeModeChanged)
+    Q_PROPERTY(double eqCurve READ eqCurve WRITE setEqCurve NOTIFY eqCurveChanged)
+    Q_PROPERTY(double eqTilt READ eqTilt WRITE setEqTilt NOTIFY eqTiltChanged)
+    Q_PROPERTY(double eqWidth READ eqWidth WRITE setEqWidth NOTIFY eqWidthChanged)
+    Q_PROPERTY(double eqOffsetX READ eqOffsetX WRITE setEqOffsetX NOTIFY eqOffsetXChanged)
     Q_PROPERTY(bool mprisArtColor READ mprisArtColor WRITE setMprisArtColor NOTIFY mprisArtColorChanged)
     Q_PROPERTY(QString customShader READ customShader WRITE setCustomShader NOTIFY customShaderChanged)
     Q_PROPERTY(QString customShaderParamsJson READ customShaderParamsJson WRITE setCustomShaderParamsJson NOTIFY customShaderParamsJsonChanged)
@@ -280,6 +289,33 @@ public:
     QString eqCustomColor() const { return m_eqCustomColor; }
     void setEqCustomColor(const QString &hex);
 
+    int circleSides() const { return m_circleSides; }
+    void setCircleSides(int sides);
+
+    double circleMorph() const { return m_circleMorph; }
+    void setCircleMorph(double morph);
+
+    double circleAspect() const { return m_circleAspect; }
+    void setCircleAspect(double aspect);
+
+    double circleAngle() const { return m_circleAngle; }
+    void setCircleAngle(double deg);
+
+    int eqShapeMode() const { return m_eqShapeMode; }
+    void setEqShapeMode(int mode);
+
+    double eqCurve() const { return m_eqCurve; }
+    void setEqCurve(double curve);
+
+    double eqTilt() const { return m_eqTilt; }
+    void setEqTilt(double deg);
+
+    double eqWidth() const { return m_eqWidth; }
+    void setEqWidth(double w);
+
+    double eqOffsetX() const { return m_eqOffsetX; }
+    void setEqOffsetX(double x);
+
     bool mprisArtColor() const { return m_mprisArtColor; }
     void setMprisArtColor(bool enabled);
 
@@ -454,6 +490,15 @@ Q_SIGNALS:
     void eqMirrorChanged();
     void eqColorModeChanged();
     void eqCustomColorChanged();
+    void circleSidesChanged();
+    void circleMorphChanged();
+    void circleAspectChanged();
+    void circleAngleChanged();
+    void eqShapeModeChanged();
+    void eqCurveChanged();
+    void eqTiltChanged();
+    void eqWidthChanged();
+    void eqOffsetXChanged();
     void mprisArtColorChanged();
     void customShaderChanged();
     void customShaderParamsJsonChanged();
@@ -593,6 +638,15 @@ private:
     bool m_eqMirror = false;
     QString m_eqColorMode = QStringLiteral("white");
     QString m_eqCustomColor = QStringLiteral("#59D9FF");
+    int m_circleSides = 6;
+    double m_circleMorph = 0.0;
+    double m_circleAspect = 1.0;
+    double m_circleAngle = 0.0;
+    int m_eqShapeMode = 0;
+    double m_eqCurve = 0.0;
+    double m_eqTilt = 0.0;
+    double m_eqWidth = 1.0;
+    double m_eqOffsetX = 0.0;
     bool m_mprisArtColor = false;
     bool m_hasMprisPalette = false;
     QColor m_mprisAccent1;

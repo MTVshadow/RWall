@@ -35,6 +35,44 @@ ColumnLayout {
     property double cfg_EqBarWidth: 1.0
     property double cfg_EqGlow: 1.0
     property bool cfg_EqShowPeaks: true
+    property int cfg_CircleSides: 6
+    property double cfg_CircleMorph: 0.0
+    property double cfg_CircleAspect: 1.0
+    property double cfg_CircleAngle: 0.0
+    property int cfg_EqShapeMode: 0
+    property double cfg_EqCurve: 0.0
+    property double cfg_EqTilt: 0.0
+    property double cfg_EqWidth: 1.0
+    property double cfg_EqOffsetX: 0.0
+    property var userCircleShapePresets: []
+    property var userEqShapePresets: []
+    readonly property var eqShapeModeOptions: [
+        { value: 0, label: "Дуга (Купол / Чаша)" },
+        { value: 1, label: "Клин (V / Дах Λ)" },
+        { value: 2, label: "Хвиля (Синусоїда S)" },
+        { value: 3, label: "3D Перспектива (Трапеція)" },
+        { value: 4, label: "Зигзаг (Кіберпанк)" }
+    ]
+    readonly property var builtinCircleShapePresets: [
+        { name: "Коло",        data: { sides: 6, morph:  0.00, aspect: 1.00, angle:   0 } },
+        { name: "Трикутник",   data: { sides: 3, morph:  1.00, aspect: 1.00, angle:   0 } },
+        { name: "Квадрат",     data: { sides: 4, morph:  1.00, aspect: 1.00, angle:  45 } },
+        { name: "Ромб",        data: { sides: 4, morph:  1.00, aspect: 0.78, angle:   0 } },
+        { name: "П'ятикутник", data: { sides: 5, morph:  1.00, aspect: 1.00, angle:   0 } },
+        { name: "Гексагон",    data: { sides: 6, morph:  1.00, aspect: 1.00, angle:   0 } },
+        { name: "Зірка",       data: { sides: 5, morph: -0.90, aspect: 1.00, angle:   0 } },
+        { name: "Овал",        data: { sides: 6, morph:  0.00, aspect: 1.55, angle:   0 } }
+    ]
+    readonly property var builtinEqShapePresets: [
+        { name: "Прямий",    data: { mode: 0, curve:  0.00, tilt:   0, width: 1.00, offsetX: 0.00 } },
+        { name: "Купол",     data: { mode: 0, curve:  0.65, tilt:   0, width: 0.90, offsetX: 0.00 } },
+        { name: "Чаша",      data: { mode: 0, curve: -0.60, tilt:   0, width: 0.92, offsetX: 0.00 } },
+        { name: "Клин V",    data: { mode: 1, curve: -0.75, tilt:   0, width: 0.92, offsetX: 0.00 } },
+        { name: "Хвиля S",   data: { mode: 2, curve:  0.70, tilt:   0, width: 0.95, offsetX: 0.00 } },
+        { name: "3D Сцена",  data: { mode: 3, curve:  0.65, tilt:   0, width: 0.90, offsetX: 0.00 } },
+        { name: "Зигзаг",    data: { mode: 4, curve:  0.60, tilt:   0, width: 0.94, offsetX: 0.00 } },
+        { name: "Діагональ", data: { mode: 0, curve:  0.00, tilt: -14, width: 0.68, offsetX: 0.00 } }
+    ]
     property var fxParamsObj: ({})
     property bool _updatingFxJson: false
     property string cfg_OverlaySource: ""
@@ -491,6 +529,77 @@ ColumnLayout {
         syncFxParamsFromJson()
         reloadProfiles()
         reloadUserScripts()
+        reloadShapePresets()
+    }
+
+    function reloadShapePresets() {
+        try {
+            root.userCircleShapePresets = rwallTools.listShapePresets("circle") || []
+            root.userEqShapePresets = rwallTools.listShapePresets("eq") || []
+        } catch (e) {
+            root.userCircleShapePresets = []
+            root.userEqShapePresets = []
+        }
+    }
+
+    function applyCircleShapePreset(d) {
+        if (!d) return
+        if (d.sides !== undefined) root.cfg_CircleSides = Math.round(Number(d.sides))
+        if (d.morph !== undefined) root.cfg_CircleMorph = Number(d.morph)
+        if (d.aspect !== undefined) root.cfg_CircleAspect = Number(d.aspect)
+        if (d.angle !== undefined) root.cfg_CircleAngle = Number(d.angle)
+        if (d.style !== undefined && String(d.style).length > 0) root.cfg_CircleStyle = String(d.style)
+    }
+
+    function saveCurrentCircleShapePreset(name) {
+        const clean = (name || "").trim()
+        if (clean.length === 0) return false
+        const ok = rwallTools.saveShapePreset("circle", clean, {
+            sides: root.cfg_CircleSides,
+            morph: Number(root.cfg_CircleMorph.toFixed(3)),
+            aspect: Number(root.cfg_CircleAspect.toFixed(3)),
+            angle: Math.round(root.cfg_CircleAngle),
+            style: root.cfg_CircleStyle
+        })
+        if (ok) root.reloadShapePresets()
+        return ok
+    }
+
+    function deleteUserCircleShapePreset(name) {
+        if (rwallTools.deleteShapePreset("circle", name)) {
+            root.reloadShapePresets()
+        }
+    }
+
+    function applyEqShapePreset(d) {
+        if (!d) return
+        if (d.mode !== undefined) root.cfg_EqShapeMode = Math.round(Number(d.mode))
+        if (d.curve !== undefined) root.cfg_EqCurve = Number(d.curve)
+        if (d.tilt !== undefined) root.cfg_EqTilt = Number(d.tilt)
+        if (d.width !== undefined) root.cfg_EqWidth = Number(d.width)
+        if (d.offsetX !== undefined) root.cfg_EqOffsetX = Number(d.offsetX)
+        if (d.style !== undefined && String(d.style).length > 0) root.cfg_EqStyle = String(d.style)
+    }
+
+    function saveCurrentEqShapePreset(name) {
+        const clean = (name || "").trim()
+        if (clean.length === 0) return false
+        const ok = rwallTools.saveShapePreset("eq", clean, {
+            mode: root.cfg_EqShapeMode,
+            curve: Number(root.cfg_EqCurve.toFixed(3)),
+            tilt: Math.round(root.cfg_EqTilt),
+            width: Number(root.cfg_EqWidth.toFixed(3)),
+            offsetX: Number(root.cfg_EqOffsetX.toFixed(3)),
+            style: root.cfg_EqStyle
+        })
+        if (ok) root.reloadShapePresets()
+        return ok
+    }
+
+    function deleteUserEqShapePreset(name) {
+        if (rwallTools.deleteShapePreset("eq", name)) {
+            root.reloadShapePresets()
+        }
     }
 
     onCfg_CustomShaderChanged: {
@@ -799,6 +908,15 @@ ColumnLayout {
             EqBarWidth: root.cfg_EqBarWidth,
             EqGlow: root.cfg_EqGlow,
             EqShowPeaks: root.cfg_EqShowPeaks,
+            CircleSides: root.cfg_CircleSides,
+            CircleMorph: root.cfg_CircleMorph,
+            CircleAspect: root.cfg_CircleAspect,
+            CircleAngle: root.cfg_CircleAngle,
+            EqShapeMode: root.cfg_EqShapeMode,
+            EqCurve: root.cfg_EqCurve,
+            EqTilt: root.cfg_EqTilt,
+            EqWidth: root.cfg_EqWidth,
+            EqOffsetX: root.cfg_EqOffsetX,
             OverlaySource: root.cfg_OverlaySource,
             OverlayBlend: root.cfg_OverlayBlend,
             OverlayOpacity: root.cfg_OverlayOpacity,
@@ -2539,6 +2657,195 @@ ColumnLayout {
             onToggled: root.cfg_EqShowPeaks = checked
         }
 
+        // ─── Live Equalizer Shape Constructor + Presets ───
+        QQC2.Frame {
+            Kirigami.FormData.label: "Форма еквалайзера:"
+            enabled: root.hasEffect(16384)
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
+            padding: 8
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 6
+
+                // Live miniature curve preview
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 54
+                    radius: 6
+                    color: Qt.rgba(0.05, 0.07, 0.12, 0.65)
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.14)
+
+                    Canvas {
+                        id: eqShapePreview
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        property int pMode: root.cfg_EqShapeMode
+                        property double pCurve: root.cfg_EqCurve
+                        property double pTilt: root.cfg_EqTilt
+                        property double pWidth: root.cfg_EqWidth
+                        property double pOffX: root.cfg_EqOffsetX
+                        onPModeChanged: requestPaint()
+                        onPCurveChanged: requestPaint()
+                        onPTiltChanged: requestPaint()
+                        onPWidthChanged: requestPaint()
+                        onPOffXChanged: requestPaint()
+                        Component.onCompleted: requestPaint()
+
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            const n = 26
+                            const tiltRad = pTilt * Math.PI / 180.0
+                            const ct = Math.cos(tiltRad), st = Math.sin(tiltRad)
+                            const cx = width * (0.5 + pOffX * 0.75)
+                            const cy = height * 0.72
+                            const span = width * 0.84 * pWidth
+
+                            ctx.lineWidth = 2
+                            for (let i = 0; i < n; ++i) {
+                                const nx = (i + 0.5) / n
+                                const u = nx * 2.0 - 1.0
+                                let lift = 0.0
+                                let pScale = 1.0
+                                if (pMode === 0) lift = (1.0 - u * u) * pCurve * 16.0
+                                else if (pMode === 1) lift = (1.0 - Math.abs(u)) * pCurve * 18.0
+                                else if (pMode === 2) lift = Math.sin(u * Math.PI) * pCurve * 11.0
+                                else if (pMode === 3) {
+                                    const z = Math.max(0.35, Math.min(2.2, 1.0 + u * pCurve * 0.55))
+                                    pScale = 1.0 / z
+                                    lift = (1.0 - z) * 6.0
+                                } else {
+                                    const zt = Math.abs(((nx * 3.0) % 1.0) * 2.0 - 1.0)
+                                    lift = (zt - 0.5) * pCurve * 14.0
+                                }
+                                const lx = u * span * 0.5
+                                const ly = -lift
+                                const rx = cx + lx * ct - ly * st
+                                const ry = cy + lx * st + ly * ct
+                                const barH = (7.0 + Math.abs(Math.sin(i * 0.85)) * 13.0) * Math.min(1.5, pScale)
+                                ctx.strokeStyle = Qt.hsla(0.54 + nx * 0.16, 0.85, 0.65, 0.9)
+                                ctx.beginPath()
+                                ctx.moveTo(rx, ry)
+                                ctx.lineTo(rx - st * (-barH), ry + ct * (-barH))
+                                ctx.stroke()
+                            }
+                        }
+                    }
+                }
+
+                // Built-in standard presets (cannot be deleted in GUI)
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Repeater {
+                        model: root.builtinEqShapePresets
+                        QQC2.Button {
+                            text: modelData.name
+                            font.pixelSize: Math.max(10, Kirigami.Theme.smallFont.pixelSize)
+                            topPadding: 3; bottomPadding: 3; leftPadding: 8; rightPadding: 8
+                            onClicked: root.applyEqShapePreset(modelData.data)
+                        }
+                    }
+                }
+
+                // User custom presets (each has a delete '✕' button)
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    visible: root.userEqShapePresets.length > 0
+                    Repeater {
+                        model: root.userEqShapePresets
+                        RowLayout {
+                            spacing: 1
+                            QQC2.Button {
+                                text: "★ " + modelData.name
+                                font.pixelSize: Math.max(10, Kirigami.Theme.smallFont.pixelSize)
+                                topPadding: 3; bottomPadding: 3; leftPadding: 8; rightPadding: 6
+                                onClicked: root.applyEqShapePreset(modelData.data)
+                            }
+                            QQC2.Button {
+                                text: "✕"
+                                font.pixelSize: Math.max(9, Kirigami.Theme.smallFont.pixelSize - 1)
+                                topPadding: 3; bottomPadding: 3; leftPadding: 5; rightPadding: 5
+                                onClicked: root.deleteUserEqShapePreset(modelData.name)
+                                QQC2.ToolTip.visible: hovered
+                                QQC2.ToolTip.text: "Видалити власний пресет «" + modelData.name + "»"
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    FitTextField {
+                        id: newEqPresetName
+                        placeholderText: "Назва власного пресету форми…"
+                    }
+                    QQC2.Button {
+                        text: "+ Зберегти"
+                        enabled: newEqPresetName.text.trim().length > 0
+                        onClicked: {
+                            if (root.saveCurrentEqShapePreset(newEqPresetName.text)) {
+                                newEqPresetName.text = ""
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    QQC2.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 6; text: "Викривлення:" }
+                    FitComboBox {
+                        model: root.eqShapeModeOptions
+                        textRole: "label"
+                        currentIndex: root.optionIndex(root.eqShapeModeOptions, root.cfg_EqShapeMode)
+                        onActivated: root.cfg_EqShapeMode = root.eqShapeModeOptions[currentIndex].value
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    QQC2.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 6; text: "Сила вигину:" }
+                    FitSlider { from: -1.0; to: 1.0; stepSize: 0.05; value: root.cfg_EqCurve; onMoved: root.cfg_EqCurve = value }
+                    QQC2.Label { Layout.minimumWidth: 42; horizontalAlignment: Text.AlignRight; text: (root.cfg_EqCurve >= 0 ? "+" : "") + Math.round(root.cfg_EqCurve * 100) + "%" }
+                    QQC2.Button { text: "0"; topPadding: 2; bottomPadding: 2; onClicked: root.cfg_EqCurve = 0.0 }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    QQC2.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 6; text: "Кут нахилу:" }
+                    FitSlider { from: -45; to: 45; stepSize: 1; value: root.cfg_EqTilt; onMoved: root.cfg_EqTilt = Math.round(value) }
+                    QQC2.Label { Layout.minimumWidth: 42; horizontalAlignment: Text.AlignRight; text: (root.cfg_EqTilt >= 0 ? "+" : "") + Math.round(root.cfg_EqTilt) + "°" }
+                    QQC2.Button { text: "0°"; topPadding: 2; bottomPadding: 2; onClicked: root.cfg_EqTilt = 0.0 }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    QQC2.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 6; text: "Ширина:" }
+                    FitSlider { from: 0.25; to: 1.0; stepSize: 0.02; value: root.cfg_EqWidth; onMoved: root.cfg_EqWidth = value }
+                    QQC2.Label { Layout.minimumWidth: 42; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_EqWidth * 100) + "%" }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    QQC2.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 6; text: "Зсув по X:" }
+                    FitSlider { from: -0.45; to: 0.45; stepSize: 0.01; value: root.cfg_EqOffsetX; onMoved: root.cfg_EqOffsetX = value }
+                    QQC2.Label { Layout.minimumWidth: 42; horizontalAlignment: Text.AlignRight; text: (root.cfg_EqOffsetX >= 0 ? "+" : "") + Math.round(root.cfg_EqOffsetX * 100) + "%" }
+                    QQC2.Button { text: "0"; topPadding: 2; bottomPadding: 2; onClicked: root.cfg_EqOffsetX = 0.0 }
+                }
+            }
+        }
+
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: "Аудіо-круг (12 стилів)"
@@ -2641,6 +2948,197 @@ ColumnLayout {
 
             FitSlider { from: 0.0; to: 2.2; stepSize: 0.1; value: root.cfg_CircleGlow; onMoved: root.cfg_CircleGlow = value }
             QQC2.Label { Layout.minimumWidth: Kirigami.Units.gridUnit * 3; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleGlow * 100) + "%" }
+        }
+
+        // ─── Live Circle Shape Constructor (Polygon / Star / Oval Morphing) + Presets ───
+        QQC2.Frame {
+            Kirigami.FormData.label: "Форма кола:"
+            enabled: root.hasEffect(32768)
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 0
+            padding: 8
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    // Live miniature shape contour preview
+                    Rectangle {
+                        Layout.preferredWidth: 74
+                        Layout.preferredHeight: 74
+                        radius: 8
+                        color: Qt.rgba(0.05, 0.07, 0.12, 0.65)
+                        border.width: 1
+                        border.color: Qt.rgba(1, 1, 1, 0.14)
+
+                        Canvas {
+                            id: circleShapePreview
+                            anchors.fill: parent
+                            anchors.margins: 4
+                            property int pSides: root.cfg_CircleSides
+                            property double pMorph: root.cfg_CircleMorph
+                            property double pAspect: root.cfg_CircleAspect
+                            property double pAngle: root.cfg_CircleAngle
+                            onPSidesChanged: requestPaint()
+                            onPMorphChanged: requestPaint()
+                            onPAspectChanged: requestPaint()
+                            onPAngleChanged: requestPaint()
+                            Component.onCompleted: requestPaint()
+
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                ctx.clearRect(0, 0, width, height)
+                                const cx = width * 0.5
+                                const cy = height * 0.5
+                                const baseR = Math.min(width, height) * 0.34
+                                const sides = Math.max(3, Math.min(12, pSides))
+                                const sector = (2.0 * Math.PI) / sides
+                                const cosHalf = Math.cos(sector * 0.5)
+                                const rotRad = pAngle * Math.PI / 180.0
+                                const ca = Math.cos(rotRad), sa = Math.sin(rotRad)
+                                const asp = Math.max(0.4, Math.min(2.2, pAspect))
+                                const normAsp = asp > 1.0 ? (1.0 / Math.sqrt(asp)) : Math.sqrt(asp)
+
+                                ctx.beginPath()
+                                const steps = 96
+                                for (let i = 0; i <= steps; ++i) {
+                                    const a = (i / steps) * 2.0 * Math.PI
+                                    let la = ((a + Math.PI * 0.5) % sector + sector) % sector - sector * 0.5
+                                    let r = baseR
+                                    if (pMorph > 0.002) {
+                                        const polyFactor = (Math.cos(la) / Math.max(cosHalf, 0.15)) * (1.0 - 0.40 + 0.40 * cosHalf)
+                                        const sf = 1.0 + (polyFactor - 1.0) * pMorph
+                                        r = baseR / Math.max(0.25, sf)
+                                    } else if (pMorph < -0.002) {
+                                        const t = Math.abs(la) / (sector * 0.5)
+                                        const starR = 0.50 + 0.82 * Math.pow(t, 1.65)
+                                        const sf = 1.0 + ((1.0 / starR) - 1.0) * (-pMorph)
+                                        r = baseR / Math.max(0.25, sf)
+                                    }
+                                    const lx = Math.cos(a) * r * asp * normAsp
+                                    const ly = Math.sin(a) * r * normAsp
+                                    const px = cx + lx * ca - ly * sa
+                                    const py = cy + lx * sa + ly * ca
+                                    if (i === 0) ctx.moveTo(px, py)
+                                    else ctx.lineTo(px, py)
+                                }
+                                ctx.closePath()
+                                ctx.fillStyle = Qt.rgba(0.35, 0.85, 1.0, 0.14)
+                                ctx.fill()
+                                ctx.lineWidth = 2.0
+                                ctx.strokeStyle = "#59D9FF"
+                                ctx.stroke()
+                            }
+                        }
+                    }
+
+                    // Built-in standard presets (cannot be deleted in GUI)
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Repeater {
+                            model: root.builtinCircleShapePresets
+                            QQC2.Button {
+                                text: modelData.name
+                                font.pixelSize: Math.max(10, Kirigami.Theme.smallFont.pixelSize)
+                                topPadding: 3; bottomPadding: 3; leftPadding: 8; rightPadding: 8
+                                onClicked: root.applyCircleShapePreset(modelData.data)
+                            }
+                        }
+                    }
+                }
+
+                // User custom presets (each has a delete '✕' button)
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    visible: root.userCircleShapePresets.length > 0
+                    Repeater {
+                        model: root.userCircleShapePresets
+                        RowLayout {
+                            spacing: 1
+                            QQC2.Button {
+                                text: "★ " + modelData.name
+                                font.pixelSize: Math.max(10, Kirigami.Theme.smallFont.pixelSize)
+                                topPadding: 3; bottomPadding: 3; leftPadding: 8; rightPadding: 6
+                                onClicked: root.applyCircleShapePreset(modelData.data)
+                            }
+                            QQC2.Button {
+                                text: "✕"
+                                font.pixelSize: Math.max(9, Kirigami.Theme.smallFont.pixelSize - 1)
+                                topPadding: 3; bottomPadding: 3; leftPadding: 5; rightPadding: 5
+                                onClicked: root.deleteUserCircleShapePreset(modelData.name)
+                                QQC2.ToolTip.visible: hovered
+                                QQC2.ToolTip.text: "Видалити власний пресет «" + modelData.name + "»"
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    FitTextField {
+                        id: newCirclePresetName
+                        placeholderText: "Назва власного пресету форми…"
+                    }
+                    QQC2.Button {
+                        text: "+ Зберегти"
+                        enabled: newCirclePresetName.text.trim().length > 0
+                        onClicked: {
+                            if (root.saveCurrentCircleShapePreset(newCirclePresetName.text)) {
+                                newCirclePresetName.text = ""
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    QQC2.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 6; text: "Вершини:" }
+                    FitSlider { from: 3; to: 12; stepSize: 1; value: root.cfg_CircleSides; onMoved: root.cfg_CircleSides = Math.round(value) }
+                    QQC2.Label { Layout.minimumWidth: 42; horizontalAlignment: Text.AlignRight; text: String(root.cfg_CircleSides) }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    QQC2.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 6; text: "Морфінг:" }
+                    FitSlider { from: -1.0; to: 1.0; stepSize: 0.05; value: root.cfg_CircleMorph; onMoved: root.cfg_CircleMorph = value }
+                    QQC2.Label {
+                        Layout.minimumWidth: 52
+                        horizontalAlignment: Text.AlignRight
+                        text: root.cfg_CircleMorph > 0.02
+                            ? ("+" + Math.round(root.cfg_CircleMorph * 100) + "%")
+                            : (root.cfg_CircleMorph < -0.02 ? (Math.round(root.cfg_CircleMorph * 100) + "%") : "Коло")
+                    }
+                    QQC2.Button { text: "Коло"; topPadding: 2; bottomPadding: 2; onClicked: root.cfg_CircleMorph = 0.0 }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    QQC2.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 6; text: "Пропорції:" }
+                    FitSlider { from: 0.4; to: 2.2; stepSize: 0.05; value: root.cfg_CircleAspect; onMoved: root.cfg_CircleAspect = value }
+                    QQC2.Label { Layout.minimumWidth: 42; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleAspect * 100) + "%" }
+                    QQC2.Button { text: "1:1"; topPadding: 2; bottomPadding: 2; onClicked: root.cfg_CircleAspect = 1.0 }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    QQC2.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 6; text: "Поворот:" }
+                    FitSlider { from: -180; to: 180; stepSize: 5; value: root.cfg_CircleAngle; onMoved: root.cfg_CircleAngle = Math.round(value) }
+                    QQC2.Label { Layout.minimumWidth: 42; horizontalAlignment: Text.AlignRight; text: Math.round(root.cfg_CircleAngle) + "°" }
+                    QQC2.Button { text: "0°"; topPadding: 2; bottomPadding: 2; onClicked: root.cfg_CircleAngle = 0.0 }
+                }
+            }
         }
 
         Kirigami.Separator {

@@ -159,6 +159,15 @@ WallpaperItem {
         eqBarWidth: root.configuration.EqBarWidth !== undefined ? root.configuration.EqBarWidth : 1.0
         eqGlow: root.configuration.EqGlow !== undefined ? root.configuration.EqGlow : 1.0
         eqShowPeaks: root.configuration.EqShowPeaks !== undefined ? root.configuration.EqShowPeaks : true
+        circleSides: root.configuration.CircleSides !== undefined ? root.configuration.CircleSides : 6
+        circleMorph: root.configuration.CircleMorph !== undefined ? root.configuration.CircleMorph : 0.0
+        circleAspect: root.configuration.CircleAspect !== undefined ? root.configuration.CircleAspect : 1.0
+        circleAngle: root.configuration.CircleAngle !== undefined ? root.configuration.CircleAngle : 0.0
+        eqShapeMode: root.configuration.EqShapeMode !== undefined ? root.configuration.EqShapeMode : 0
+        eqCurve: root.configuration.EqCurve !== undefined ? root.configuration.EqCurve : 0.0
+        eqTilt: root.configuration.EqTilt !== undefined ? root.configuration.EqTilt : 0.0
+        eqWidth: root.configuration.EqWidth !== undefined ? root.configuration.EqWidth : 1.0
+        eqOffsetX: root.configuration.EqOffsetX !== undefined ? root.configuration.EqOffsetX : 0.0
         mprisArtColor: !root.isLockScreen && (root.configuration.MprisArtColor === true)
         paletteSyncPlasma: !root.isLockScreen && (root.configuration.PaletteSyncPlasma !== undefined
             ? root.configuration.PaletteSyncPlasma

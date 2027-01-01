@@ -39,6 +39,9 @@ layout(std140, binding = 0) uniform buf {
     vec4 vigCfg;     // x = vignetteEnabled (0/1), y = vignetteStrength, z = vignetteRadius, w = vignetteSoftness
     vec4 vigColor;   // rgb = vignetteColor, w = vignetteMode (0..5)
     vec4 userParams; // Custom GLSL script @param slots 0..3
+    vec4 circleShape;// x = sides (3..12), y = morph (-1..1), z = aspect (0.4..2.2), w = angleRad
+    vec4 eqShape0;   // x = mode (0..4), y = curve (-1..1), z = tiltRad, w = width (0.25..1.0)
+    vec4 eqShape1;   // x = offsetX (-0.45..0.45), yzw = reserved
 } ubuf;
 
 layout(binding = 1) uniform sampler2D texCurr0;
@@ -277,23 +280,85 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
         float eqGlow    = clamp(ubuf.vizTune1.z, 0.0, 2.5);
         bool eqPeaks    = ubuf.vizTune1.w > 0.5;
         float offsetUv = clamp(ubuf.viz.w / dstSize.y, 0.0, 0.35);
-        float yFromBase = (1.0 - vizUv.y) - offsetUv;
         float pxY = 1.0 / dstSize.y;
 
+        // Real-time parametric Equalizer Shape Constructor (works across ALL 13 styles!)
+        float eqShapeMode = floor(ubuf.eqShape0.x + 0.5);
+        float eqCurve     = clamp(ubuf.eqShape0.y, -1.0, 1.0);
+        float eqTilt      = clamp(ubuf.eqShape0.z, -0.786, 0.786);
+        float eqWidth     = clamp(ubuf.eqShape0.w > 0.05 ? ubuf.eqShape0.w : 1.0, 0.25, 1.0);
+        float eqOffX      = clamp(ubuf.eqShape1.x, -0.45, 0.45);
+
+        float baseYScreen = 1.0 - offsetUv;
+        vec2 eqRel = vec2(vizUv.x - (0.5 + eqOffX), vizUv.y - baseYScreen);
+        if (abs(eqTilt) > 0.001) {
+            vec2 pA = vec2(eqRel.x * aspect, eqRel.y);
+            float ct = cos(-eqTilt);
+            float st = sin(-eqTilt);
+            vec2 pR = vec2(pA.x * ct - pA.y * st, pA.x * st + pA.y * ct);
+            eqRel = vec2(pR.x / aspect, pR.y);
+        }
+        float eqUvX = eqRel.x / eqWidth + 0.5;
+        float eqU = eqUvX * 2.0 - 1.0;
+        float eqCurveLift = 0.0;
+        float eqPerspScale = 1.0;
+        if (abs(eqCurve) > 0.002) {
+            if (eqShapeMode < 0.5) {
+                // 0: Arc / Dome / Smile
+                eqCurveLift = (1.0 - eqU * eqU) * eqCurve * 0.22;
+            } else if (eqShapeMode < 1.5) {
+                // 1: Wedge / V / Roof
+                eqCurveLift = (1.0 - abs(eqU)) * eqCurve * 0.24;
+            } else if (eqShapeMode < 2.5) {
+                // 2: S-Wave (Sinusoid)
+                eqCurveLift = sin(eqU * 3.14159265) * eqCurve * 0.14;
+            } else if (eqShapeMode < 3.5) {
+                // 3: 3D Perspective / Trapezoid
+                float z = clamp(1.0 + eqU * eqCurve * 0.55, 0.35, 2.2);
+                eqUvX = clamp(0.5 + (eqUvX - 0.5) / mix(1.0, z, 0.45), -0.05, 1.05);
+                eqPerspScale = mix(1.0, 1.0 / z, 0.65);
+                eqCurveLift = (1.0 - z) * 0.08;
+            } else {
+                // 4: Cyberpunk Zigzag (3 peaks)
+                float zt = abs(fract(clamp(eqUvX, 0.0, 1.0) * 3.0) * 2.0 - 1.0);
+                eqCurveLift = (zt - 0.5) * eqCurve * 0.18;
+            }
+        }
+        float yFromBase = (-eqRel.y - eqCurveLift) / max(eqPerspScale, 0.35);
+
         // Soft margin fade on outer 3% left & right edges so desktop corner icons stay clean
-        float edgeFade = smoothstep(0.005, 0.045, vizUv.x) * smoothstep(0.005, 0.045, 1.0 - vizUv.x);
+        float edgeFade = smoothstep(0.005, 0.045, eqUvX) * smoothstep(0.005, 0.045, 1.0 - eqUvX);
         float allowBelow = (eqStyle > 3.5 && eqStyle < 4.5) ? -0.095 * eqScale : -0.004;
         float heightGain = eqScale * (0.45 + 0.65 * intensity) * audioPresence;
 
         // STYLE 12: Center Horizon Pulse Line (`-^--^_-O-^-^---`) — runs horizontally along circle midline
-        // and cleanly breaks around the Audio Circle so it never crosses the album art!
+        // and cleanly breaks around the Audio Circle (including morphed polygons/stars)!
         if (eqStyle > 11.5) {
             vec2 cPos = clamp(ubuf.pal3.xy, vec2(0.05), vec2(0.95));
             float lineY = clamp(cPos.y - offsetUv * 0.5, 0.08, 0.92);
-            float dy = vizUv.y - lineY;
+            vec2 hRel = vec2(vizUv.x - (cPos.x + eqOffX), vizUv.y - lineY);
+            if (abs(eqTilt) > 0.001) {
+                vec2 pA = vec2(hRel.x * aspect, hRel.y);
+                float ct = cos(-eqTilt);
+                float st = sin(-eqTilt);
+                vec2 pR = vec2(pA.x * ct - pA.y * st, pA.x * st + pA.y * ct);
+                hRel = vec2(pR.x / aspect, pR.y);
+            }
+            float hUvX = hRel.x / eqWidth + 0.5;
+            float hU = hUvX * 2.0 - 1.0;
+            float hLift = 0.0;
+            if (abs(eqCurve) > 0.002) {
+                if (eqShapeMode < 0.5) hLift = (1.0 - hU * hU) * eqCurve * 0.18;
+                else if (eqShapeMode < 1.5) hLift = (1.0 - abs(hU)) * eqCurve * 0.20;
+                else if (eqShapeMode < 2.5) hLift = sin(hU * 3.14159265) * eqCurve * 0.14;
+                else if (eqShapeMode < 3.5) hLift = -hU * eqCurve * 0.10;
+                else hLift = (abs(fract(clamp(hUvX, 0.0, 1.0) * 3.0) * 2.0 - 1.0) - 0.5) * eqCurve * 0.16;
+            }
+            float dy = hRel.y + hLift;
+            float hEdgeFade = smoothstep(0.005, 0.045, hUvX) * smoothstep(0.005, 0.045, 1.0 - hUvX);
             float maxBandH = 0.145 * heightGain + 0.068 * sqrt(eqScale);
 
-            if (abs(dy) <= maxBandH && edgeFade > 0.001) {
+            if (abs(dy) <= maxBandH && hEdgeFade > 0.001) {
                 float outsideMask = 1.0;
                 float joinTaper = 1.0;
                 if (fxCircle && circleOpacity > 0.002) {
@@ -301,24 +366,47 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
                     float cAmp = clamp(ubuf.vizTune0.x > 0.05 ? ubuf.vizTune0.x : 1.0, 0.2, 2.5);
                     float kickPump = audioBass * 0.036 * (0.45 + 0.80 * intensity) * cAmp * audioPresence * cScale;
                     float holeR = (0.160 * cScale + kickPump) + 0.022 * cScale;
-                    float distFromC = length((vizUv - cPos) * vec2(aspect, 1.0));
+                    vec2 hp = (vizUv - cPos) * vec2(aspect, 1.0);
+                    float hcAng = ubuf.circleShape.w;
+                    if (abs(hcAng) > 0.001) {
+                        float cs = cos(-hcAng), sn = sin(-hcAng);
+                        hp = vec2(hp.x * cs - hp.y * sn, hp.x * sn + hp.y * cs);
+                    }
+                    float hcAsp = clamp(ubuf.circleShape.z > 0.05 ? ubuf.circleShape.z : 1.0, 0.4, 2.2);
+                    hp.x /= hcAsp;
+                    float distFromC = length(hp);
+                    float hcMorph = clamp(ubuf.circleShape.y, -1.0, 1.0);
+                    if (abs(hcMorph) > 0.002) {
+                        float hcSides = clamp(ubuf.circleShape.x > 1.5 ? floor(ubuf.circleShape.x + 0.5) : 6.0, 3.0, 12.0);
+                        float hcRot = clamp(ubuf.vizTune0.y, -2.5, 2.5);
+                        float sec = 6.2831853 / hcSides;
+                        float la = mod(atan(hp.y, hp.x) - timeSec * hcRot + 1.5707963, sec) - sec * 0.5;
+                        if (hcMorph > 0.0) {
+                            float ch = cos(sec * 0.5);
+                            distFromC *= mix(1.0, (cos(la) / max(ch, 0.15)) * mix(1.0, ch, 0.40), hcMorph);
+                        } else {
+                            float t = abs(la) / (sec * 0.5);
+                            float sr = mix(0.50, 1.32, pow(t, 1.65));
+                            distFromC *= mix(1.0, 1.0 / sr, -hcMorph);
+                        }
+                    }
                     outsideMask = smoothstep(holeR - 0.006 * cScale, holeR + 0.022 * cScale, distFromC);
                     joinTaper = smoothstep(holeR, holeR + 0.075 * cScale, distFromC);
                 }
 
                 if (outsideMask > 0.001) {
-                    float eqAlphaBase = edgeFade * outsideMask * eqOpacity * audioPresence;
+                    float eqAlphaBase = hEdgeFade * outsideMask * eqOpacity * audioPresence;
 
-                    float dxFromC = vizUv.x - cPos.x;
+                    float dxFromC = hUvX - 0.5;
                     float distX = abs(dxFromC);
                     float samplePos = eqMirror
                         ? clamp(distX * 2.0, 0.0, 1.0)
-                        : clamp(vizUv.x, 0.0, 1.0);
+                        : clamp(hUvX, 0.0, 1.0);
                     float spec = sampleAudioBand(samplePos);
                     float peak = max(spec, sampleAudioPeak(samplePos));
 
                     // Calm down gently near the far left/right edges into a clean horizontal string `---`
-                    float outerTaper = smoothstep(0.015, 0.14, vizUv.x) * smoothstep(0.015, 0.14, 1.0 - vizUv.x);
+                    float outerTaper = smoothstep(0.015, 0.14, hUvX) * smoothstep(0.015, 0.14, 1.0 - hUvX);
 
                     float freq = 22.0 * eqDensity;
                     float travel = distX * freq - timeSec * 8.5;
@@ -375,7 +463,7 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
 
                 float baseCount = isBlocks ? 16.0 : (isClassic ? 56.0 : (isNeedles ? 128.0 : 64.0));
                 float barCount = max(8.0, floor(baseCount * eqDensity + 0.5));
-                float barX = vizUv.x * barCount;
+                float barX = eqUvX * barCount;
                 float barIdx = floor(barX);
                 float barLocal = fract(barX);
                 float normX = (barIdx + 0.5) / barCount;
@@ -434,7 +522,7 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
                 rgb += barCol * glow;
             } else if (eqStyle < 2.5) {
                 // STYLE 2: Smooth Neon Wave (continuous spline ridge + translucent gradient fill)
-                float samplePos = eqMirror ? abs(vizUv.x * 2.0 - 1.0) : vizUv.x;
+                float samplePos = eqMirror ? abs(eqUvX * 2.0 - 1.0) : eqUvX;
                 float band = sampleAudioBand(samplePos);
                 float waveH = (0.004 + clamp(band * 0.112, 0.0, 0.135)) * heightGain;
 
@@ -453,7 +541,7 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
             } else if (eqStyle < 4.5) {
                 // STYLE 4: Double Vertical Reflection (bars up + watery mirrored reflection below baseline)
                 float barCount = 60.0;
-                float barX = vizUv.x * barCount;
+                float barX = eqUvX * barCount;
                 float barIdx = floor(barX);
                 float barLocal = fract(barX);
                 float normX = (barIdx + 0.5) / barCount;
@@ -482,7 +570,7 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
             } else if (eqStyle < 5.5) {
                 // STYLE 5: Floating Light Beads / Dots (minimalist glowing orbs + peak dots)
                 float barCount = 52.0;
-                float barX = vizUv.x * barCount;
+                float barX = eqUvX * barCount;
                 float barIdx = floor(barX);
                 float barLocal = fract(barX);
                 float normX = (barIdx + 0.5) / barCount;
@@ -509,7 +597,7 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
                 rgb = mix(rgb, mix(baseCol, tipCol, mainDot), a) + baseCol * (halo * 0.45 * eqAlphaBase);
             } else if (eqStyle < 6.5) {
                 // STYLE 6: Double Layered Mountain Ranges (live spectrum front + peak-hold back ridge)
-                float samplePos = eqMirror ? abs(vizUv.x * 2.0 - 1.0) : vizUv.x;
+                float samplePos = eqMirror ? abs(eqUvX * 2.0 - 1.0) : eqUvX;
                 float band = sampleAudioBand(samplePos);
                 float peak = max(band, sampleAudioPeak(samplePos));
                 float hFront = (0.004 + clamp(band * 0.108, 0.0, 0.135)) * heightGain;
@@ -528,14 +616,14 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
                           clamp(frontFill * 0.62 + frontLine * 0.96, 0.0, 1.0) * eqAlphaBase);
             } else if (eqStyle < 8.5) {
                 // STYLE 8: Cyber Synthwave Grid Horizon (horizontal perspective laser lines + glowing pillars)
-                float samplePos = eqMirror ? abs(vizUv.x * 2.0 - 1.0) : vizUv.x;
+                float samplePos = eqMirror ? abs(eqUvX * 2.0 - 1.0) : eqUvX;
                 float band = sampleAudioBand(samplePos);
                 float hGrid = (0.006 + clamp(band * 0.118, 0.0, 0.145)) * heightGain;
 
                 float inZone = smoothstep(-0.001, 0.002, yFromBase)
                              * smoothstep(hGrid + 0.003, hGrid - 0.002, yFromBase);
                 float hLine = 1.0 - smoothstep(0.08, 0.22, abs(fract(yFromBase * (95.0 / sqrt(eqScale))) - 0.5));
-                float vLine = 1.0 - smoothstep(0.06, 0.16, abs(fract(vizUv.x * 48.0) - 0.5));
+                float vLine = 1.0 - smoothstep(0.06, 0.16, abs(fract(eqUvX * 48.0) - 0.5));
                 float gridNet = max(hLine * 0.85, vLine * 0.75) * inZone;
                 float topLaser = 1.0 - smoothstep(pxY * 1.0, pxY * 2.8, abs(yFromBase - hGrid));
 
@@ -546,14 +634,14 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
                     + hotCol * (exp(-abs(yFromBase - hGrid) * 65.0) * 0.30 * eqAlphaBase);
             } else if (eqStyle < 9.5) {
                 // STYLE 9: Dual Neon Oscilloscope (two intertwined luminous waveform ribbons)
-                float samplePos = eqMirror ? abs(vizUv.x * 2.0 - 1.0) : vizUv.x;
+                float samplePos = eqMirror ? abs(eqUvX * 2.0 - 1.0) : eqUvX;
                 float band = sampleAudioBand(samplePos);
                 float midY = 0.055 * eqScale;
                 float wAmp = (0.006 + band * 0.055) * heightGain;
-                float yA = midY + sin(vizUv.x * 38.0 + timeSec * 12.0) * wAmp
-                         + cos(vizUv.x * 19.0 - timeSec * 7.5) * wAmp * 0.45;
-                float yB = midY + cos(vizUv.x * 32.0 - timeSec * 10.5 + 1.4) * wAmp * 0.85
-                         + sin(vizUv.x * 15.0 + timeSec * 6.0) * wAmp * 0.40;
+                float yA = midY + sin(eqUvX * 38.0 + timeSec * 12.0) * wAmp
+                         + cos(eqUvX * 19.0 - timeSec * 7.5) * wAmp * 0.45;
+                float yB = midY + cos(eqUvX * 32.0 - timeSec * 10.5 + 1.4) * wAmp * 0.85
+                         + sin(eqUvX * 15.0 + timeSec * 6.0) * wAmp * 0.40;
 
                 float stroke = max(pxY * 2.2, 0.0020);
                 float lineA = 1.0 - smoothstep(stroke * 0.4, stroke * 1.6, abs(yFromBase - yA));
@@ -568,10 +656,10 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
                 rgb += (colA * glowA + colB * glowB) * eqAlphaBase;
             } else {
                 // STYLE 10: Plasma Fire / Energy Wisps (undulating living flame tongues along bottom)
-                float samplePos = eqMirror ? abs(vizUv.x * 2.0 - 1.0) : vizUv.x;
+                float samplePos = eqMirror ? abs(eqUvX * 2.0 - 1.0) : eqUvX;
                 float band = sampleAudioBand(samplePos);
-                float wisp1 = sin(vizUv.x * 46.0 + timeSec * 6.5 - yFromBase * 24.0);
-                float wisp2 = cos(vizUv.x * 84.0 - timeSec * 9.0 - yFromBase * 38.0);
+                float wisp1 = sin(eqUvX * 46.0 + timeSec * 6.5 - yFromBase * 24.0);
+                float wisp2 = cos(eqUvX * 84.0 - timeSec * 9.0 - yFromBase * 38.0);
                 float turb = 0.78 + 0.22 * (wisp1 * 0.65 + wisp2 * 0.35);
                 float flameH = (0.005 + clamp(band * 0.130, 0.0, 0.165)) * turb * heightGain;
 
@@ -599,12 +687,40 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
         float cGlow     = clamp(ubuf.vizTune0.w, 0.0, 2.5);
 
         vec2 p = (vizUv - cPos) * vec2(aspect, 1.0);
-        float r = length(p);
+        // Real-time parametric Circle Shape Constructor (triangle, square, hex, star, oval — ALL 12 styles!)
+        float cAngOff = ubuf.circleShape.w;
+        if (abs(cAngOff) > 0.001) {
+            float csA = cos(-cAngOff);
+            float snA = sin(-cAngOff);
+            p = vec2(p.x * csA - p.y * snA, p.x * snA + p.y * csA);
+        }
+        float cAsp = clamp(ubuf.circleShape.z > 0.05 ? ubuf.circleShape.z : 1.0, 0.4, 2.2);
+        p.x /= cAsp;
+        float rRaw = length(p);
+        float cMorph = clamp(ubuf.circleShape.y, -1.0, 1.0);
+        float cSides = clamp(ubuf.circleShape.x > 1.5 ? floor(ubuf.circleShape.x + 0.5) : 6.0, 3.0, 12.0);
+        float ang = atan(p.y, p.x) - timeSec * cRotSpeed;
+        float r = rRaw;
+        if (abs(cMorph) > 0.002) {
+            float sector = 6.2831853 / cSides;
+            // Top vertex points straight up (-PI/2) by default
+            float localA = mod(ang + 1.5707963, sector) - sector * 0.5;
+            if (cMorph > 0.0) {
+                float cosHalf = cos(sector * 0.5);
+                // Exact regular N-gon radial field normalized to preserve comfortable visual area
+                float polyFactor = (cos(localA) / max(cosHalf, 0.15)) * mix(1.0, cosHalf, 0.40);
+                r = rRaw * mix(1.0, polyFactor, cMorph);
+            } else {
+                float t = abs(localA) / (sector * 0.5);
+                float starR = mix(0.50, 1.32, pow(t, 1.65));
+                r = rRaw * mix(1.0, 1.0 / starR, -cMorph);
+            }
+        }
         float amp = (0.45 + 0.80 * intensity) * cAmp * audioPresence;
         float kickPump = audioBass * 0.036 * amp * cScale;
         float baseR = 0.160 * cScale + kickPump;
 
-        // Spatial annulus early-out: skips ~75-85% of screen pixels BEFORE atan(), sampleAudioBand(), sin/exp/pow!
+        // Spatial annulus early-out: skips ~75-85% of screen pixels BEFORE sampleAudioBand(), sin/exp/pow!
         float maxOuter = ((cStyle > 5.5 && cStyle < 6.5) || (cStyle > 9.5 && cStyle < 10.5))
             ? (0.055 + 0.34 * max(amp, 0.5)) * cScale
             : ((cStyle > 1.5 && cStyle < 2.5 && shockPhase > 0.001)
@@ -615,7 +731,6 @@ vec3 composeAudioViz(vec3 rgb, vec2 vizUv) {
             : 0.085 * cScale;
 
         if (r <= baseR + maxOuter && r >= max(0.0, baseR - maxInner)) {
-        float ang = atan(p.y, p.x) - timeSec * cRotSpeed;
         float pxSize = (1.0 / dstSize.y) * cThick;
         float mirrorPos = abs(fract((ang + 1.5707963) / 6.2831853) * 2.0 - 1.0);
         float circleAlphaBase = audioPresence * circleOpacity;

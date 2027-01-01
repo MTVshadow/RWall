@@ -104,6 +104,15 @@ QVariantMap DaemonConfig::defaultMonitorConfig() {
     m.insert(QStringLiteral("EqBarWidth"), 1.0);
     m.insert(QStringLiteral("EqGlow"), 1.0);
     m.insert(QStringLiteral("EqShowPeaks"), true);
+    m.insert(QStringLiteral("CircleSides"), 6);
+    m.insert(QStringLiteral("CircleMorph"), 0.0);
+    m.insert(QStringLiteral("CircleAspect"), 1.0);
+    m.insert(QStringLiteral("CircleAngle"), 0.0);
+    m.insert(QStringLiteral("EqShapeMode"), 0);
+    m.insert(QStringLiteral("EqCurve"), 0.0);
+    m.insert(QStringLiteral("EqTilt"), 0.0);
+    m.insert(QStringLiteral("EqWidth"), 1.0);
+    m.insert(QStringLiteral("EqOffsetX"), 0.0);
     m.insert(QStringLiteral("ShowMprisArt"), false);
     m.insert(QStringLiteral("ShowMprisTrack"), false);
     m.insert(QStringLiteral("MprisVinylSpin"), false);

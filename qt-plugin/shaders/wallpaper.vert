@@ -40,6 +40,9 @@ layout(std140, binding = 0) uniform buf {
     vec4 vigCfg;     // x = vignetteEnabled (0/1), y = vignetteStrength, z = vignetteRadius, w = vignetteSoftness
     vec4 vigColor;   // rgb = vignetteColor, w = vignetteMode (0..5)
     vec4 userParams; // Custom GLSL script @param slots 0..3
+    vec4 circleShape;// x = sides (3..12), y = morph (-1..1), z = aspect (0.4..2.2), w = angleRad
+    vec4 eqShape0;   // x = mode (0..4), y = curve (-1..1), z = tiltRad, w = width (0.25..1.0)
+    vec4 eqShape1;   // x = offsetX (-0.45..0.45), yzw = reserved
 } ubuf;
 
 void main() {

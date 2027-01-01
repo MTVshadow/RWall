@@ -5,6 +5,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -560,4 +564,110 @@ QVariantList RWallTools::listUserAmbientTracks() const {
         result.append(item);
     }
     return result;
+}
+
+namespace {
+QString shapePresetsFilePath() {
+    const QString base = rwallConfigBaseDir();
+    QDir().mkpath(base);
+    return base + QStringLiteral("/shape_presets.json");
+}
+
+QJsonObject loadShapePresetsRoot() {
+    QFile f(shapePresetsFilePath());
+    if (!f.open(QIODevice::ReadOnly)) {
+        return QJsonObject();
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    return doc.isObject() ? doc.object() : QJsonObject();
+}
+
+bool saveShapePresetsRoot(const QJsonObject &root) {
+    QSaveFile f(shapePresetsFilePath());
+    if (!f.open(QIODevice::WriteOnly)) {
+        return false;
+    }
+    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    return f.commit();
+}
+}  // namespace
+
+QVariantList RWallTools::listShapePresets(const QString &kind) const {
+    const QString k = kind.trimmed().toLower();
+    if (k != QLatin1String("circle") && k != QLatin1String("eq")) {
+        return {};
+    }
+    const QJsonObject root = loadShapePresetsRoot();
+    const QJsonArray arr = root.value(k).toArray();
+    QVariantList out;
+    for (const QJsonValue &v : arr) {
+        if (!v.isObject()) continue;
+        const QJsonObject obj = v.toObject();
+        const QString name = obj.value(QStringLiteral("name")).toString().trimmed();
+        if (name.isEmpty()) continue;
+        QVariantMap item;
+        item.insert(QStringLiteral("name"), name);
+        item.insert(QStringLiteral("data"), obj.value(QStringLiteral("data")).toObject().toVariantMap());
+        item.insert(QStringLiteral("builtin"), false);
+        out.append(item);
+    }
+    return out;
+}
+
+bool RWallTools::saveShapePreset(const QString &kind, const QString &name, const QVariantMap &data) const {
+    const QString k = kind.trimmed().toLower();
+    const QString cleanName = name.trimmed();
+    if ((k != QLatin1String("circle") && k != QLatin1String("eq")) || cleanName.isEmpty()) {
+        return false;
+    }
+    QJsonObject root = loadShapePresetsRoot();
+    const QJsonArray oldArr = root.value(k).toArray();
+    QJsonArray nextArr;
+    bool replaced = false;
+
+    QJsonObject entry;
+    entry.insert(QStringLiteral("name"), cleanName);
+    entry.insert(QStringLiteral("data"), QJsonObject::fromVariantMap(data));
+
+    for (const QJsonValue &v : oldArr) {
+        if (!v.isObject()) continue;
+        const QJsonObject obj = v.toObject();
+        if (obj.value(QStringLiteral("name")).toString().trimmed().compare(cleanName, Qt::CaseInsensitive) == 0) {
+            nextArr.append(entry);
+            replaced = true;
+        } else {
+            nextArr.append(obj);
+        }
+    }
+    if (!replaced) {
+        nextArr.append(entry);
+    }
+    root.insert(k, nextArr);
+    return saveShapePresetsRoot(root);
+}
+
+bool RWallTools::deleteShapePreset(const QString &kind, const QString &name) const {
+    const QString k = kind.trimmed().toLower();
+    const QString cleanName = name.trimmed();
+    if ((k != QLatin1String("circle") && k != QLatin1String("eq")) || cleanName.isEmpty()) {
+        return false;
+    }
+    QJsonObject root = loadShapePresetsRoot();
+    const QJsonArray oldArr = root.value(k).toArray();
+    QJsonArray nextArr;
+    bool removed = false;
+    for (const QJsonValue &v : oldArr) {
+        if (!v.isObject()) continue;
+        const QJsonObject obj = v.toObject();
+        if (obj.value(QStringLiteral("name")).toString().trimmed().compare(cleanName, Qt::CaseInsensitive) == 0) {
+            removed = true;
+        } else {
+            nextArr.append(obj);
+        }
+    }
+    if (!removed) {
+        return false;
+    }
+    root.insert(k, nextArr);
+    return saveShapePresetsRoot(root);
 }
