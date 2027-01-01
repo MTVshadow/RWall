@@ -3,13 +3,13 @@
  *
  * GNOME Mutter does not implement the Wayland `zwlr_layer_shell_v1` protocol,
  * so external apps cannot place themselves behind desktop windows on Wayland.
- * This extension catches `rwall-daemon --gnome` surfaces by their title prefix
- * (`org.rwall.background:<idx>:<connector>`), hides them from Overview and
- * Alt+Tab (both AppSwitcher and WindowSwitcher), moves them to their exact
- * physical monitor by connector name, reparents their actors into
- * `Main.layoutManager._backgroundGroup`, counteracts Mutter's top-bar workarea
- * offset via Clutter translation + clipping, and pauses each monitor individually
- * when covered by a fullscreen or maximized window.
+ * This extension waits until `rwall-daemon --gnome` surfaces finish mapping
+ * (`first-frame` / non-zero buffer), hides them from Overview and Alt+Tab,
+ * moves each surface to its exact physical monitor by connector name, cancels
+ * Mutter's map fade-in transition so opacity stays 255, reparents the actor
+ * into `Main.layoutManager._backgroundGroup` above the static wallpaper,
+ * translates out any top-bar workarea offset, and pauses each monitor
+ * individually when covered by a fullscreen or maximized window.
  */
 
 import Gio from 'gi://Gio';
@@ -87,7 +87,6 @@ function safeUnmaximize(win) {
     if (!isWindowMaximizedBoth(win) || typeof win.unmaximize !== 'function')
         return;
     try {
-        // GNOME 49–51 changed Meta.Window.unmaximize() to take 0 arguments; GNOME 45–48 takes MaximizeFlags.
         if (win.unmaximize.length === 0)
             win.unmaximize();
         else
@@ -99,12 +98,25 @@ function safeUnmaximize(win) {
     }
 }
 
+function windowRect(win) {
+    try {
+        if (typeof win.get_buffer_rect === 'function') {
+            const br = win.get_buffer_rect();
+            if (br && br.width > 0 && br.height > 0)
+                return br;
+        }
+        return win.get_frame_rect();
+    } catch {
+        return {x: 0, y: 0, width: 0, height: 0};
+    }
+}
+
 export default class RWallBridgeExtension extends Extension {
     enable() {
         this._signals = [];
         this._managed = new Map(); // Meta.Window -> { actor, unmanageId, posId, sizeId, refitId, connector, monIdx }
         this._pendingInspect = new Map(); // Meta.Window -> { titleId, wmClassId, unmanageId }
-        this._pendingMap = new Map(); // Meta.Window -> { mapId, unmanageId }
+        this._pendingReady = new Map(); // Meta.Window -> { mapId, firstFrameId, timerId, actor, unmanageId }
         this._pausedOutputs = new Set(); // connector names currently paused via fullscreen:<out>
         this._occludeTimeoutId = 0;
         this._pauseOnFullscreen = true;
@@ -233,15 +245,11 @@ export default class RWallBridgeExtension extends Extension {
             this._origGetAppList = null;
         }
 
-        // Disconnect global signals
         for (const {obj, id} of this._signals) {
-            try {
-                obj.disconnect(id);
-            } catch {}
+            try { obj.disconnect(id); } catch {}
         }
         this._signals = [];
 
-        // Disconnect pending window inspection / map signals cleanly
         for (const [win, p] of this._pendingInspect.entries()) {
             try { win.disconnect(p.titleId); } catch {}
             try { win.disconnect(p.wmClassId); } catch {}
@@ -249,13 +257,10 @@ export default class RWallBridgeExtension extends Extension {
         }
         this._pendingInspect.clear();
 
-        for (const [win, p] of this._pendingMap.entries()) {
-            try { global.window_manager.disconnect(p.mapId); } catch {}
-            try { win.disconnect(p.unmanageId); } catch {}
-        }
-        this._pendingMap.clear();
+        for (const [win, p] of this._pendingReady.entries())
+            this._cleanupPendingReady(win, p);
+        this._pendingReady.clear();
 
-        // Return reparented actors cleanly to global.window_group
         for (const [win, entry] of this._managed.entries())
             this._releaseWindow(win, entry);
         this._managed.clear();
@@ -313,15 +318,14 @@ export default class RWallBridgeExtension extends Extension {
     }
 
     _inspectWindow(win) {
-        if (!win || this._managed.has(win) || this._pendingInspect.has(win))
+        if (!win || this._managed.has(win) || this._pendingInspect.has(win) || this._pendingReady.has(win))
             return;
 
         if (isRWallBackgroundWindow(win)) {
-            this._adoptWindow(win);
+            this._waitUntilReadyAndAdopt(win);
             return;
         }
 
-        // Wayland clients set title and app_id/wm-class asynchronously in arbitrary order
         const cleanupInspect = () => {
             const p = this._pendingInspect.get(win);
             if (!p) return;
@@ -334,7 +338,7 @@ export default class RWallBridgeExtension extends Extension {
         const checkNow = () => {
             if (isRWallBackgroundWindow(win)) {
                 cleanupInspect();
-                this._adoptWindow(win);
+                this._waitUntilReadyAndAdopt(win);
             }
         };
 
@@ -345,32 +349,113 @@ export default class RWallBridgeExtension extends Extension {
         this._pendingInspect.set(win, {titleId, wmClassId, unmanageId});
     }
 
-    _adoptWindow(win) {
-        if (this._managed.has(win))
+    _cleanupPendingReady(win, p) {
+        if (p.mapId) {
+            try { global.window_manager.disconnect(p.mapId); } catch {}
+            p.mapId = 0;
+        }
+        if (p.firstFrameId && p.actor) {
+            try { p.actor.disconnect(p.firstFrameId); } catch {}
+            p.firstFrameId = 0;
+        }
+        if (p.timerId) {
+            GLib.source_remove(p.timerId);
+            p.timerId = 0;
+        }
+        if (p.unmanageId) {
+            try { win.disconnect(p.unmanageId); } catch {}
+            p.unmanageId = 0;
+        }
+    }
+
+    /**
+     * Never touch `move_resize_frame` or reparent `MetaWindowActor` before Mutter has
+     * finished mapping & committing the first Wayland frame (`priv->is_ready`), otherwise
+     * Mutter rejects placement and leaves the actor hidden at opacity 0!
+     */
+    _waitUntilReadyAndAdopt(win) {
+        if (this._managed.has(win) || this._pendingReady.has(win))
             return;
 
-        const actor = win.get_compositor_private();
-        if (!actor) {
-            if (this._pendingMap.has(win))
-                return;
-            // Wait until Mutter maps the actor (cleanly tracked for unmanaged/disable)
-            const cleanupMap = () => {
-                const p = this._pendingMap.get(win);
-                if (!p) return;
-                this._pendingMap.delete(win);
-                try { global.window_manager.disconnect(p.mapId); } catch {}
-                try { win.disconnect(p.unmanageId); } catch {}
-            };
-            const mapId = global.window_manager.connect('map', (_wm, mappedActor) => {
-                if (mappedActor.get_meta_window() === win) {
-                    cleanupMap();
-                    this._adoptWindow(win);
-                }
-            });
-            const unmanageId = win.connect('unmanaged', cleanupMap);
-            this._pendingMap.set(win, {mapId, unmanageId});
+        const existingActor = win.get_compositor_private();
+        const existingRect = windowRect(win);
+        if (existingActor && existingRect.width > 0 && existingRect.height > 0) {
+            this._adoptReadyWindow(win, existingActor);
             return;
         }
+
+        const pending = {
+            mapId: 0,
+            firstFrameId: 0,
+            timerId: 0,
+            actor: existingActor || null,
+            unmanageId: 0,
+        };
+        this._pendingReady.set(win, pending);
+
+        const finish = () => {
+            const p = this._pendingReady.get(win);
+            if (!p)
+                return;
+            const actor = win.get_compositor_private() || p.actor;
+            if (!actor)
+                return;
+            this._pendingReady.delete(win);
+            this._cleanupPendingReady(win, p);
+            this._adoptReadyWindow(win, actor);
+        };
+
+        const scheduleSoon = (delayMs) => {
+            if (pending.timerId)
+                GLib.source_remove(pending.timerId);
+            pending.timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
+                pending.timerId = 0;
+                const r = windowRect(win);
+                if (win.get_compositor_private() && r.width > 0 && r.height > 0) {
+                    finish();
+                    return GLib.SOURCE_REMOVE;
+                }
+                // Retry once more if Wayland buffer commit is still in flight
+                if (this._pendingReady.has(win)) {
+                    pending.timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+                        pending.timerId = 0;
+                        finish();
+                        return GLib.SOURCE_REMOVE;
+                    });
+                }
+                return GLib.SOURCE_REMOVE;
+            });
+        };
+
+        pending.unmanageId = win.connect('unmanaged', () => {
+            const p = this._pendingReady.get(win);
+            if (p) {
+                this._pendingReady.delete(win);
+                this._cleanupPendingReady(win, p);
+            }
+        });
+
+        pending.mapId = global.window_manager.connect('map', (_wm, mappedActor) => {
+            if (mappedActor?.get_meta_window?.() === win) {
+                pending.actor = mappedActor;
+                // Wait 120ms so WindowManager._mapWindow completes and priv->is_ready is true
+                scheduleSoon(120);
+            }
+        });
+
+        if (existingActor) {
+            try {
+                pending.firstFrameId = existingActor.connect('first-frame', () => {
+                    scheduleSoon(80);
+                });
+            } catch {}
+            scheduleSoon(200);
+        }
+    }
+
+    _adoptReadyWindow(win, actor) {
+        if (this._managed.has(win) || !actor)
+            return;
 
         const title = win.get_title() || '';
         const {connector} = parseTitleInfo(title);
@@ -420,8 +505,8 @@ export default class RWallBridgeExtension extends Extension {
         this._reparentToBackground(actor);
         this._syncActorTransform(win, entry);
 
-        // Re-apply placement shortly after map once Mutter finishes async Wayland configure
-        entry.refitId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+        // One more pass after Mutter finishes any post-map configure/animation
+        entry.refitId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
             entry.refitId = 0;
             if (this._managed.has(win)) {
                 this._fitWindowToMonitor(win, entry);
@@ -443,11 +528,15 @@ export default class RWallBridgeExtension extends Extension {
         if (!mon)
             return;
 
+        const rect = windowRect(win);
+        if (rect.width <= 0 || rect.height <= 0)
+            return;
+
         try {
             safeUnmaximize(win);
             if (typeof win.move_to_monitor === 'function' && win.get_monitor() !== monIdx)
                 win.move_to_monitor(monIdx);
-            win.move_resize_frame(true, mon.x, mon.y, mon.width, mon.height);
+            win.move_resize_frame(false, mon.x, mon.y, mon.width, mon.height);
         } catch {}
         this._syncActorTransform(win, entry);
     }
@@ -457,13 +546,20 @@ export default class RWallBridgeExtension extends Extension {
         const mon = Main.layoutManager.monitors[entry?.monIdx];
         if (!actor || !mon)
             return;
+        const rect = windowRect(win);
+        if (rect.width <= 0 || rect.height <= 0)
+            return;
         try {
-            const rect = win.get_frame_rect();
-            // Mutter constrains normal windows below the top bar (workarea.y); translate the
-            // Clutter actor back to exact (mon.x, mon.y) and clip strictly to this monitor so
-            // multi-monitor wallpapers never overlap or leave a top-bar gap!
-            actor.set_translation(mon.x - rect.x, mon.y - rect.y, 0);
-            actor.set_clip(0, 0, mon.width, mon.height);
+            // Cancel any leftover Mutter map fade/scale tween so actor is always 100% opaque
+            actor.remove_all_transitions();
+            actor.set_opacity(255);
+            actor.set_scale(1.0, 1.0);
+            // Offset any Mutter top-bar workarea clamp so wallpaper aligns to exact (mon.x, mon.y)
+            const dx = mon.x - rect.x;
+            const dy = mon.y - rect.y;
+            actor.set_translation(dx, dy, 0);
+            actor.show();
+            console.log(`[RWallBridge] ${entry.connector || '?'} -> mon=${entry.monIdx} target=(${mon.x},${mon.y} ${mon.width}x${mon.height}) rect=(${rect.x},${rect.y} ${rect.width}x${rect.height}) trans=(${dx},${dy}) visible=${actor.visible} opacity=${actor.opacity}`);
         } catch {}
     }
 
@@ -473,12 +569,17 @@ export default class RWallBridgeExtension extends Extension {
             return;
 
         try {
+            actor.remove_all_transitions();
             const parent = actor.get_parent();
             if (parent && parent !== bgGroup)
                 parent.remove_child(actor);
             if (actor.get_parent() !== bgGroup)
                 bgGroup.add_child(actor);
+            // Keep live wallpaper strictly ABOVE GNOME's static MetaBackgroundActor children
+            bgGroup.set_child_above_sibling(actor, null);
             actor.set_reactive(false);
+            actor.set_opacity(255);
+            actor.set_scale(1.0, 1.0);
             actor.show();
         } catch {}
     }
@@ -497,7 +598,6 @@ export default class RWallBridgeExtension extends Extension {
             return;
         try {
             actor.set_translation(0, 0, 0);
-            actor.remove_clip();
             const parent = actor.get_parent();
             if (parent && parent !== global.window_group) {
                 parent.remove_child(actor);
@@ -515,7 +615,6 @@ export default class RWallBridgeExtension extends Extension {
     }
 
     _connectorForMonitor(monIdx) {
-        // Match exact outputName registered by rwall-daemon first
         for (const entry of this._managed.values()) {
             if (entry.monIdx === monIdx && entry.connector)
                 return entry.connector;
