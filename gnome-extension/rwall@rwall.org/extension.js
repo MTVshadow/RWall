@@ -499,6 +499,8 @@ export default class RWallBridgeExtension extends Extension {
             clone: null,
             unmanageId: 0,
             childAddedId: 0,
+            sizeId: 0,
+            firstFrameId: 0,
             surfaceDestroyId: 0,
             refitId: 0,
             connector,
@@ -517,6 +519,24 @@ export default class RWallBridgeExtension extends Extension {
             if (this._managed.has(win))
                 this._attachClone(win, entry);
         });
+
+        // Re-fit clone as soon as Mutter commits the first non-zero buffer (fixes 2nd monitor starting at 0x0)
+        entry.sizeId = win.connect('size-changed', () => {
+            if (this._managed.has(win)) {
+                this._hideSourceActor(entry.actor);
+                this._attachClone(win, entry);
+                this._fitCloneToMonitor(win, entry);
+            }
+        });
+        try {
+            entry.firstFrameId = actor.connect('first-frame', () => {
+                if (this._managed.has(win)) {
+                    this._hideSourceActor(entry.actor);
+                    this._attachClone(win, entry);
+                    this._fitCloneToMonitor(win, entry);
+                }
+            });
+        } catch {}
 
         this._managed.set(win, entry);
 
@@ -659,8 +679,14 @@ export default class RWallBridgeExtension extends Extension {
             entry.refitId = 0;
         }
         try { win.disconnect(entry.unmanageId); } catch {}
+        if (entry.sizeId) {
+            try { win.disconnect(entry.sizeId); } catch {}
+        }
         if (entry.childAddedId && entry.actor) {
             try { entry.actor.disconnect(entry.childAddedId); } catch {}
+        }
+        if (entry.firstFrameId && entry.actor) {
+            try { entry.actor.disconnect(entry.firstFrameId); } catch {}
         }
         if (entry.surfaceDestroyId && entry.surfaceActor) {
             try { entry.surfaceActor.disconnect(entry.surfaceDestroyId); } catch {}
