@@ -199,6 +199,7 @@ export default class RWallBridgeExtension extends Extension {
 
         this._connect(global.display, 'restacked', () => {
             this._enforceSourceHidden();
+            this._raiseAllClones();
             this._scheduleOcclusionCheck();
         });
 
@@ -290,22 +291,30 @@ export default class RWallBridgeExtension extends Extension {
         this._signals.push({obj, id});
     }
 
-    _raiseAllClones() {
+    _placeCloneAboveBackground(clone) {
         const bgGroup = Main.layoutManager._backgroundGroup;
-        if (!bgGroup)
+        const container = bgGroup?.get_parent?.() ?? global.window_group;
+        if (!container || !clone)
             return;
+        try {
+            const oldParent = clone.get_parent();
+            if (oldParent !== container) {
+                if (oldParent)
+                    oldParent.remove_child(clone);
+                if (bgGroup && bgGroup.get_parent() === container)
+                    container.insert_child_above(clone, bgGroup);
+                else
+                    container.insert_child_at_index(clone, 0);
+            } else if (bgGroup && bgGroup.get_parent() === container) {
+                container.set_child_above_sibling(clone, bgGroup);
+            }
+        } catch {}
+    }
+
+    _raiseAllClones() {
         for (const entry of this._managed.values()) {
-            if (!entry.clone)
-                continue;
-            try {
-                if (entry.clone.get_parent() !== bgGroup) {
-                    const oldParent = entry.clone.get_parent();
-                    if (oldParent)
-                        oldParent.remove_child(entry.clone);
-                    bgGroup.add_child(entry.clone);
-                }
-                bgGroup.set_child_above_sibling(entry.clone, null);
-            } catch {}
+            if (entry.clone)
+                this._placeCloneAboveBackground(entry.clone);
         }
     }
 
@@ -632,8 +641,7 @@ export default class RWallBridgeExtension extends Extension {
                 reactive: false,
             });
             entry.clone = clone;
-            bgGroup.add_child(clone);
-            bgGroup.set_child_above_sibling(clone, null);
+            this._placeCloneAboveBackground(clone);
             this._fitCloneToMonitor(win, entry);
         } catch (err) {
             console.error(`[RWallBridge] clone failed: ${err}`);
@@ -647,15 +655,10 @@ export default class RWallBridgeExtension extends Extension {
         if (!mon)
             return;
         try {
-            const bgGroup = Main.layoutManager._backgroundGroup;
-            if (bgGroup && entry.clone.get_parent() !== bgGroup) {
-                const oldP = entry.clone.get_parent();
-                if (oldP)
-                    oldP.remove_child(entry.clone);
-                bgGroup.add_child(entry.clone);
-            }
-            if (bgGroup)
-                bgGroup.set_child_above_sibling(entry.clone, null);
+            // Keep clone in global.window_group directly above _backgroundGroup (NOT inside
+            // Meta.BackgroundGroup, whose partial-damage C culling lets GNOME's background
+            // bleed through window drop-shadows and bottom margins).
+            this._placeCloneAboveBackground(entry.clone);
 
             entry.clone.set_position(mon.x, mon.y);
             entry.clone.set_size(mon.width, mon.height);
