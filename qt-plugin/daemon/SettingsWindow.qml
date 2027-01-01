@@ -19,7 +19,7 @@ QQC2.ApplicationWindow {
         if (c === "niri") return "Niri"
         if (c === "i3") return "i3 (X11)"
         if (c === "bspwm") return "bspwm (X11)"
-        if (c === "gnome") return "GNOME (Extension Bridge)"
+        if (c === "gnome") return "GNOME (Pre-Alpha Bridge)"
         return "Wayland / X11"
     }
 

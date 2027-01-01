@@ -396,7 +396,7 @@ int main(int argc, char *argv[]) {
     );
     QCommandLineOption gnomeOpt(
         {QStringLiteral("g"), QStringLiteral("gnome")},
-        QStringLiteral("Use GNOME Wayland bridge mode (paired with the rwall@rwall.org GNOME Shell Extension)")
+        QStringLiteral("[Pre-Alpha] Use GNOME Wayland bridge mode (paired with the rwall@rwall.org GNOME Shell Extension)")
     );
     QCommandLineOption outputOpt(
         {QStringLiteral("o"), QStringLiteral("output")},

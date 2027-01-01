@@ -60,7 +60,7 @@
 - **Ambient / Atmosphere Audio Track (with Real-Time FFT Isolation):** loop any custom `.mp3`, `.ogg`, `.opus`, `.flac`, `.wav`, `.m4a`, or `.webm` soundscape (rain, forest, fireplace, etc.) from `~/.config/rwall/ambient/` or any folder — with smooth fade-in/out, multi-monitor echo prevention, automatic pause during fullscreen/games/lockscreen, smart **MPRIS ducking (25%) / auto-pause**, and **real-time 16-band FFT spectral cancellation** so equalizers, audio circles, and music-reactive effects react strictly to external music and never twitch from your ambient track.
 
 ### Desktop Widgets (Rendered Behind Desktop Icons — 100% Cross-WM Compatible)
-All 6 desktop widgets have **zero KDE Plasma runtime dependencies** (work identically on KDE Plasma 6, Hyprland, Sway, Niri, i3, bspwm, X11, and GNOME) and include **extended per-widget customization** (fine X/Y screen offset, custom system font picker, card backdrop opacity & `#HEX` color, corner radius, border thickness, and independent audio kick reactivity):
+All 6 desktop widgets have **zero KDE Plasma runtime dependencies** (work identically on KDE Plasma 6, Hyprland, Sway, Niri, i3, bspwm, and X11; GNOME is Pre-Alpha) and include **extended per-widget customization** (fine X/Y screen offset, custom system font picker, card backdrop opacity & `#HEX` color, corner radius, border thickness, and independent audio kick reactivity):
 - **Clock (9 styles):** Minimal, Glass, Neon, Analog Dial, Cyberpunk HUD, Glitch, Retro LED, Aurora, and **3D Mechanical Flip Clock** (split-flap hours/minutes/seconds with real X-axis folding animation) — plus explicit **Seconds (`HH:MM` / `HH:MM:SS`)** selector, 5 combinable effects, custom font/weight & letter spacing.
 - **System Monitor & Disk Storage (6 styles):** Minimal, Glass, Neon, Cyberpunk HUD, Aurora, and 1-line Compact Pill — tracks **CPU, RAM, GPU, VRAM, Temperatures**, and **Disk / Storage partitions** (auto-detects `/`, `/home`, mounted drives, and FUSE/`rclone` mounts like `GoogleDrive`, or custom comma-separated paths) with per-metric toggles and selectable refresh interval (`1/2/5 s`).
 - **Live Weather (Open-Meteo, no API key):** 7 widget styles including true GPU Gaussian Neon glow, `°C` / `°F` toggle, per-field toggles (city, condition, wind, humidity), and auto-synced GPU weather shaders.
@@ -106,7 +106,7 @@ All 6 desktop widgets have **zero KDE Plasma runtime dependencies** (work identi
 | **Hyprland** | `rwall-daemon` (`wlr-layer-shell`) + `rwall gui` | Direct Hyprland IPC socket | `col.active_border` |
 | **Sway / Niri / River / Wayfire** | `rwall-daemon` (`wlr-layer-shell`) + `rwall gui` | `swaymsg` / `niri` IPC | Palette widgets |
 | **i3 / bspwm / Awesome / Openbox / X11** | `rwall-daemon` (`_NET_WM_WINDOW_TYPE_DESKTOP` via XCB) | `i3-msg` / `bspc` IPC | Palette widgets |
-| **GNOME 45–49 (Wayland)** | `rwall-daemon --gnome` + `rwall@rwall.org` Extension *(workaround)* | GNOME Shell Extension | Palette widgets |
+| **GNOME 45–51 (Wayland)** *(Pre-Alpha)* | `rwall-daemon --gnome` + `rwall@rwall.org` Extension *(Pre-Alpha workaround)* | GNOME Shell Extension *(experimental)* | Palette widgets |
 
 ### GPU, CPU & Audio Backends
 
@@ -172,18 +172,19 @@ cd RWall
   ```bash
   systemctl --user enable --now rwall-daemon
   ```
-- **GNOME 45–49 (Wayland workaround — Mutter does not implement `wlr-layer-shell`):**
-  `./scripts/build_and_install.sh` (or `PKGBUILD`) automatically installs the thin `rwall@rwall.org` GNOME Shell bridge extension (`gnome-extension/rwall@rwall.org/`), which catches `rwall-daemon --gnome` surfaces, hides them from Overview / Alt+Tab, reparents them onto `_backgroundGroup` behind icons/windows, and pauses playback on fullscreen apps.
+- **GNOME 45–51 (Pre-Alpha — Wayland workaround; Mutter lacks `wlr-layer-shell`):**
+  > **Status: Pre-Alpha / Experimental.** Because GNOME Mutter does not implement `zwlr_layer_shell_v1` and frequently changes internal Shell/Clutter APIs, GNOME support is currently **Pre-Alpha** with known multi-monitor sizing and occlusion-pause quirks (single primary monitor works best). For a rock-solid daily driver, use **KDE Plasma 6**, **Hyprland**, **Sway**, **Niri**, or **i3/bspwm**.
+
+  `./scripts/build_and_install.sh` (or `PKGBUILD`) installs the experimental `rwall@rwall.org` GNOME Shell bridge extension (`gnome-extension/rwall@rwall.org/`), which clones `rwall-daemon --gnome` surfaces onto `_backgroundGroup` and hides them from Overview / Alt+Tab.
   ```bash
   # 1. Log out and log back in once so GNOME Shell discovers the new extension
-  # 2. Enable the bridge extension:
+  # 2. Enable the experimental bridge extension:
   gnome-extensions enable rwall@rwall.org
   # 3. Start the daemon (auto-detects GNOME, or pass --gnome explicitly):
-  systemctl --user enable --now rwall-daemon
+  rwall-daemon --gnome
   # 4. Configure wallpapers, shaders & widgets:
   rwall gui
   ```
-  *(Note: GNOME frequently changes internal Shell APIs across major releases, so this extension bridge is an explicit workaround for Mutter's lack of `wlr-layer-shell`.)*
 - **Open standalone Settings GUI (`RWall Studio`) on any WM:**
   ```bash
   rwall gui          # or: rwall-gui / rwall-daemon --settings

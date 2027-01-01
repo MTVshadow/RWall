@@ -303,7 +303,7 @@ enum Commands {
         #[arg(short = 'w', long)]
         windowed: bool,
 
-        /// Use GNOME Wayland bridge mode (paired with the rwall@rwall.org GNOME Shell Extension)
+        /// [Pre-Alpha] Use GNOME Wayland bridge mode (paired with the rwall@rwall.org GNOME Shell Extension)
         #[arg(short = 'g', long)]
         gnome: bool,
 
