@@ -1,12 +1,14 @@
 /**
- * RWall Live Wallpaper Bridge for GNOME Shell (45–49)
+ * RWall Live Wallpaper Bridge for GNOME Shell (45–50)
  *
  * GNOME Mutter does not implement the Wayland `zwlr_layer_shell_v1` protocol,
  * so external apps cannot place themselves behind desktop windows on Wayland.
- * This thin extension catches `rwall-daemon --gnome` surfaces by their title
- * prefix (`org.rwall.background:<idx>:<connector>`), hides them from Overview
- * and Alt+Tab, fits them to their target monitor, and reparents their actors
- * into `Main.layoutManager._backgroundGroup` right on the wallpaper layer.
+ * This extension catches `rwall-daemon --gnome` surfaces by their title prefix
+ * (`org.rwall.background:<idx>:<connector>`), hides them from Overview and
+ * Alt+Tab (both AppSwitcher and WindowSwitcher), matches them to their exact
+ * physical monitor by connector name, reparents their actors into
+ * `Main.layoutManager._backgroundGroup`, and pauses each monitor individually
+ * when covered by a fullscreen or maximized window.
  */
 
 import Gio from 'gi://Gio';
@@ -36,25 +38,66 @@ function isRWallBackgroundWindow(metaWindow) {
     }
 }
 
-function parseMonitorIndex(title) {
+function parseTitleInfo(title) {
     // Format: "org.rwall.background:<screenIndex>:<connectorName>"
     const rest = title.slice(RWALL_TITLE_PREFIX.length);
-    const parts = rest.split(':');
-    const idx = Number.parseInt(parts[0], 10);
+    const firstColon = rest.indexOf(':');
+    if (firstColon === -1) {
+        return {idx: Number.parseInt(rest, 10), connector: ''};
+    }
+    const idx = Number.parseInt(rest.slice(0, firstColon), 10);
+    const connector = rest.slice(firstColon + 1).trim();
+    return {idx, connector};
+}
+
+function resolveMonitorIndex(title) {
+    const {idx, connector} = parseTitleInfo(title);
     const count = Main.layoutManager.monitors.length;
+
+    // Prefer exact Mutter connector lookup so Qt screen ordering differences never swap monitors
+    if (connector) {
+        try {
+            const monMgr = global.backend?.get_monitor_manager?.();
+            if (monMgr && typeof monMgr.get_monitor_for_connector === 'function') {
+                const matched = monMgr.get_monitor_for_connector(connector);
+                if (matched >= 0 && matched < count)
+                    return matched;
+            }
+        } catch {}
+    }
+
     if (!Number.isNaN(idx) && idx >= 0 && idx < count)
         return idx;
     return Main.layoutManager.primaryIndex;
 }
 
+function isWindowMaximizedBoth(win) {
+    try {
+        if (typeof win.is_maximized === 'function')
+            return win.is_maximized();
+        if (typeof win.get_maximized === 'function')
+            return win.get_maximized() === Meta.MaximizeFlags.BOTH;
+        return !!(win.maximized_horizontally && win.maximized_vertically);
+    } catch {
+        return false;
+    }
+}
+
 export default class RWallBridgeExtension extends Extension {
     enable() {
         this._signals = [];
-        this._managed = new Map(); // Meta.Window -> { actor, unmanageId }
+        this._managed = new Map(); // Meta.Window -> { actor, unmanageId, connector, monIdx }
         this._pendingInspect = new Map(); // Meta.Window -> { titleId, unmanageId }
         this._pendingMap = new Map(); // Meta.Window -> { mapId, unmanageId }
-        this._pausedByFullscreen = false;
-        this._fsTimeoutId = 0;
+        this._pausedOutputs = new Set(); // connector names currently paused via fullscreen:<out>
+        this._occludeTimeoutId = 0;
+        this._pauseOnFullscreen = true;
+        this._pauseOnMaximized = false;
+        this._cfgMonitor = null;
+        this._cfgMonitorId = 0;
+
+        this._loadPausePolicies();
+        this._watchConfigFile();
 
         // Hide RWall surfaces from GNOME Overview
         this._origIsOverviewWindow = Workspace.Workspace.prototype._isOverviewWindow;
@@ -66,7 +109,7 @@ export default class RWallBridgeExtension extends Extension {
             return origOverview.call(this, win);
         };
 
-        // Hide RWall surfaces from Alt+Tab window switcher
+        // Hide RWall surfaces from Alt+~ Window Switcher
         this._origGetWindowList = AltTab.WindowSwitcherPopup.prototype._getWindowList;
         const origSwitcher = this._origGetWindowList;
         AltTab.WindowSwitcherPopup.prototype._getWindowList = function () {
@@ -74,16 +117,57 @@ export default class RWallBridgeExtension extends Extension {
             return list.filter(w => !isRWallBackgroundWindow(w));
         };
 
+        // Hide headless rwall-daemon from default Alt+Tab App Switcher while keeping rwall-gui visible
+        if (typeof AltTab.AppSwitcherPopup?.prototype?._getAppList === 'function') {
+            this._origGetAppList = AltTab.AppSwitcherPopup.prototype._getAppList;
+            const origApps = this._origGetAppList;
+            AltTab.AppSwitcherPopup.prototype._getAppList = function () {
+                const apps = origApps.call(this);
+                return apps.filter(app => {
+                    try {
+                        const wins = app.get_windows();
+                        if (!wins || wins.length === 0)
+                            return true;
+                        return wins.some(w => !isRWallBackgroundWindow(w));
+                    } catch {
+                        return true;
+                    }
+                });
+            };
+        }
+
         this._connect(global.display, 'window-created', (_disp, win) => {
             this._inspectWindow(win);
+            this._scheduleOcclusionCheck();
         });
 
         this._connect(Main.layoutManager, 'monitors-changed', () => {
             this._refitAll();
+            this._scheduleOcclusionCheck();
         });
 
         this._connect(global.display, 'in-fullscreen-changed', () => {
-            this._scheduleFullscreenCheck();
+            this._scheduleOcclusionCheck();
+        });
+
+        this._connect(global.display, 'restacked', () => {
+            this._scheduleOcclusionCheck();
+        });
+
+        this._connect(global.display, 'notify::focus-window', () => {
+            this._scheduleOcclusionCheck();
+        });
+
+        this._connect(global.workspace_manager, 'active-workspace-changed', () => {
+            this._scheduleOcclusionCheck();
+        });
+
+        this._connect(Main.overview, 'showing', () => {
+            this._scheduleOcclusionCheck();
+        });
+
+        this._connect(Main.overview, 'hidden', () => {
+            this._scheduleOcclusionCheck();
         });
 
         // Adopt any already-running rwall-daemon surfaces
@@ -92,16 +176,28 @@ export default class RWallBridgeExtension extends Extension {
             if (win)
                 this._inspectWindow(win);
         }
+
+        this._scheduleOcclusionCheck();
     }
 
     disable() {
-        if (this._fsTimeoutId) {
-            GLib.source_remove(this._fsTimeoutId);
-            this._fsTimeoutId = 0;
+        if (this._occludeTimeoutId) {
+            GLib.source_remove(this._occludeTimeoutId);
+            this._occludeTimeoutId = 0;
         }
-        if (this._pausedByFullscreen) {
-            this._sendRWallPause(false);
-            this._pausedByFullscreen = false;
+        for (const out of this._pausedOutputs) {
+            this._sendRWallPause(false, `fullscreen:${out}`);
+        }
+        this._pausedOutputs.clear();
+
+        if (this._cfgMonitor) {
+            try {
+                if (this._cfgMonitorId)
+                    this._cfgMonitor.disconnect(this._cfgMonitorId);
+                this._cfgMonitor.cancel();
+            } catch {}
+            this._cfgMonitor = null;
+            this._cfgMonitorId = 0;
         }
 
         // Restore patched prototypes
@@ -112,6 +208,10 @@ export default class RWallBridgeExtension extends Extension {
         if (this._origGetWindowList) {
             AltTab.WindowSwitcherPopup.prototype._getWindowList = this._origGetWindowList;
             this._origGetWindowList = null;
+        }
+        if (this._origGetAppList && AltTab.AppSwitcherPopup?.prototype) {
+            AltTab.AppSwitcherPopup.prototype._getAppList = this._origGetAppList;
+            this._origGetAppList = null;
         }
 
         // Disconnect global signals
@@ -147,6 +247,52 @@ export default class RWallBridgeExtension extends Extension {
     _connect(obj, signal, handler) {
         const id = obj.connect(signal, handler);
         this._signals.push({obj, id});
+    }
+
+    _daemonConfigPath() {
+        const cfgBase = GLib.get_user_config_dir();
+        return GLib.build_filenamev([cfgBase, 'rwall', 'daemon.json']);
+    }
+
+    _loadPausePolicies() {
+        let pauseFs = true;
+        let pauseMax = false;
+        try {
+            const file = Gio.File.new_for_path(this._daemonConfigPath());
+            if (file.query_exists(null)) {
+                const [ok, bytes] = file.load_contents(null);
+                if (ok && bytes) {
+                    const text = new TextDecoder('utf-8').decode(bytes);
+                    const root = JSON.parse(text);
+                    const def = root?.default ?? {};
+                    if (typeof def.PauseOnFullscreen === 'boolean')
+                        pauseFs = def.PauseOnFullscreen;
+                    if (typeof def.PauseOnMaximized === 'boolean')
+                        pauseMax = def.PauseOnMaximized;
+                    const outputs = root?.outputs ?? {};
+                    for (const key of Object.keys(outputs)) {
+                        const o = outputs[key];
+                        if (o?.PauseOnFullscreen === true)
+                            pauseFs = true;
+                        if (o?.PauseOnMaximized === true)
+                            pauseMax = true;
+                    }
+                }
+            }
+        } catch {}
+        this._pauseOnFullscreen = pauseFs;
+        this._pauseOnMaximized = pauseMax;
+    }
+
+    _watchConfigFile() {
+        try {
+            const file = Gio.File.new_for_path(this._daemonConfigPath());
+            this._cfgMonitor = file.monitor_file(Gio.FileMonitorFlags.NONE, null);
+            this._cfgMonitorId = this._cfgMonitor.connect('changed', () => {
+                this._loadPausePolicies();
+                this._scheduleOcclusionCheck();
+            });
+        } catch {}
     }
 
     _inspectWindow(win) {
@@ -220,7 +366,10 @@ export default class RWallBridgeExtension extends Extension {
             }
         });
 
-        const entry = {actor, unmanageId};
+        const title = win.get_title() || '';
+        const {connector} = parseTitleInfo(title);
+        const monIdx = resolveMonitorIndex(title);
+        const entry = {actor, unmanageId, connector, monIdx};
         this._managed.set(win, entry);
 
         try {
@@ -230,20 +379,30 @@ export default class RWallBridgeExtension extends Extension {
                 win.make_below();
         } catch {}
 
-        this._fitWindowToMonitor(win);
+        this._fitWindowToMonitor(win, entry);
         this._reparentToBackground(actor);
+        this._scheduleOcclusionCheck();
     }
 
-    _fitWindowToMonitor(win) {
+    _fitWindowToMonitor(win, entry) {
         const title = win.get_title() || '';
-        const monIdx = parseMonitorIndex(title);
+        const monIdx = resolveMonitorIndex(title);
+        if (entry)
+            entry.monIdx = monIdx;
         const mon = Main.layoutManager.monitors[monIdx];
         if (!mon)
             return;
 
         try {
-            if (win.maximized_horizontally || win.maximized_vertically)
-                win.unmaximize(Meta.MaximizeFlags.BOTH);
+            if (isWindowMaximizedBoth(win)) {
+                if (typeof win.unmaximize === 'function') {
+                    try {
+                        win.unmaximize(Meta.MaximizeFlags.BOTH);
+                    } catch {
+                        win.unmaximize();
+                    }
+                }
+            }
             win.move_resize_frame(false, mon.x, mon.y, mon.width, mon.height);
         } catch {}
     }
@@ -284,41 +443,94 @@ export default class RWallBridgeExtension extends Extension {
 
     _refitAll() {
         for (const [win, entry] of this._managed.entries()) {
-            this._fitWindowToMonitor(win);
+            this._fitWindowToMonitor(win, entry);
             this._reparentToBackground(entry.actor);
         }
     }
 
-    _scheduleFullscreenCheck() {
-        if (this._fsTimeoutId)
-            GLib.source_remove(this._fsTimeoutId);
-        this._fsTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
-            this._fsTimeoutId = 0;
-            this._updateFullscreenPause();
+    _connectorForMonitor(monIdx) {
+        // Match exact outputName registered by rwall-daemon first
+        for (const entry of this._managed.values()) {
+            if (entry.monIdx === monIdx && entry.connector)
+                return entry.connector;
+        }
+        return null;
+    }
+
+    _scheduleOcclusionCheck() {
+        if (this._occludeTimeoutId)
+            GLib.source_remove(this._occludeTimeoutId);
+        this._occludeTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
+            this._occludeTimeoutId = 0;
+            this._updateOccludedMonitors();
             return GLib.SOURCE_REMOVE;
         });
     }
 
-    _updateFullscreenPause() {
-        let anyFullscreen = false;
-        const count = Main.layoutManager.monitors.length;
-        for (let i = 0; i < count; i++) {
-            if (global.display.get_monitor_in_fullscreen(i)) {
-                anyFullscreen = true;
-                break;
+    _updateOccludedMonitors() {
+        const nextPaused = new Set();
+
+        // While GNOME Overview is open, all wallpapers are visible as previews — resume cleanly.
+        if ((this._pauseOnFullscreen || this._pauseOnMaximized) && !Main.overview.visible) {
+            const count = Main.layoutManager.monitors.length;
+
+            if (this._pauseOnFullscreen) {
+                for (let i = 0; i < count; i++) {
+                    if (global.display.get_monitor_in_fullscreen(i)) {
+                        const conn = this._connectorForMonitor(i);
+                        if (conn)
+                            nextPaused.add(conn);
+                    }
+                }
+            }
+
+            const activeWs = global.workspace_manager.get_active_workspace();
+            for (const actor of global.get_window_actors()) {
+                const w = actor?.get_meta_window?.();
+                if (!w || isRWallBackgroundWindow(w))
+                    continue;
+                if (w.minimized)
+                    continue;
+                if (typeof w.get_window_type === 'function' && w.get_window_type() !== Meta.WindowType.NORMAL)
+                    continue;
+                if (activeWs && !w.is_on_all_workspaces() && w.get_workspace() !== activeWs)
+                    continue;
+                if (typeof w.showing_on_its_workspace === 'function' && !w.showing_on_its_workspace())
+                    continue;
+
+                const monIdx = w.get_monitor();
+                if (monIdx < 0 || monIdx >= count)
+                    continue;
+
+                const isFs = typeof w.is_fullscreen === 'function' && w.is_fullscreen();
+                const isMax = isWindowMaximizedBoth(w);
+                if ((this._pauseOnFullscreen && isFs) || (this._pauseOnMaximized && isMax)) {
+                    const conn = this._connectorForMonitor(monIdx);
+                    if (conn)
+                        nextPaused.add(conn);
+                }
             }
         }
-        if (anyFullscreen !== this._pausedByFullscreen) {
-            this._pausedByFullscreen = anyFullscreen;
-            this._sendRWallPause(anyFullscreen);
+
+        for (const oldOut of this._pausedOutputs) {
+            if (!nextPaused.has(oldOut))
+                this._sendRWallPause(false, `fullscreen:${oldOut}`);
         }
+        for (const out of nextPaused) {
+            if (!this._pausedOutputs.has(out))
+                this._sendRWallPause(true, `fullscreen:${out}`);
+        }
+        this._pausedOutputs = nextPaused;
     }
 
-    _sendRWallPause(paused) {
+    _sendRWallPause(paused, reason) {
         try {
             const homeBin = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'rwall']);
             const cmd = GLib.file_test(homeBin, GLib.FileTest.IS_EXECUTABLE) ? homeBin : 'rwall';
-            Gio.Subprocess.new([cmd, paused ? 'pause' : 'resume'], Gio.SubprocessFlags.NONE);
+            const args = [cmd, paused ? 'pause' : 'resume'];
+            if (reason)
+                args.push('--reason', reason);
+            Gio.Subprocess.new(args, Gio.SubprocessFlags.NONE);
         } catch {
             // Silently ignore if CLI is unavailable
         }

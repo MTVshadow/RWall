@@ -19,6 +19,10 @@ constexpr auto kScreenSaverService = "org.freedesktop.ScreenSaver";
 constexpr auto kScreenSaverPath = "/ScreenSaver";
 constexpr auto kScreenSaverInterface = "org.freedesktop.ScreenSaver";
 
+constexpr auto kGnomeScreenSaverService = "org.gnome.ScreenSaver";
+constexpr auto kGnomeScreenSaverPath = "/org/gnome/ScreenSaver";
+constexpr auto kGnomeScreenSaverInterface = "org.gnome.ScreenSaver";
+
 constexpr auto kUPowerService = "org.freedesktop.UPower";
 constexpr auto kUPowerPath = "/org/freedesktop/UPower";
 constexpr auto kUPowerInterface = "org.freedesktop.UPower";
@@ -72,6 +76,14 @@ GameModeWatcher::GameModeWatcher(QObject *parent)
             QString::fromLatin1(kScreenSaverService),
             QString::fromLatin1(kScreenSaverPath),
             QString::fromLatin1(kScreenSaverInterface),
+            QStringLiteral("ActiveChanged"),
+            this,
+            SLOT(onScreenSaverActiveChanged(bool))
+        );
+        bus.connect(
+            QString::fromLatin1(kGnomeScreenSaverService),
+            QString::fromLatin1(kGnomeScreenSaverPath),
+            QString::fromLatin1(kGnomeScreenSaverInterface),
             QStringLiteral("ActiveChanged"),
             this,
             SLOT(onScreenSaverActiveChanged(bool))

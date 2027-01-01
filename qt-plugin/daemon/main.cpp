@@ -261,10 +261,15 @@ private:
             view->setTitle(QStringLiteral("RWall Daemon Preview — ") + outName);
             view->resize(1280, 720);
         } else if (m_gnomeMode && isWayland) {
-            // GNOME Mutter lacks wlr-layer-shell; open a tagged frameless surface that
-            // the `rwall@rwall.org` GNOME Shell Extension reparents into `_backgroundGroup`.
+            // GNOME Mutter lacks wlr-layer-shell; open a tagged click-through frameless surface
+            // that the `rwall@rwall.org` GNOME Shell Extension reparents into `_backgroundGroup`.
             view->setTitle(QStringLiteral("org.rwall.background:%1:%2").arg(screenIdx).arg(outName));
-            view->setFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
+            view->setFlags(
+                Qt::FramelessWindowHint
+                | Qt::WindowTransparentForInput
+                | Qt::WindowStaysOnBottomHint
+                | Qt::WindowDoesNotAcceptFocus
+            );
             view->setGeometry(screen->geometry());
         } else if (isWayland) {
 #ifdef RWALL_HAVE_LAYER_SHELL_QT
